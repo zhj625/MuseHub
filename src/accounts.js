@@ -35,8 +35,9 @@ const quota344Rejected=new Map();let quota344InFlight='';
 let quota343StartupUsed=0,quota343Timer=0,quota343Running=false,quota343Stopped=false,quota343ActiveAccount='';
 const quota343PhaseNames={proof:'正在核验接入',opening:'正在打开官网',menu:'正在查找官网菜单',settings:'正在查找设置',usage:'正在查找用量区',general:'正在打开常规设置',read:'正在识别用量字段'};
 const quota343Statuses=new Set(['ok','auth','blocked','ambiguous-nav','not-usage','unrecognized','cancelled','timeout','not-visible','throttled','waiting','changed','busy','limit','save-failed']);
-const quota343Reasons=new Set(['validated','cancelled','timeout','auth','blocked-route','blocked-sensitive-route','unexpected-official-route','unexpected-query','other-origin','ambiguous-control','missing-control','unrecognized-fields','navigation-failed','reader-error','binding-lost','token-missing','owner-mismatch','view-missing','visit-not-current','visit-not-ready','area-blocked','profile-mismatch','profile-case','source-not-official','source-changed','token-changed','binding-changed','marker-missing','login-visible','editor-not-ready','proof-not-ready','proof-timeout','proof-error','awaiting-reply','not-visible','throttled','changed','busy','limit','save-failed']);
-const quota343Enabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota343'||mode==='--quota344');
+const quota343Reasons=new Set(['validated','cancelled','timeout','auth','blocked-route','blocked-sensitive-route','unexpected-official-route','unexpected-query','other-origin','ambiguous-control','missing-control','unrecognized-fields','navigation-failed','reader-error','binding-lost','token-missing','owner-mismatch','view-missing','visit-not-current','visit-not-ready','area-blocked','profile-mismatch','profile-case','environment-mismatch','profile-path-mismatch','private-profile','profile-inspection-failed','source-not-official','source-changed','token-changed','binding-changed','marker-missing','login-visible','editor-not-ready','proof-not-ready','proof-timeout','proof-error','awaiting-reply','not-visible','throttled','changed','busy','limit','save-failed']);
+const quota343Enabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota343'||mode==='--quota344'||mode==='--quota345');
+const quota345StartupLimit=()=>typeof mode!=='undefined'&&!mode?1:2;let quota345StartupClosed=false;
 function quota343Attempt(a,now=Date.now()){
  const d=a?.quota343Attempt;
  if(!d||a.provider||d.account!==a.id||!quota343Statuses.has(d.status)||!Object.hasOwn(quota343PhaseNames,d.phase)||!quota343Reasons.has(d.reason)||!quota341Date(d.at)||d.at>now)return null;
@@ -62,6 +63,10 @@ function quota343Status(a){
  if(saved.reason==='binding-lost')detail='接入已变化，已停止读取';
  const proofReasons={'token-missing':'本地接入标记已失效','owner-mismatch':'原会话归属变化','view-missing':'原接入网页关闭','visit-not-current':'原网页已更换','visit-not-ready':'原网页仍在初始化','area-blocked':'原网页提示登录或异常','profile-mismatch':'原网页配置身份不匹配','profile-case':'原网页配置名称大小写不一致，未放宽校验','source-not-official':'原网页已离开官网','source-changed':'网页地址在核验期间变化','token-changed':'原绑定已重新建立或撤销','binding-changed':'原网页实例或接入已变化','marker-missing':'原网页缺少有效接入标记','login-visible':'原网页可见登录或验证码','editor-not-ready':'原绑定编辑器已不可用','proof-not-ready':'原绑定编辑器尚未达到可核验状态','proof-timeout':'原网页核验超时','proof-error':'原网页本地核验异常','awaiting-reply':'原网页正在等待回复'};
  if(Object.hasOwn(proofReasons,saved.reason))detail=proofReasons[saved.reason];
+ if(saved.reason==='environment-mismatch')detail='浏览器环境不匹配，已停止';
+ if(saved.reason==='profile-path-mismatch')detail='浏览器账号配置目录不匹配，已停止';
+ if(saved.reason==='private-profile')detail='浏览器隐私会话与原登录不一致，已停止';
+ if(saved.reason==='profile-inspection-failed')detail='无法核验浏览器配置，已停止';
  if(saved.attempted===false)detail+='，未访问官网用量页';
  if(saved.reason==='unrecognized-fields')detail='已到达用量区，但官方字段未通过识别校验';
  return {label:labels[saved.status]||'未确认',detail:detail+'；最近尝试 '+quota341Time(saved.at)+'。',at:saved.at,status:saved.status};
@@ -89,7 +94,7 @@ function quota343Bind(k,automatic=true){
  const cache=quota342Record(a);
  if(cache&&quota342Expiry(cache)>Date.now()){quota343Seen.add(id);return;}
  const trigger=automatic?'startup':'bind';
- if(trigger==='startup'&&quota343StartupUsed+[...quota343Queued.values()].filter(j=>j.trigger==='startup').length>=2){
+ if(trigger==='startup'&&(quota345StartupClosed||quota343StartupUsed+[...quota343Queued.values()].filter(j=>j.trigger==='startup').length>=quota345StartupLimit())){
   quota343Live.set(id,'cap');quota342UpdateVisible(a);return;
  }
  quota343Queued.set(id,{slot:k,trigger,retries:0});quota343Live.set(id,'queued');quota342UpdateVisible(a);quota342QueueDisplay();quota343Schedule();
@@ -107,7 +112,7 @@ async function quota343Drain(){
   quota343Queued.delete(id);quota343Live.delete(id);if(a){if(cache&&quota342Expiry(cache)>Date.now())quota343Seen.add(id);quota342UpdateVisible(a);}
   quota342QueueDisplay();quota343Schedule();return;
  }
- if(job.trigger==='startup'&&quota343StartupUsed>=2){quota343Queued.delete(id);quota343Live.set(id,'cap');quota342UpdateVisible(a);quota342QueueDisplay();quota343Schedule();return;}
+ if(job.trigger==='startup'&&(quota345StartupClosed||quota343StartupUsed>=quota345StartupLimit())){quota343Queued.delete(id);quota343Live.set(id,'cap');quota342UpdateVisible(a);quota342QueueDisplay();quota343Schedule();return;}
  if(quota342Busy(a,k)){quota343Schedule(1200);return;}
  quota343Queued.delete(id);quota344InFlight=id;
  quota343Running=true;quota343Live.set(id,'proof');quota342UpdateVisible(a);quota342QueueDisplay();
@@ -115,6 +120,7 @@ async function quota343Drain(){
  try{
   const raw=await quota342Refresh(a,{slot:k,trigger:job.trigger});
   const result=typeof raw==='string'?{status:raw,attempted:false,reason:raw}:raw;
+  if(job.trigger==='startup'&&result?.reason==='limit')quota345StartupClosed=true;
   if(result?.attempted!==false){quota343Seen.add(id);if(job.trigger==='startup')quota343StartupUsed++;}
   else if(!quota343Stopped&&quota343Link(a,k)===k&&job.retries<1&&['busy','awaiting-reply','proof-not-ready','proof-timeout','visit-not-ready'].includes(result.reason)){
    // Exactly one local preflight recheck, never a second actual website visit.

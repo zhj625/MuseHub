@@ -15,16 +15,101 @@ partial class Hub {
   long quota343BootAt;int quota343Ordinal;
   readonly HashSet<string> quota343AutoSeen=new HashSet<string>(StringComparer.Ordinal);
   int quota343StartupCount;
-  bool Quota343FixtureMode {get{return test&&(quota342||quota343||quota344)&&fixture;}}
-  bool Quota343Diagnostics {get{return !test||quota343||quota344;}}
+  bool Quota343FixtureMode {get{return test&&(quota342||quota343||quota344||quota345)&&fixture;}}
+  bool Quota343Diagnostics {get{return !test||quota343||quota344||quota345;}}
+  bool Quota345Diagnostics {get{return !test||quota345;}}
+  bool Quota345StartupAvailable(){
+    if(test)return quota343StartupCount<2;
+    if(quota343StartupCount>=1)return false;
+    try{string d=Path.Combine(root,"build");if(Directory.Exists(d)&&(File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;return !File.Exists(Path.Combine(d,"quota345-verification.json"));}catch{return false;}
+  }
+  // The single remaining production verification is reserved before issuing normal website navigation.
+  // A failed read is not silently retried after restart. Explicit later user binds/refreshes remain separate.
+  bool Quota345ReserveStartup(){
+    if(test)return quota343StartupCount<2;
+    if(!Quota345StartupAvailable())return false;
+    try{string d=Path.Combine(root,"build");Directory.CreateDirectory(d);if((File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;
+      using(var f=new FileStream(Path.Combine(d,"quota345-verification.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+      using(var writer=new StreamWriter(f))writer.Write(js.Serialize(new{mode="live",attempted=true,timestamp=Quota342Now()}));
+      return true;
+    }catch{return false;}
+  }
+  string Quota345Origin(string source){
+    Uri u;if(!Uri.TryCreate(source,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||!String.IsNullOrEmpty(u.UserInfo))return "other";
+    return u.Host=="muse.ai"?"main":u.Host=="www.muse.ai"?"www":u.Host=="app.muse.ai"?"app":Quota343FixtureMode&&u.Host=="fixture.example"?"fixture":"other";
+  }
+  readonly Dictionary<string,string> quota345FixtureOverride=new Dictionary<string,string>(StringComparer.Ordinal);
+  string Quota345FixtureReason(string account,string side){
+    string reason;
+    if(!test||!quota345||!quota345FixtureOverride.TryGetValue(account,out reason))return null;
+    if(!reason.StartsWith(side+"-",StringComparison.Ordinal))return null;
+    return reason.EndsWith("-environment",StringComparison.Ordinal)?"environment-mismatch":reason.EndsWith("-path",StringComparison.Ordinal)?"profile-path-mismatch":reason.EndsWith("-private",StringComparison.Ordinal)?"private-profile":reason.EndsWith("-name",StringComparison.Ordinal)?"profile-mismatch":null;
+  }
+  string Quota345Identity(Microsoft.Web.WebView2.Core.CoreWebView2 core,string account,Quota344Binding binding,out Obj evidence){
+    evidence=new Obj{{"environmentMatch",false},{"wrapperRefEqual",false},{"profileNameMatch",false},{"profilePathMatch",false},{"nonPrivate",false},{"boundComparison",binding!=null}};
+    try{
+      var environment=core.Environment;var profile=core.Profile;
+      bool equal=environment!=null&&!String.IsNullOrEmpty(environment.UserDataFolder)&&environment.UserDataFolder==env.UserDataFolder&&(binding==null||environment.UserDataFolder==binding.DataFolder);
+      bool name=profile!=null&&profile.ProfileName=="Muse_"+account;
+      bool path=profile!=null&&!String.IsNullOrEmpty(profile.ProfilePath)&&(binding==null||profile.ProfilePath==binding.ProfilePath);
+      bool nonPrivate=profile!=null&&!profile.IsInPrivateModeEnabled;
+      string simulated=Quota345FixtureReason(account,binding!=null?"reader":"bound");
+      if(simulated=="environment-mismatch")equal=false;if(simulated=="profile-path-mismatch")path=false;if(simulated=="private-profile")nonPrivate=false;if(simulated=="profile-mismatch")name=false;
+      evidence["environmentMatch"]=equal;evidence["wrapperRefEqual"]=Object.ReferenceEquals(environment,env);evidence["profileNameMatch"]=name;evidence["profilePathMatch"]=path;evidence["nonPrivate"]=nonPrivate;
+      return !equal?"environment-mismatch":!name?"profile-mismatch":!path?"profile-path-mismatch":!nonPrivate?"private-profile":null;
+    }catch{return "profile-inspection-failed";}
+  }
+  Obj Quota345LayoutProjection(Obj input){
+    if(input==null)return null;
+    var d=new Obj();foreach(string k in new[]{"ready","viewport","login","loginAutocomplete","loginLabel","loginHeading","challenge"})d[k]=input.ContainsKey(k)&&true.Equals(input[k]);
+    foreach(string k in new[]{"knownMenu","menuNav","menuMain","menuMainNav","menuHit","menuLower","iconOnlyLower","settingsKnown","settingsExpand","settingsDialog","usageLabel"}){int n;d[k]=Int32.TryParse(Str(input,k),out n)?Math.Max(0,Math.Min(2,n)):0;}
+    return d;
+  }
+  Obj Quota345AssetProjection(Obj input){
+    var d=new Obj();foreach(string k in new[]{"available","complete","found","unique"})d[k]=input!=null&&input.ContainsKey(k)&&true.Equals(input[k]);
+    foreach(string k in new[]{"checked","candidates"}){int n;d[k]=input!=null&&Int32.TryParse(Str(input,k),out n)?Math.Max(0,Math.Min(33,n)):0;}
+    return d;
+  }
+  async Task<Obj> Quota345LayoutProbe(Microsoft.Web.WebView2.Core.CoreWebView2 core){
+    try{
+      string script=Asset("quota342-page.js").Replace("/*quota345-diag*/'none'","/*quota345-diag*/'layout'");
+      var task=core.ExecuteScriptAsync(script);if(await Task.WhenAny(task,Task.Delay(1500))!=task){Quota342ObserveFault(task);return null;}
+      return Quota345LayoutProjection(js.DeserializeObject(await task) as Obj);
+    }catch{return null;}
+  }
+  async Task<Obj> Quota345AssetProbe(Microsoft.Web.WebView2.Core.CoreWebView2 core){
+    try{
+      // Await a local JS diagnostic in the existing authorized view. Only public, already-loaded static
+      // cache entries are inspected by the script with credentials omitted; no private action invocation.
+      string script=Asset("quota342-page.js").Replace("/*quota345-assets*/'none'","/*quota345-assets*/'assets'");
+      var task=core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",js.Serialize(new{expression=script,awaitPromise=true,returnByValue=true,silent=true}));
+      if(await Task.WhenAny(task,Task.Delay(4200))!=task){Quota342ObserveFault(task);return Quota345AssetProjection(null);}
+      var raw=js.DeserializeObject(await task) as Obj;var result=raw!=null&&raw.ContainsKey("result")?raw["result"] as Obj:null;
+      return Quota345AssetProjection(result!=null&&result.ContainsKey("value")?result["value"] as Obj:null);
+    }catch{return Quota345AssetProjection(null);}
+  }
+  void Quota345BoundEvidence(Obj diag,Quota344Binding b){
+    if(diag==null||b==null||!Quota345Diagnostics)return;
+    diag["boundOrigin"]=Quota345Origin(b.Source);diag["boundIdentity"]=b.Identity;
+    if(b.Layout!=null)diag["boundLayout"]=b.Layout;if(b.PublicAssets!=null)diag["publicAssets"]=b.PublicAssets;
+  }
+  Task<object> Quota345PerturbFixture(Obj a){
+    if(!test||!quota345||!fixture)throw new Exception("仅隔离验收。");
+    string id=Key(a),scene=Str(a,"scene");
+    if(scene=="clear")quota345FixtureOverride.Remove(id);
+    else if(System.Text.RegularExpressions.Regex.IsMatch(scene,"^(bound|reader)-(environment|path|private|name)$"))quota345FixtureOverride[id]=scene;
+    else throw new Exception("未知合成条件。");
+    return Task.FromResult<object>(true);
+  }
   sealed class Quota344Binding {
-    public string Account,Slot,Token,Source,Profile;
+    public string Account,Slot,Token,Source,Profile,DataFolder,ProfilePath;
+    public Obj Identity,Layout,PublicAssets;
     public Microsoft.Web.WebView2.WinForms.WebView2 View;
     public LoginState Visit;
     public int Step;
   }
   readonly HashSet<string> quota344ProofReasons=new HashSet<string>(StringComparer.Ordinal){
-    "token-missing","owner-mismatch","view-missing","visit-not-current","visit-not-ready","area-blocked","profile-mismatch","profile-case","source-not-official","source-changed","token-changed","binding-changed","marker-missing","login-visible","editor-not-ready","proof-not-ready","proof-timeout","proof-error","awaiting-reply","busy"
+    "environment-mismatch","profile-path-mismatch","private-profile","profile-inspection-failed","token-missing","owner-mismatch","view-missing","visit-not-current","visit-not-ready","area-blocked","profile-mismatch","profile-case","source-not-official","source-changed","token-changed","binding-changed","marker-missing","login-visible","editor-not-ready","proof-not-ready","proof-timeout","proof-error","awaiting-reply","busy"
   };
   bool quota344Proving=false;
   string Quota344Capture(string account,string slot,out Quota344Binding snapshot){
@@ -43,10 +128,13 @@ partial class Hub {
     if(visit.Area=="form"||visit.Area=="failed")return "area-blocked";
     if(visit.Initial&&visit.Area=="waiting")return "visit-not-ready";
     var profile=view.CoreWebView2.Profile.ProfileName;string expected="Muse_"+account;
-    if(profile!=expected)return String.Equals(profile,expected,StringComparison.OrdinalIgnoreCase)?"profile-case":"profile-mismatch";
     string source=view.CoreWebView2.Source;
     if(!IsChat(source))return "source-not-official";
-    snapshot=new Quota344Binding{Account=account,Slot=slot,Token=token,Source=source,Profile=profile,View=view,Visit=visit,Step=visit.Step};
+    Obj identity;var identityError=Quota345Identity(view.CoreWebView2,account,null,out identity);
+    snapshot=new Quota344Binding{Account=account,Slot=slot,Token=token,Source=source,Profile=profile,View=view,Visit=visit,Step=visit.Step,Identity=identity};
+    if(profile!=expected)return String.Equals(profile,expected,StringComparison.OrdinalIgnoreCase)?"profile-case":"profile-mismatch";
+    if(identityError!=null)return identityError;
+    snapshot.DataFolder=view.CoreWebView2.Environment.UserDataFolder;snapshot.ProfilePath=view.CoreWebView2.Profile.ProfilePath;
     return null;
   }
   string Quota344Check(Quota344Binding original){
@@ -55,7 +143,7 @@ partial class Hub {
     if(reason!=null)return reason;
     if(current.Token!=original.Token)return "token-changed";
     if(current.Source!=original.Source)return "source-changed";
-    if(current.View!=original.View||current.Visit!=original.Visit||current.Step!=original.Step||current.Profile!=original.Profile)return "binding-changed";
+    if(current.View!=original.View||current.Visit!=original.Visit||current.Step!=original.Step||current.Profile!=original.Profile||current.DataFolder!=original.DataFolder||current.ProfilePath!=original.ProfilePath)return "binding-changed";
     return null;
   }
   async Task<string> Quota344LiveProof(Quota344Binding snapshot){
@@ -103,7 +191,7 @@ partial class Hub {
     try{
       string dir=Path.Combine(root,"build");Directory.CreateDirectory(dir);
       if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
-      string path=Path.Combine(dir,test?(quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota344-health.json");
+      string path=Path.Combine(dir,test?(quota345?"quota345-health-fixture.json":quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota345-health.json");
       if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return;
       string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
       string state=quota343Health.Count==0?"waiting-confirmed-bind":Str(quota343Health[quota343Health.Count-1],"result")=="pending"?"reading":"attempt-completed";
@@ -121,10 +209,10 @@ partial class Hub {
     quota343Health.Add(d);quota343HealthAccounts[quota343Ordinal]=account;if(quota343Health.Count>64){quota343HealthAccounts.Remove(Convert.ToInt32(quota343Health[0]["ordinal"]));quota343Health.RemoveAt(0);}
     if(attempted)Quota343Stage(d,account,"opening");return d;
   }
-  object Quota343Reject(string account,string trigger,string status,string reason){
-    if(test&&quota343&&!quota344&&quota344ProofReasons.Contains(reason)&&reason!="busy")reason="binding-lost";
+  object Quota343Reject(string account,string trigger,string status,string reason,Quota344Binding binding=null){
+    if(test&&quota343&&!quota344&&!quota345&&quota344ProofReasons.Contains(reason)&&reason!="busy")reason="binding-lost";
     string phase=quota344ProofReasons.Contains(reason)||reason=="binding-lost"?"proof":"opening";
-    var d=Quota343BeginHealth(account,trigger,false);Quota343FinishHealth(d,phase,status,reason);
+    var d=Quota343BeginHealth(account,trigger,false);Quota345BoundEvidence(d,binding);Quota343FinishHealth(d,phase,status,reason);
     return new{status=status,account=account,slot="refresh",phase=phase,reason=reason,attempted=false};
   }
   void Quota343Stage(Obj d,string account,string phase){
@@ -154,7 +242,7 @@ partial class Hub {
     return Task.FromResult<object>(true);
   }
   Task<object> Quota343HealthFixture(Obj a){
-    if(!test||!(quota343||quota344))throw new Exception("仅隔离验收。");
+    if(!test||!(quota343||quota344||quota345))throw new Exception("仅隔离验收。");
     return Task.FromResult<object>(new{mode="fixture",attempts=quota343Health});
   }
 }

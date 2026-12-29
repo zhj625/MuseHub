@@ -19,7 +19,7 @@ function musePage(action, arg) {
   // It proves this exact already-bound editor is still live, without reading input values or messages.
   if(action==='quotaProof'){
     if(document.readyState==='loading'||innerWidth<=0||innerHeight<=0)return {ok:false,reason:'proof-not-ready'};
-    if([...document.querySelectorAll('input[type=password],input[type=email],input[type=tel],input[autocomplete=username],input[autocomplete=one-time-code],iframe[src*="challenge"],iframe[src*="captcha"]')].some(x=>visible(x)))return {ok:false,reason:'login-visible'};
+    if([...document.querySelectorAll('input[type=password],input[type=email],input[type=tel],input[autocomplete~="username"],input[aria-label="Mobile number or email" i],input[placeholder="Mobile number or email" i],input[autocomplete=one-time-code],iframe[src*="challenge"],iframe[src*="captcha"]')].some(x=>visible(x)))return {ok:false,reason:'login-visible'};
     if(!bound||!arg?.token||bound.token!==arg.token)return {ok:false,reason:'marker-missing'};
     if(bound.href!==location.href)return {ok:false,reason:'source-changed'};
     if(!bound.target||!bound.target.isConnected)return {ok:false,reason:'editor-not-ready'};

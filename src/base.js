@@ -36,6 +36,7 @@ async function launch(){
     if(mode==='--quota342')return await quota342UiChecks();
     if(mode==='--quota343')return await quota343UiChecks();
     if(mode==='--quota344')return await quota344UiChecks();
+ if(mode==='--quota345')return await quota345UiChecks();
     if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');
     if(mode && mode!=='--ui')return await verify(mode);
     await home();

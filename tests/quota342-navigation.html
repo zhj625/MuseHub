@@ -7,13 +7,14 @@ const scene=new URLSearchParams(location.search).get('case')||'used',nav=documen
 function settings(){
  const d=document.createElement('dialog');d.innerHTML='<h1>Settings</h1><nav aria-label="Settings tabs" style="position:static;display:flex;gap:8px" id="stabs"></nav>';document.body.append(d);d.showModal();
  const tabs=d.querySelector('#stabs');let opened=0;
- if(scene.startsWith('real-')){
-  d.querySelector('h1').outerHTML='<div style="font-weight:700">Settings</div>';
+ if(scene.startsWith('real-')||scene==='global-main-nav'||scene.startsWith('direct-settings-')){
+  d.querySelector('h1').outerHTML='<div style="font-weight:700">'+(scene.startsWith('direct-settings-')?'设置':'Settings')+'</div>';
   let opened=0;
   const card=()=>{
    opened++;
-   const wrap=document.createElement('div');wrap.innerHTML='<div style="font-weight:600;margin-top:18px">Usage</div><div class="card" style="width:310px;border:1px solid #ddd;padding:10px"><div style="display:flex;justify-content:space-between"><span>Free plan</span><span id="realpct"></span></div><div style="margin-top:8px">Weekly limit resets on Dec 16</div><button>Upgrade</button></div>';
+   const wrap=document.createElement('div');wrap.innerHTML='<div style="font-weight:600;margin-top:18px">'+(scene.startsWith('direct-settings-')?'使用情况':'Usage')+'</div><div class="card" style="width:310px;border:1px solid #ddd;padding:10px"><div style="display:flex;justify-content:space-between"><span>Free plan</span><span id="realpct"></span></div><div style="margin-top:8px">Weekly limit resets on Dec 16</div><button>Upgrade</button></div>';
    d.append(wrap);const value=wrap.querySelector('#realpct');value.textContent=opened>1?'99% used':scene==='real-card-zero'?'0% used':'3% used';
+   if(scene.startsWith('direct-settings-')){wrap.querySelector('.card').innerHTML='<div>免费版</div><div>周限额将于 12月16日 重置</div><div>已使用 '+(opened>1?'99':'3')+'%</div><div aria-label="已使用 3%，剩余">已使用 3%，剩余</div><button>升级</button>';}
    wrap.querySelector('button').onclick=()=>{value.textContent='99% used'};
    if(scene==='real-hidden')value.style.opacity='0';
    if(scene==='real-mixed')wrap.querySelector('.card').insertAdjacentHTML('beforeend','<article>90% used</article>');
@@ -59,6 +60,23 @@ function item(){
  if(scene==='blocked')b.onclick=()=>{location.href='https://outside.invalid/login'};
 }
 menu.onclick=()=>{menu.disabled=true;item()};
+if(scene==='public-login'){nav.remove();const login=document.createElement('div');login.innerHTML='<h2>Log in or create an account</h2><input autocomplete="username webauthn" aria-label="Mobile number or email" placeholder="Mobile number or email"><button>Continue</button>';document.body.append(login);}
+if(scene==='global-main-nav')document.querySelector('main').append(nav);
+if(scene==='global-main-chat')document.querySelector('article').append(nav);
+if(scene==='unlabeled-menu'){menu.removeAttribute('aria-label');menu.innerHTML='<svg width="16" height="16"></svg>';}
+if(scene.startsWith('direct-settings-')){
+ document.querySelector('main').append(menu);nav.remove();menu.setAttribute('aria-label','设置');menu.textContent='设置';menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-haspopup','dialog');
+ if(scene==='direct-settings-unsafe')menu.innerHTML='设置<br><small>购买</small>';
+ if(scene==='direct-settings-nosemantics'){menu.removeAttribute('aria-expanded');menu.removeAttribute('aria-haspopup');}
+ menu.onclick=()=>{
+  menu.setAttribute('aria-expanded','true');
+  if(scene==='direct-settings-expand'||scene.startsWith('direct-settings-shortcut-')){
+   const box=document.createElement('div');box.setAttribute('role','menu');box.setAttribute('aria-label',scene==='direct-settings-shortcut-wrongname'?'其他菜单':'设置');document.querySelector('main').append(box);
+   const b=document.createElement('button');b.setAttribute('role','menuitem');b.setAttribute('aria-label','设置（Ctrl + ,）');b.textContent='设置（Ctrl + ,）';b.onclick=settings;box.append(b);
+   if(scene==='direct-settings-shortcut-unsafe')b.innerHTML='设置（Ctrl + ,）<br><small>购买</small>';
+  }else settings();
+ };
+}
 if(scene==='real-menu-symbol'){menu.removeAttribute('aria-label');menu.textContent='=';}
  if(scene==='settings-form'||scene==='menu-form'){const f=document.createElement('form');f.id='synthetic-form';f.onsubmit=e=>{e.preventDefault();settings()};document.body.append(f)}
  if(scene==='menu-submit')menu.type='submit';
