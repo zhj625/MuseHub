@@ -369,6 +369,188 @@ body #popup[open]>.end>button{max-width:100%;white-space:normal;overflow-wrap:an
  #main .record .row:has(> #pageCap)>.fill,#main .record .row:has(> #parallel)>.fill{min-width:0}
  #main .record .row>#pageCap,#main .record .row>#parallel{flex:0 0 auto;min-width:0;width:100%!important;max-width:100%}
 }
+/* Studio Motion / light UI. No dependency, blur animation or per-message replay. */
+body{--studio-motion-fast:120ms;--studio-motion:170ms;--studio-motion-panel:200ms;--studio-ease:cubic-bezier(.2,.75,.25,1)}
+body button{transition:background var(--studio-motion-fast) ease-out,color var(--studio-motion-fast) ease-out,border-color var(--studio-motion-fast) ease-out,box-shadow var(--studio-motion) var(--studio-ease),transform var(--studio-motion-fast) var(--studio-ease),filter var(--studio-motion-fast) ease-out}
+body button:not(:disabled):active{transform:translateY(1px) scale(.98)}
+body #tools #send:not(:disabled):hover{transform:translateY(-1px)}
+body #tools #send:not(:disabled):active{transform:translateY(1px) scale(.94)}
+body #tools button:not(#send){transition:background var(--studio-motion-fast) ease-out,color var(--studio-motion-fast) ease-out,transform var(--studio-motion-fast) var(--studio-ease)}
+body #tools button:not(:disabled):focus-visible{outline-color:var(--studio-focus)}
+body nav button.on.studio-tab-enter::before{animation:studioTabIndicator var(--studio-motion-panel) var(--studio-ease) both;transform-origin:center}
+@keyframes studioTabIndicator{from{opacity:0;transform:scaleY(.2)}to{opacity:1;transform:scaleY(1)}}
+body .writebox{transition:border-color var(--studio-motion) var(--studio-ease),box-shadow var(--studio-motion-panel) var(--studio-ease),background var(--studio-motion) ease-out}
+body .search input,body dialog input,body dialog select,body dialog textarea{transition:border-color var(--studio-motion-fast) ease-out,box-shadow var(--studio-motion-fast) ease-out}
+body #popup[open]{animation:studioDialogIn var(--studio-motion-panel) var(--studio-ease) both;transform-origin:center 54%}
+body #popup[open]::backdrop{backdrop-filter:none;animation:studioBackdropIn var(--studio-motion) ease-out both}
+@keyframes studioDialogIn{from{opacity:.45;transform:translateY(7px) scale(.986)}to{opacity:1;transform:none}}
+@keyframes studioBackdropIn{from{opacity:0}to{opacity:1}}
+body #notice.show{animation:studioNoticeIn 160ms var(--studio-ease) both}
+@keyframes studioNoticeIn{from{opacity:.25;transform:translateY(3px)}to{opacity:1;transform:none}}
+#studioJobTitle.studio-running::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 7px 1px 0;background:var(--studio-accent);animation:studioActivePulse 1.5s ease-in-out infinite;vertical-align:middle}
+#run.studio-running{border-left:3px solid var(--studio-accent);position:relative}
+#run.studio-running::before{content:"";display:block;width:7px;height:7px;border-radius:50%;background:var(--studio-accent);margin:0 0 4px 1px;animation:studioActivePulse 1.5s ease-in-out infinite}
+@keyframes studioActivePulse{0%,100%{opacity:.55}45%{opacity:1}}
+#studioProgress::-webkit-progress-value{transition:width var(--studio-motion-panel) var(--studio-ease)}
+#timeline>.studio-new-post{animation:studioPostIn var(--studio-motion-panel) var(--studio-ease) both}
+@keyframes studioPostIn{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+ body *,body *::before,body *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+ body button:not(:disabled):active,body #tools #send:not(:disabled):hover,body #tools #send:not(:disabled):active{transform:none!important}
+}
+/* The latest-message affordance lives inside the already reserved composer footer. */
+#timeline{overflow-anchor:none}
+#timeline:focus-visible{outline:2px solid color-mix(in srgb,var(--studio-focus) 55%,transparent);outline-offset:-2px}
+body #studioKeys.micro{display:flex;align-items:center;gap:8px;min-height:24px;padding-top:5px}
+#studioKeys .studio-keys-hint{margin-left:auto}
+body #studioLatest{font-size:11px;padding:2px 8px;min-height:20px;line-height:1.25;color:var(--studio-accent);background:var(--studio-accent-soft);border-radius:6px}
+body #studioLatest:hover{background:var(--studio-hover)}
+/* Manual/unknown account quota information; state colors are supplemental to explicit text. */
+.quota341{font-size:11px;line-height:1.55;display:inline-flex;flex-wrap:wrap;max-width:100%;white-space:normal;overflow-wrap:anywhere;gap:4px;color:var(--studio-secondary)}
+#left .quota341{display:block;margin-top:2px;line-height:1.4}
+.quota341[data-quota-state="unknown"],.quota341[data-quota-state="stale"]{color:var(--studio-muted)}
+.quota341[data-quota-state="manual"]{color:var(--studio-accent)}
+.quota341[data-quota-state="low"]{color:#91590f}
+.quota341[data-quota-state="empty"]{color:var(--studio-danger)}
+@media(max-width:825px){body.drawer #left{animation:studioDrawerEnter 180ms var(--studio-ease) both}}
+@media(max-width:560px){body.drawer nav{animation:studioDrawerEnter 165ms var(--studio-ease) both}}
+@keyframes studioDrawerEnter{from{opacity:.65;transform:translateX(-8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){body.drawer #left,body.drawer nav{animation:none!important}}
+/* Studio Interaction: stable surfaces, shared-position indicator and anchored controls.
+   Pattern references: shadcn Input Group/Dropdown Menu, Motion shared layout, Fluent elevation. */
+body button{
+ position:relative;
+ transition:background-color 125ms ease-out,color 125ms ease-out,border-color 125ms ease-out,
+ box-shadow 160ms ease-out,transform 140ms cubic-bezier(.2,.78,.25,1),filter 120ms ease-out;
+}
+/* Guanmo UI Moments reference: neutral material, one solid brand accent. */
+body:not(.night){
+ --studio-canvas:#fafbfc;--studio-canvas-end:#fafbfc;--studio-panel:#f3f4f7;--studio-panel-end:#f8f9fa;
+ --studio-surface:#fff;--studio-composer:#fff;--studio-border:#e1e4e9;--studio-text:#282c38;
+ --studio-muted:#686f7e;--studio-secondary:#535c6d;--studio-accent:#5f52c8;--studio-accent-soft:#eceef7;
+ --studio-hover:#eef0f4;--studio-focus:#a1a0c6;--studio-mine:#eef1f5;--studio-mine-border:#e2e5eb;
+ --studio-shadow:#28304a0e;
+ background:#f7f8fa;
+}
+body:not(.night) nav{background:#f2f3f6;border-color:#e1e4e9}
+body:not(.night) #left{background:#fafbfc;border-color:#e2e5e9}
+body:not(.night) main{background:#fcfcfd}
+body:not(.night) header{background:#fff;border-color:#e4e6eb;box-shadow:none}
+body:not(.night) #studioInspector{background:#f9fafb;border-color:#e2e5e9}
+body:not(.night) #timeline .mine .bubble{background:#eef1f5;border-color:#e3e6eb}
+body:not(.night) #quickBatch{background:#fff;border-color:#e2e5e9;box-shadow:none}
+body:not(.night) .cnt .record{background:#fff;border-color:#e4e6ea;box-shadow:none}
+body:not(.night) nav button.on{background:#edf0f8;color:#5348b3;box-shadow:none}
+body:not(.night) #left .item.active{background:#edf0f7;box-shadow:inset 2px 0 var(--studio-accent);color:#48415f}
+body:not(.night) #left .item.active b{color:#48416d}
+body:not(.night) .writebox{background:#fff;border-color:#dfe2ea;box-shadow:0 10px 30px #25304d10,0 2px 6px #242d4407}
+body:not(.night) .writebox:focus-within{
+ border-color:#a6a5c5;box-shadow:0 0 0 2px #aaa9ce29,0 8px 26px #25304d0e
+}
+body #tools button:not(#send){
+ color:#535b70;transition:background-color 125ms ease-out,color 125ms ease-out,box-shadow 145ms ease-out;
+}
+body button:not(:disabled):active,body button.studio-press:not(:disabled){transform:none}
+body:not(.night) button:not(:disabled):hover{background-color:#eff1f6}
+body:not(.night) nav button.on:not(:disabled):hover,body:not(.night) #left .item.active:not(:disabled):hover{background:#e8edf7}
+body:not(.night) #tools button:not(#send):not(:disabled):hover,
+body:not(.night) #tools button:not(#send)[aria-expanded="true"]{
+ background:#eef0f5;box-shadow:none;color:#363d50
+}
+body:not(.night) button.studio-press:not(:disabled),body:not(.night) button:not(:disabled):active{
+ background-color:#e2e6ee;box-shadow:inset 0 1px 2px #454d6512;transform:none
+}
+body:not(.night) nav button.studio-press:not(:disabled),
+body:not(.night) nav button:not(:disabled):active,
+body:not(.night) #left button.item.studio-press:not(:disabled),
+body:not(.night) #left button.item:not(:disabled):active{
+ background:#e1e5ef!important;box-shadow:inset 0 0 0 1px #d8dce8;transform:none
+}
+body:not(.night) #tools button:not(#send).studio-press:not(:disabled),
+body:not(.night) #tools button:not(#send):not(:disabled):active{
+ background:#e1e5ef;box-shadow:inset 0 1px 2px #414d6416;transform:none
+}
+body:not(.night) .primary:not(:disabled),body:not(.night) #tools #send:not(:disabled){
+ background:#5f52c8;color:#fff;box-shadow:0 3px 7px #5647ba26
+}
+body:not(.night) .primary:not(:disabled):hover,
+body:not(.night) #tools #send:not(:disabled):hover{
+ background:#5346b8;box-shadow:0 4px 10px #5647ba2d;transform:none
+}
+body:not(.night) .primary.studio-press:not(:disabled),body:not(.night) .primary:not(:disabled):active,
+body:not(.night) #tools #send.studio-press:not(:disabled),body:not(.night) #tools #send:not(:disabled):active{
+ background:#4c41ad;box-shadow:inset 0 1px 3px #30267435;transform:scale(.98);transition-duration:80ms
+}
+body:not(.night) #tools #send.studio-send-empty:not(:disabled){
+ background:#e5e7ec;color:#838a9a;box-shadow:none;
+}
+body:not(.night) #tools #send.studio-send-empty:not(:disabled):hover{background:#dfe2e9;box-shadow:none}
+body #tools .studio-chevron{transition:transform 150ms ease-out}
+#mode[aria-expanded="true"] .studio-chevron{transform:rotate(270deg)}
+/* Shared narrow marker: rows and their original icons never move. */
+#nav,#list{position:relative;isolation:isolate}
+@media(max-width:560px){body.drawer #nav{position:absolute}}
+#nav>button,#list>button.item{position:relative;z-index:1}
+.studio-selection-plate{position:absolute;display:block;pointer-events:none;z-index:2;border-radius:2px;background:var(--studio-accent)}
+body nav button.on.studio-selection-target::before{opacity:0;animation:none}
+body:not(.night) #left .item.active.studio-selection-target{box-shadow:none}
+body #popup[open]{animation:studioPanelEnter 175ms cubic-bezier(.2,.78,.25,1) both;transform-origin:center}
+body #popup[open]::backdrop{backdrop-filter:none;animation:studioBackdropIn 150ms ease-out both}
+@keyframes studioPanelEnter{from{opacity:.55;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* Existing native dialogs become local, accessible menus only for low-risk draft controls. */
+body:not(.night) #popup[open].studio-anchored{
+ position:fixed;inset:auto;left:var(--studio-menu-x,8px);top:var(--studio-menu-y,8px);margin:0;
+ width:min(390px,calc(100vw - 16px));max-height:var(--studio-menu-max,calc(100dvh - 16px));
+ padding:16px 16px 12px;border:1px solid #e0e3eb;border-radius:13px;background:#fff;
+ box-shadow:0 2px 8px #28304b0d,0 14px 32px #28304b19;
+ animation:studioAnchoredEnter 160ms cubic-bezier(.18,.8,.25,1) both;
+ transform-origin:left bottom;
+}
+body #popup.studio-anchored[data-studio-side="below"]{transform-origin:left top}
+body #popup[open].studio-anchored::backdrop{background:#2028440b;backdrop-filter:none;animation:none}
+@keyframes studioAnchoredEnter{from{opacity:.4;transform:translateY(var(--studio-menu-shift,4px)) scale(.99)}to{opacity:1;transform:none}}
+body #popup.studio-anchored>h2{font-size:16px;letter-spacing:-.18px;margin:0 0 9px}
+body #popup.studio-anchored>.end{margin-top:9px;padding-top:9px;gap:4px}
+body #popup.studio-anchored>.end>button{font-size:12px;min-height:32px;padding:6px 9px}
+body #popup.studio-anchored>.scroll{padding:1px;scrollbar-gutter:auto}
+body #popup.studio-anchored .hint{font-size:12px;line-height:1.6;margin:5px 0 9px}
+body #popup.studio-anchored .member,body #popup.studio-anchored button.item{
+ min-height:34px;padding:6px 7px;margin:1px 0;border-radius:6px;gap:8px;
+}
+body #popup.studio-anchored .member:hover{background:#f3f4f7}
+body #popup.studio-anchored .member .face{width:29px;height:29px;min-width:29px;border-radius:8px}
+body #popup.studio-anchored .member input:focus-visible{outline:2px solid var(--studio-focus);outline-offset:2px}
+#popup.studio-mode-compact .scroll>:not(#gopts):not(.studio-mode-options):not(.studio-mode-note){display:none}
+#popup.studio-mode-compact #gopts>.split{display:block}
+#popup.studio-mode-compact #gopts>.split>div:first-child,#popup.studio-mode-compact #specialOpts{display:none}
+#popup.studio-mode-compact #gopts>.split>div:has(#rounds:disabled){display:none}
+.studio-mode-note{font-size:11px;color:#737a8d;line-height:1.55;margin:2px 0 7px}
+.studio-mode-options{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px}
+body #popup .studio-mode-option{
+ width:100%;justify-content:space-between;text-align:left;padding:6px 9px;min-height:32px;border-radius:6px;
+ color:#30374b;font-size:13px;line-height:1.4;background:transparent;white-space:normal;
+}
+body #popup .studio-mode-option:hover,body #popup .studio-mode-option:focus-visible{background:#edf0f5}
+body #popup .studio-mode-option.studio-press,body #popup .studio-mode-option:active{background:#e3e6f1}
+body #popup .studio-mode-option[aria-checked="true"]{background:#eff0f8;color:#5147ae;font-weight:600}
+.studio-mode-option .studio-mode-check{display:inline-flex;opacity:0;color:#5f52c8}
+.studio-mode-option[aria-checked="true"] .studio-mode-check{opacity:1}
+.studio-mode-option .studio-mode-check svg{width:15px;height:15px}
+body #popup.studio-mode-compact #explain{padding:6px 8px;background:#f5f6f9;border-radius:6px}
+body #popup.studio-anchored #studioModeFull{margin-right:auto;white-space:normal}
+body #main .record .fill>.quota341{display:block;margin-top:5px;padding-top:1px;max-width:100%;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:420px){
+ body #popup[open].studio-anchored{padding:12px;max-width:calc(100vw - 12px)}
+ body #popup.studio-anchored>.end>button{font-size:11px;padding:5px 7px}
+}
+@media(prefers-reduced-motion:reduce){
+ body button:not(:disabled):hover,body button:not(:disabled):active,body button.studio-press,
+ body #tools #send:not(:disabled):hover,body #tools #send.studio-press{transform:none!important}
+ body #popup[open],body #popup[open].studio-anchored{animation:none!important}
+ .studio-selection-plate{display:none!important}
+}
+
+
 
 
 

@@ -135,6 +135,23 @@ function retryMissing(c,p){
   })
 }
 function renderPosts(c,box){
+  // Retain the reader's position across a tail append or status repaint.
+  // Only use the visible anchor when not already near the latest message (constant time).
+  const oldTop=box.scrollTop,previous=box.dataset.studioLast,oldCount=Number(box.dataset.studioCount||0),tail=c.msgs.at(-1);
+  const appended=!!(previous&&tail&&tail.id!==previous&&oldCount>0&&c.msgs.length>oldCount&&c.msgs[oldCount-1]?.id===previous);
+  const explicit=appended&&tail.author==='me'&&typeof studioConsumeSendMotion==='function'&&studioConsumeSendMotion(c);
+  const follow=!previous||explicit||box.scrollHeight-box.clientHeight-oldTop<=72;
+  let anchor=null;
+  if(!follow&&box.getBoundingClientRect){
+    const rect=box.getBoundingClientRect(),doc=box.ownerDocument,y=rect.top+Math.min(13,rect.height/2);
+    for(const x of [rect.left+rect.width*.25,rect.left+rect.width*.68,rect.left+rect.width*.5]){
+      const post=doc?.elementFromPoint(x,y)?.closest('[data-msg]');
+      if(post&&box.contains(post)){anchor={id:post.dataset.msg,offset:post.getBoundingClientRect().top-rect.top};break}
+    }
+  }
+  const active=box.ownerDocument?.activeElement,focusedPost=active&&active!==box&&box.contains(active)?active.closest('[data-msg]'):null;
+  const focusIndex=focusedPost?[...focusedPost.querySelectorAll('button')].indexOf(active):-1;
+  const focusKind=focusIndex>=0?[active.getAttribute('data-actions'),active.getAttribute('data-find-reply'),active.getAttribute('data-retry'),active.title,active.className]:null;
   const deliveryIndex=jobs.has(c.id)||preparing.has(c.id)?null:buildDeliveryRenderIndex(c);
   box.innerHTML=c.msgs.map((p,i)=>{
     const me=p.author==='me',user=find(p.author),prior=c.msgs[i-1];
@@ -152,7 +169,18 @@ function renderPosts(c,box){
   $$('[data-find-reply]').forEach(b=>b.onclick=()=>findReplies(c,c.msgs.find(p=>p.id===b.dataset.findReply)));
   $$('[data-retry]').forEach(b=>b.onclick=()=>retryMissing(c,c.msgs.find(x=>x.id===b.dataset.retry)));
   $$('.copyCode').forEach(b=>b.onclick=async()=>{await call('copy',{text:b.nextElementSibling.textContent});notice('已复制代码')});
-  box.scrollTop=box.scrollHeight;
+  if(follow)box.scrollTop=box.scrollHeight;
+  else{
+    const post=anchor&&box.querySelector('[data-msg="'+CSS.escape(anchor.id)+'"]');
+    box.scrollTop=post?box.scrollTop+post.getBoundingClientRect().top-box.getBoundingClientRect().top-anchor.offset:oldTop;
+  }
+  if(focusKind){
+    const replacement=box.querySelector('[data-msg="'+CSS.escape(focusedPost.dataset.msg)+'"]')?.querySelectorAll('button')[focusIndex];
+    if(replacement&&JSON.stringify([replacement.getAttribute('data-actions'),replacement.getAttribute('data-find-reply'),replacement.getAttribute('data-retry'),replacement.title,replacement.className])===JSON.stringify(focusKind))replacement.focus({preventScroll:true});
+  }
+  if(appended&&follow&&box.lastElementChild?.matches('.post'))box.lastElementChild.classList.add('studio-new-post');
+  box.dataset.studioLast=tail?.id||'';box.dataset.studioCount=String(c.msgs.length);
+  if(typeof refreshStudioLatest==='function')refreshStudioLatest(box);
 }
 function promptFor(c,j,code){
  const historyScan=typeof history33Begin==='function'?history33Begin(c):null;

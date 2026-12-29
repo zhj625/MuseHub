@@ -79,8 +79,13 @@ function message(c,author,text,extra={}){
 }
 function notice(s){const x=$('#notice');x.textContent=s;x.className='show';clearTimeout(toastTimer);toastTimer=setTimeout(()=>x.className='',4200)}
 function modal(title,html,buttons=''){
+  // Clear any preceding local picker synchronously before replacing content.
+  if(typeof studioResetPopup==='function')studioResetPopup();
   const p=$('#popup');p.innerHTML=`<h2>${esc(title)}</h2><div class="scroll">${html}</div><div class="err" id="err"></div><div class="end"><button id="dismiss" class="ghost">${buttons?'取消':'关闭'}</button>${buttons}</div>`;
   $('#dismiss').onclick=closePop;if(!p.open)p.showModal();
 }
-function closePop(){$('#popup').close()}
+function closePop(){
+  $('#popup').close();
+  if(typeof studioResetPopup==='function')studioResetPopup();
+}
 function error(s){if($('#popup').open)$('#err').textContent=s;else notice(s)}

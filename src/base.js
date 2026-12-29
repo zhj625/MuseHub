@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const pending=new Map();
 let sequence=0, mode='', linked=new Set(), docked='';
@@ -28,6 +28,8 @@ async function launch(){
     if(mode==='--product32')return await product32Checks();
     if(mode==='--product33')return await product33Checks();
     if(mode==='--ui340')return await ui340Checks();
+    if(mode==='--ui341')return await ui341Checks();
+    if(mode==='--quota341')return await quota341UiChecks();
     if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');
     if(mode && mode!=='--ui')return await verify(mode);
     await home();

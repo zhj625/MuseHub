@@ -1,3 +1,78 @@
+// Local quota snapshots only. Neither local traffic nor elapsed time determines an official balance.
+const quota341Kinds=new Map([['remainingPct','剩余百分比'],['usedPct','已用百分比'],['tokens','剩余 Token'],['count','剩余次数'],['limited','已达限制']]);
+const quota341Periods=new Map([['unknown','未注明'],['session','本时段'],['day','本日'],['week','本周'],['month','本月'],['other','其他周期']]);
+const quota341Date=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
+const quota341Time=n=>new Date(n).toLocaleString('zh-CN',{hour12:false});
+const quota341Expiry=q=>Math.min(q.at+86400000,q.resetAt??Infinity);
+function quota341ShortTime(n){const d=new Date(n),pad=v=>String(v).padStart(2,'0');return pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())}
+function quota341Record(raw,now=Date.now()){
+ if(!raw||raw.source!=='manual'||!quota341Kinds.has(raw.kind)||!quota341Periods.has(raw.period)||
+    !quota341Date(raw.at)||raw.at>now||(raw.resetAt!=null&&!quota341Date(raw.resetAt)))return null;
+ const val=raw.value,k=raw.kind;
+ if(k==='limited'?val!==null:typeof val!=='number'||!Number.isFinite(val)||val<0||
+   (k==='usedPct'||k==='remainingPct'?val>100:!Number.isSafeInteger(val)))return null;
+ return {source:'manual',kind:k,value:val,period:raw.period,at:raw.at,resetAt:raw.resetAt??null};
+}
+function quota341View(a,now=Date.now()){
+ const unknown={state:'unknown',label:a?.provider?'接口额度未知':'额度未知',detail:a?.provider?'来源：未连接服务商的官方计费数据。':'来源：尚未读取官方 Usage；不是按本机消息数估算。',record:null};
+ if(!a||a.provider)return unknown;
+ const q=quota341Record(a.quota341,now);if(!q)return unknown;
+ const v=q.value, display=q.kind==='limited'?'已达限制':q.kind==='usedPct'?'已用 '+v+'%':q.kind==='remainingPct'?'剩余 '+v+'%':'剩余 '+v+(q.kind==='count'?' 次':' Token');
+ const stale=quota341Expiry(q)<=now;
+ const empty=q.kind==='limited'||(q.kind==='usedPct'?v===100:v===0);
+ const low=!empty&&(q.kind==='usedPct'?v>=90:q.kind==='remainingPct'&&v<=10);
+ const detail='来源：手动记录，非实时。记录于 '+quota341Time(q.at)+'；周期：'+quota341Periods.get(q.period)+'；'+(q.resetAt?'记录的重置时间：'+quota341Time(q.resetAt):'未记录重置时间')+'。手记在 24 小时后或注明的重置时间（较早者）标为待更新，不代表实际额度重置。';
+ return {state:stale?'stale':empty?'empty':low?'low':'manual',label:stale?'手记到期 · 待更新':'手记 · '+display,detail,display,record:q};
+}
+let quota341Timer=0,quota341Next=Infinity;
+function quota341WakeAt(at){
+ if(!at||at<=Date.now()||at>=quota341Next)return;
+ clearTimeout(quota341Timer);quota341Next=at;
+ quota341Timer=setTimeout(()=>{quota341Next=Infinity;
+  for(const el of document.querySelectorAll('.quota341[data-quota341-key]')){const a=find(el.dataset.quota341Key);if(a)el.outerHTML=quota341Compact(a)}
+ },Math.min(2147483600,Math.max(1,at-Date.now()+20)));
+}
+function quota341Compact(a){
+ const q=quota341View(a);if(q.record&&q.state!=='stale')quota341WakeAt(quota341Expiry(q.record));
+ return '<span class="quota341" data-quota-state="'+q.state+'" data-quota341-key="'+esc(a?.id||'')+'" title="'+esc(q.detail)+'">'+esc(q.label)+(q.record?' · 记录 '+esc(quota341ShortTime(q.record.at)):'')+'</span>';
+}
+function quota341Summary(a){
+ const q=quota341View(a);
+ return '<div id="quota341Panel" class="record"><h3>账号额度</h3>'+quota341Compact(a)+
+ '<p class="hint">'+esc(q.detail)+'</p>'+(q.record?'<p>上次手记：'+esc(q.display)+'。实际额度以官网为准。</p>':'')+
+ '<p class="hint">如需核对，请在该账号已打开的官网中查看「设置 → Usage（用量）」。这里不会自动读取官网。</p>'+
+ btn('quota341Edit',q.record?'更新手记':'手动记录',null,'border')+'</div>';
+}
+function quota341Form(a){
+ const q=quota341Record(a.quota341), options=(map,selected)=>Array.from(map,([v,t])=>opt(v,t,selected)).join('');
+ modal('手动记录额度','<p class="hint">仅记录你刚在此账号官网看到的一个指标。不会读取网页、发送消息或改变账号额度。</p>'+
+ '<label for="quota341Kind">官网显示的指标</label><select id="quota341Kind">'+opt('','请选择',q?.kind||'')+options(quota341Kinds,q?.kind||'')+'</select>'+
+ '<div id="quota341ValueWrap"><label for="quota341Value">官网显示的数值</label><input id="quota341Value" type="number" min="0" step="any" value="'+esc(q?.value??'')+'"></div>'+
+ '<label for="quota341Period">适用周期</label><select id="quota341Period">'+options(quota341Periods,q?.period||'unknown')+'</select>'+
+ '<label for="quota341Reset">官网注明的重置时间（可选，本地时间）</label><input id="quota341Reset" type="datetime-local" step="1">'+
+ '<p class="hint">如果官网没有给出时间，请留空。24 小时后或注明的重置时间（较早者）只提示待更新，不会推断余额。</p>',
+ (q?btn('quota341Clear','清除手记',null,'border'):'')+btn('quota341Save','保存手记',null,'primary'));
+ const kind=$('#quota341Kind'),value=$('#quota341Value'),reset=$('#quota341Reset');
+ if(q?.resetAt){const d=new Date(q.resetAt);reset.value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19)}
+ const toggle=()=>{const k=kind.value;$('#quota341ValueWrap').hidden=k==='limited';value.disabled=k==='limited';value.max=k==='remainingPct'||k==='usedPct'?'100':'';value.step=k==='tokens'||k==='count'?'1':'any'};
+ kind.onchange=()=>{value.value='';toggle()};toggle();
+ let pending=false;
+ const persist=async next=>{
+  if(pending)return;const account=find(a.id);if(account!==a||a.provider)return error('此账号已变更，请重新打开。');
+  pending=true;const previous=a.quota341;
+  if(next)a.quota341=next;else delete a.quota341;
+  try{await write()}catch(e){if(next?a.quota341===next:a.quota341===undefined){if(previous===undefined)delete a.quota341;else a.quota341=previous}pending=false;return error('手记未保存，请重试。')}
+  closePop();manageAccount(a);renderList()
+ };
+ act('quota341Clear',()=>{if(confirm('只清除此账号的本地额度手记？'))return persist(null)});
+ act('quota341Save',()=>{
+  const k=kind.value,v=value.value.trim(),resetAt=reset.value?new Date(reset.value).getTime():null,at=Date.now();
+  if(reset.validity?.badInput||k!=='limited'&&(!v||!value.checkValidity()))return error('请填写官网显示的有效数值。');
+  const n=quota341Record({source:'manual',kind:k,value:k==='limited'?null:Number(v),period:$('#quota341Period').value,at,resetAt},at);
+  if(!n)return error('请核对指标、数值与时间：百分比须为 0 至 100，次数及 Token 须为非负整数。');
+  return persist(n);
+ });
+}
 function workspace(to){
  const listing={people:['联系人','点击联系人直接私聊。编辑资料时可更改名称、头像边框颜色、分组和默认角色。','添加联系人',()=>editAccount()],
  groups:['群聊','选两位或更多 Muse 创建群聊。你是群主，同一联系人可以加入多个群。','新建群聊',()=>groupEditor()],
@@ -9,7 +84,7 @@ function workspace(to){
  const [title,info,label,fn]=listing[to];let cards='';
  if(to==='accounts'||to==='people'||to==='groups'){
   let rows=to==='groups'?db.chats.filter(c=>c.group):db.accounts.map(m=>direct(m.id));
-  cards=rows.map(c=>`<div class="record flex">${to==='accounts'?`<input type="checkbox" ${find(c.ids[0]).provider?'disabled hidden':''} aria-label="选择 ${esc(nameOf(c))}" data-batch="${c.ids[0]}">`:''}${av(c)}<div class="fill"><h3>${esc(nameOf(c))}</h3><small>${to==='accounts'?`<span data-state="${c.ids[0]}"></span>`:''}${esc(to==='accounts'?' · 已收 '+(db.stats[c.ids[0]]||0)+' 条':c.group?stateOf(c):find(c.ids[0]).group+' · '+find(c.ids[0]).role)}</small></div>
+  cards=rows.map(c=>`<div class="record flex">${to==='accounts'?`<input type="checkbox" ${find(c.ids[0]).provider?'disabled hidden':''} aria-label="选择 ${esc(nameOf(c))}" data-batch="${c.ids[0]}">`:''}${av(c)}<div class="fill"><h3>${esc(nameOf(c))}</h3><small>${to==='accounts'?`<span data-state="${c.ids[0]}"></span>`:''}${esc(to==='accounts'?' · 已收 '+(db.stats[c.ids[0]]||0)+' 条':c.group?stateOf(c):find(c.ids[0]).group+' · '+find(c.ids[0]).role)}</small>${to==='accounts'?quota341Compact(find(c.ids[0])):''}</div>
     ${to==='accounts'&&!find(c.ids[0]).provider?`<button data-login="${c.ids[0]}" class="pale">打开网页</button>`:''}
     <button class="border" data-go="${c.id}">${to==='accounts'?'管理':c.group?'打开群聊':'私聊'}</button>${c.group?'<button class="warn border" data-delgroup="'+c.id+'">'+icon('trash')+'删除群聊</button>':''}${to==='accounts'?'<button class="warn border" data-delaccount="'+c.ids[0]+'">'+icon('trash')+'删除账号</button>':''}</div>`).join('');
  }
@@ -54,9 +129,10 @@ function manageAccount(a){
  panel(a.name,`<div class="record"><div class="row">${face(a)}<b>${esc(a.name)}</b><span data-state="${a.id}">${stateBadge(a.id)}</span></div>
   <p>${esc(a.group)} · ${esc(a.role)}</p><p>${esc(a.note||'暂无备注')}</p></div>
   <div class="record"><h3>本地统计</h3><p>自动接收 ${db.stats[a.id]||0} 条回复 · 打开 ${all.length} 个网页 · 加入 ${db.chats.filter(c=>c.group&&c.ids.includes(a.id)).length} 个群</p>
-  <small>官方剩余额度未知。以上仅统计本机实际接收到的回复。</small></div>
+  <small>这些数字是本机活动记录，不代表官方额度。</small></div>${quota341Summary(a)}
   <div class="flex">${btn('access','登录 / 查看网页','login','primary')}${btn('change','编辑资料','edit','border')}${btn('sleep','休眠网页',null,'border')}${btn('goDm','私聊','chat','border')}${btn('removeAccount','删除账号','trash','warn border')}</div>
   <p class="hint">${esc(slots.get(a.id)?.issue||'')} 休眠保留账号登录目录。网页未提交的内容可能丢失，请先保存。</p>`);
+ act('quota341Edit',()=>quota341Form(a));
  act('access',()=>openMember(direct(a.id),a.id));act('change',()=>editAccount(a));act('goDm',()=>enter(direct(a.id)));
  act('removeAccount',()=>deleteAccount(a));
  act('sleep',async()=>{

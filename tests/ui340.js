@@ -19,7 +19,7 @@ function ui340LightSurface(el){
 }
 async function ui340Checks(){
  assert(mode==='--ui340','ui340 fixture required');
- const info=await call('init');assert(info.version==='3.4.0','current UI build version');
+ const info=await call('init');assert(info.version==='3.4.1','current UI build version');
  await home();
  const [a,b,d]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&d&&dm,'three synthetic members');
@@ -134,12 +134,14 @@ async function ui340Checks(){
   await until(()=>jobs.has(g.id)&&readHeld,'real run is active');
   const pbar=$('#studioProgress');assert(vis(pbar)&&!$('#studioProgressLabel').hidden&&$('#studioJobTitle').textContent!=='当前会话无运行中任务','actual running task displayed');
   assert(vis($('#run'))&&vis($('#stop')),'actual stop action accessible');
+   assert($('#studioJobTitle').classList.contains('studio-running')&&$('#run').classList.contains('studio-running'),'true active fixture run displays bounded motion status');
   await noticeSafe('running');await shot('chat');
   release();call=nativeCall;
   await idle(g);
   assert((await count(ga))===JSON.parse(before)[0]+1&&(await count(gb))===JSON.parse(before)[1]&&(await count(gd))===JSON.parse(before)[2],'only exact selected fixture slot used');
   assert(!project32Active(g)&&!g.draft,'approved scope consumed, draft cleared');
   assert(!jobs.has(g.id)&&$('#studioJobTitle').textContent.includes('无运行中任务'),'completed task no fake live progress');
+   assert(!$('#studioJobTitle').classList.contains('studio-running')&&!$('#run').classList.contains('studio-running'),'settled run never retains active motion');
  }finally{release();call=nativeCall;window.confirm=nativeConfirm}
  // Every new visual shortcut uses the existing real task/project/role handlers.
  enter(g);$('#studioTasksTop').focus();assert(document.activeElement===$('#studioTasksTop'),'task shortcut keyboard focus');
