@@ -15,13 +15,15 @@ partial class Hub {
   long quota343BootAt;int quota343Ordinal;
   readonly HashSet<string> quota343AutoSeen=new HashSet<string>(StringComparer.Ordinal);
   int quota343StartupCount;
-  bool Quota343FixtureMode {get{return test&&(quota342||quota343||quota344||quota345||quota346)&&fixture;}}
-  bool Quota343Diagnostics {get{return !test||quota343||quota344||quota345||quota346;}}
-  bool Quota345Diagnostics {get{return !test||quota345||quota346;}}
+  bool Quota343FixtureMode {get{return test&&(quota342||quota343||quota344||quota345||quota346||quota347)&&fixture;}}
+  bool Quota343Diagnostics {get{return !test||quota343||quota344||quota345||quota346||quota347;}}
+  bool Quota345Diagnostics {get{return !test||quota345||quota346||quota347;}}
   bool Quota345StartupAvailable(){
     if(test)return quota343StartupCount<2;
+    // 3.4.7 live verification is explicitly selected manual/new bind only.
+    if(Quota347Mode)return false;
     if(quota343StartupCount>=1)return false;
-    try{string d=Path.Combine(root,"build");if(Directory.Exists(d)&&(File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;return !File.Exists(Path.Combine(d,"quota346-verification.json"));}catch{return false;}
+    try{string d=Path.Combine(root,"build");if(Directory.Exists(d)&&(File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;return !File.Exists(Path.Combine(d,"quota347-verification.json"));}catch{return false;}
   }
   // The single remaining production verification is reserved before issuing normal website navigation.
   // A failed read is not silently retried after restart. Explicit later user binds/refreshes remain separate.
@@ -29,7 +31,7 @@ partial class Hub {
     if(test)return quota343StartupCount<2;
     if(!Quota345StartupAvailable())return false;
     try{string d=Path.Combine(root,"build");Directory.CreateDirectory(d);if((File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;
-      using(var f=new FileStream(Path.Combine(d,"quota346-verification.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+      using(var f=new FileStream(Path.Combine(d,"quota347-verification.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
       using(var writer=new StreamWriter(f))writer.Write(js.Serialize(new{mode="live",attempted=true,timestamp=Quota342Now()}));
       return true;
     }catch{return false;}
@@ -191,7 +193,7 @@ partial class Hub {
     try{
       string dir=Path.Combine(root,"build");Directory.CreateDirectory(dir);
       if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
-      string path=Path.Combine(dir,test?(quota346?"quota346-health-fixture.json":quota345?"quota345-health-fixture.json":quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota346-health.json");
+      string path=Path.Combine(dir,test?(quota347?"quota347-health-fixture.json":quota346?"quota346-health-fixture.json":quota345?"quota345-health-fixture.json":quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota347-health.json");
       if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return;
       string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
       string state=quota343Health.Count==0?"waiting-confirmed-bind":Str(quota343Health[quota343Health.Count-1],"result")=="pending"?"reading":"attempt-completed";
@@ -217,13 +219,13 @@ partial class Hub {
   }
   void Quota343Stage(Obj d,string account,string phase){
     if(d==null)return;
-    if(!(phase=="proof"||phase=="opening"||phase=="menu"||phase=="settings"||phase=="usage"||phase=="general"||phase=="read"))return;
+    if(!(phase=="proof"||phase=="opening"||phase=="menu"||phase=="settings"||phase=="usage"||phase=="await-settings"||phase=="general"||phase=="read"))return;
     d["phase"]=phase;d["timestamp"]=Quota342Now();Quota343WriteHealth();
     try{Emit(new{@event="quota343Progress",account=account,phase=phase});}catch{}
   }
   void Quota343FinishHealth(Obj d,string phase,string status,string reason,string kind=null){
     if(d==null)return;
-    if(!(phase=="proof"||phase=="opening"||phase=="menu"||phase=="settings"||phase=="usage"||phase=="general"||phase=="read"))phase="read";
+    if(!(phase=="proof"||phase=="opening"||phase=="menu"||phase=="settings"||phase=="usage"||phase=="await-settings"||phase=="general"||phase=="read"))phase="read";
     if(!(status=="ok"||status=="cancelled"||status=="timeout"||status=="auth"||status=="blocked"||status=="ambiguous-nav"||status=="not-usage"||status=="unrecognized"||status=="not-visible"||status=="busy"||status=="limit"||status=="throttled"||status=="waiting"))status="unrecognized";
     if(!quota344ProofReasons.Contains(reason)&&!(reason=="validated"||reason=="cancelled"||reason=="timeout"||reason=="auth"||reason=="blocked-route"||reason=="blocked-sensitive-route"||reason=="unexpected-official-route"||reason=="unexpected-query"||reason=="other-origin"||reason=="ambiguous-control"||reason=="missing-control"||reason=="unrecognized-fields"||reason=="navigation-failed"||reason=="reader-error"||reason=="binding-lost"||reason=="busy"||reason=="limit"||reason=="throttled"))reason="reader-error";
     bool validated=status=="ok"&&(kind=="usedPct"||kind=="remainingPct"||kind=="tokens"||kind=="limited");
@@ -239,10 +241,11 @@ partial class Hub {
     var d=quota343Health.Find(x=>Convert.ToInt32(x["ordinal"])==ordinal);
     if(d==null||!true.Equals(d["validated"])||Str(d,"cacheResult")!="pending")return Task.FromResult<object>(false);
     d["cacheCommitted"]=result=="committed";d["cacheResult"]=result;d["timestamp"]=Quota342Now();Quota343WriteHealth();
+    if(result=="committed"&&Str(d,"readPath")=="direct-subscription"&&d.ContainsKey("entryVerified")&&true.Equals(d["entryVerified"])&&d.ContainsKey("requestAttempted")&&true.Equals(d["requestAttempted"]))Quota347RememberVerified();
     return Task.FromResult<object>(true);
   }
   Task<object> Quota343HealthFixture(Obj a){
-    if(!test||!(quota343||quota344||quota345||quota346))throw new Exception("仅隔离验收。");
+    if(!test||!(quota343||quota344||quota345||quota346||quota347))throw new Exception("仅隔离验收。");
     return Task.FromResult<object>(new{mode="fixture",attempts=quota343Health});
   }
 }

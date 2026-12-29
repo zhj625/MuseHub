@@ -80,7 +80,14 @@ partial class Hub {
     return !IsDisposed&&!active&&(binding==null||Quota344Check(binding)==null)&&popup!=null&&!popup.IsDisposed&&popup.Visible&&quota342Reader==popup&&view!=null&&!view.IsDisposed&&view.Visible&&view.CoreWebView2!=null&&view.CoreWebView2.Profile.ProfileName=="Muse_"+account;
   }
   async Task<object> Quota342Refresh(Obj a){
-    var account=Key(a);return await Quota342RefreshPage(account,"used");
+    var account=Key(a);string boundSlot=Str(a,"slot");
+    if(Quota347Mode&&!String.IsNullOrEmpty(boundSlot)){
+      if(quota342Reading||quota344Proving||active)return Quota343Reject(account,"manual","busy","busy");
+      Quota344Binding b;var invalid=Quota344Capture(account,boundSlot,out b);
+      if(invalid!=null)return Quota343Reject(account,"manual",Quota344StatusFor(invalid),invalid,b);
+      quota344Proving=true;try{return await Quota347DirectRead(account,"manual",b,a.ContainsKey("priorOfficial")&&true.Equals(a["priorOfficial"]));}finally{quota344Proving=false;}
+    }
+    return await Quota342RefreshPage(account,"used");
   }
   string Quota344StatusFor(string reason){
     if(reason=="busy"||reason=="awaiting-reply")return "busy";
@@ -91,7 +98,7 @@ partial class Hub {
   }
   async Task<object> Quota343Auto(Obj a){
     var account=Key(a);string boundSlot=Str(a,"slot"),trigger=Str(a,"trigger");
-    if((test&&!(quota343||quota344||quota345||quota346))||!(trigger=="startup"||trigger=="bind"))return Quota342Status("not-visible",account,"refresh");
+    if((test&&!(quota343||quota344||quota345||quota346||quota347))||!(trigger=="startup"||trigger=="bind"))return Quota342Status("not-visible",account,"refresh");
     if(quota342Reading||quota344Proving||active)return Quota343Reject(account,trigger,"busy","busy");
     if(!System.Text.RegularExpressions.Regex.IsMatch(boundSlot,"^[A-F0-9]{12}$"))return Quota343Reject(account,trigger,"not-visible","token-missing");
     Quota344Binding binding;var reason=Quota344Capture(account,boundSlot,out binding);
@@ -101,6 +108,7 @@ partial class Hub {
     quota344Proving=true;
     try{
       try{Emit(new{@event="quota343Progress",account=account,phase="proof"});}catch{}
+      if(Quota347Mode)return await Quota347DirectRead(account,trigger,binding);
       if(Quota346BoundMode)return await Quota346BoundRead(account,trigger,binding);
       reason=await Quota344LiveProof(binding);
       if(reason!=null)return Quota343Reject(account,trigger,Quota344StatusFor(reason),reason,binding);
@@ -124,6 +132,7 @@ partial class Hub {
     return await Quota342RefreshPage(account,which);
   }
   Task<object> Quota342Cancel(Obj a){
+    if(quota347Reading){quota347Cancelled=true;var cancel=Quota347CancelActive();Quota342ObserveFault(cancel);}
     if(quota346Reading)quota346Cancelled=true;
     if(quota342Reader!=null&&!quota342Reader.IsDisposed)quota342Reader.Close();
     return Task.FromResult<object>(true);

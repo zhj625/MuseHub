@@ -76,7 +76,8 @@ partial class Hub {
       await view.EnsureCoreWebView2Async(env,opts);
       var w=view.CoreWebView2;
       LockBrowser(w);
-      if(fixture)w.SetVirtualHostNameToFolderMapping("fixture.example",Path.Combine(root,"tests"),CoreWebView2HostResourceAccessKind.DenyCors);
+      if(test&&quota347&&fixture)Quota347InstallFixture(view);
+      else if(fixture)w.SetVirtualHostNameToFolderMapping("fixture.example",Path.Combine(root,"tests"),CoreWebView2HostResourceAccessKind.DenyCors);
       w.NewWindowRequested+=async (s,e)=>{
         e.Handled=true;
         if(fixture||!e.IsUserInitiated||!Allowed(e.Uri))return;
@@ -105,7 +106,7 @@ partial class Hub {
   void FitBrowser(){pane.Width=wide?ClientSize.Width:Math.Max(470,(int)(ClientSize.Width*.55));}
   void ClosePane(){
     foreach(var v in tabs.Values)if(v.Parent==browserArea)v.Visible=false;
-    openVersion++;shown="";pane.Visible=false;wide=false;Emit(new{@event="dock",id=""});
+    openVersion++;quota347PendingOpenSlot="";shown="";pane.Visible=false;wide=false;Emit(new{@event="dock",id=""});
   }
   void AddButton(FlowLayoutPanel row,string text,Action action,bool primary=false){
     var button=new Button{Text=text,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,FlatStyle=FlatStyle.Flat,Margin=new Padding(3),Padding=new Padding(6,3,6,3),Cursor=Cursors.Hand,BackColor=primary?Color.FromArgb(83,68,192):Color.FromArgb(241,242,249),ForeColor=primary?Color.White:Color.FromArgb(48,45,76)};
@@ -130,16 +131,17 @@ partial class Hub {
     },true);
     handlers["quota342Read"]=Quota342Read;
     handlers["quota342Refresh"]=Quota342Refresh;handlers["quota342Cancel"]=Quota342Cancel;
-    if(!test||quota343||quota344||quota345||quota346){handlers["quota343Auto"]=Quota343Auto;handlers["quota343Commit"]=Quota343Commit;Quota343InitHealth();}
-    if(test&&(quota343||quota344||quota345||quota346))handlers["quota343HealthFixture"]=Quota343HealthFixture;
+    if(!test||quota343||quota344||quota345||quota346||quota347){handlers["quota343Auto"]=Quota343Auto;handlers["quota343Commit"]=Quota343Commit;Quota343InitHealth();}
+    if(test&&(quota343||quota344||quota345||quota346||quota347))handlers["quota343HealthFixture"]=Quota343HealthFixture;
     if(test&&quota344)handlers["quota344PerturbFixture"]=Quota344PerturbFixture;
     if(test&&quota345)handlers["quota345PerturbFixture"]=Quota345PerturbFixture;
+    if(test&&quota347)handlers["quota347ObserveFixture"]=Quota347ObserveFixture;
     if(test&&quota346){handlers["quota346BoundFixture"]=Quota346BoundFixture;handlers["quota346PerturbFixture"]=Quota346PerturbFixture;}
-    if(test&&(quota342||quota343||quota344||quota345||quota346)&&fixture)handlers["quota342RefreshFixture"]=Quota342RefreshFixture;
-    if(test&&(quota342||quota343||quota344||quota345||quota346)&&fixture)handlers["quota342ExistingFixture"]=Quota342ExistingFixture;
-    if(test&&(quota342||quota343||quota344||quota345||quota346)&&fixture)handlers["quota342Fixture"]=Quota342Fixture;
+    if(test&&(quota342||quota343||quota344||quota345||quota346||quota347)&&fixture)handlers["quota342RefreshFixture"]=Quota342RefreshFixture;
+    if(test&&(quota342||quota343||quota344||quota345||quota346||quota347)&&fixture)handlers["quota342ExistingFixture"]=Quota342ExistingFixture;
+    if(test&&(quota342||quota343||quota344||quota345||quota346||quota347)&&fixture)handlers["quota342Fixture"]=Quota342Fixture;
     handlers["open"]=async a=>{
-      var id=Key(a);long seq=++openVersion;
+      var id=Key(a);long seq=++openVersion;quota347PendingOpenSlot=id;
       for(int i=0;loading.Contains(id)&&i<300;i++)await Task.Delay(50);
       if(seq!=openVersion)return false;
       var v=await OpenTab(id,a.ContainsKey("profile")?Str(a,"profile"):id);

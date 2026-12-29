@@ -35,7 +35,8 @@ const quota344Rejected=new Map();let quota344InFlight='';
 // Only the production bound reader/new isolated test observes trusted local composer
 // input or selection gestures. No input value/event.data/message contents are consulted.
 let quota346ShellAccount='',quota346ShellInterrupted=false;
-const quota346ShellEnabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota346');
+const quota346ShellEnabled=()=>typeof mode!=='undefined'&&mode==='--quota346';
+const quota347ShellEnabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota347');
 const quota346ShellSelection=()=>[typeof activeId==='undefined'?'':activeId,typeof docked==='undefined'?'':docked,typeof screen==='undefined'?'':screen].join('|');
 function quota346ShellInput(e){
  if(e?.isTrusted!==true)return false;
@@ -43,15 +44,19 @@ function quota346ShellInput(e){
  return e.type==='click'&&!!e.target?.closest?.('#list .item,[data-nav]');
 }
 function quota346ShellInterrupt(e){
- if(!quota346ShellEnabled()||!quota346ShellAccount||quota346ShellInterrupted||!quota346ShellInput(e))return;
+ if((!quota346ShellEnabled()&&!quota347ShellEnabled())||!quota346ShellAccount||quota346ShellInterrupted||!quota346ShellInput(e))return;
+ // The observed Settings reader never clicks/navigates. Allow opening the same
+ // authorized account to reach its own Settings; native guard rejects other accounts.
+ // Normal opening of the specific original webpage is a separate explicit
+ // button, not a generic list/navigation click. Those selection clicks revoke.
  quota346ShellInterrupted=true;call('quota342Cancel').catch(()=>{});
 }
 if(typeof document!=='undefined'&&document.addEventListener)for(const event of ['beforeinput','compositionstart','click'])document.addEventListener(event,quota346ShellInterrupt,true);
 let quota343StartupUsed=0,quota343Timer=0,quota343Running=false,quota343Stopped=false,quota343ActiveAccount='';
-const quota343PhaseNames={proof:'正在核验接入',opening:'正在打开官网',menu:'正在查找官网菜单',settings:'正在查找设置',usage:'正在查找用量区',general:'正在打开常规设置',read:'正在识别用量字段'};
+const quota343PhaseNames={proof:'正在核验接入',opening:'正在打开官网',menu:'正在查找官网菜单',settings:'正在查找设置',usage:'正在查找用量区',general:'正在打开常规设置','await-settings':'等待官网正常打开用量',read:'正在识别用量字段'};
 const quota343Statuses=new Set(['ok','auth','blocked','ambiguous-nav','not-usage','unrecognized','cancelled','timeout','not-visible','throttled','waiting','changed','busy','limit','save-failed']);
 const quota343Reasons=new Set(['validated','cancelled','timeout','auth','blocked-route','blocked-sensitive-route','unexpected-official-route','unexpected-query','other-origin','ambiguous-control','missing-control','unrecognized-fields','navigation-failed','reader-error','binding-lost','token-missing','owner-mismatch','view-missing','visit-not-current','visit-not-ready','area-blocked','profile-mismatch','profile-case','environment-mismatch','profile-path-mismatch','private-profile','profile-inspection-failed','source-not-official','source-changed','token-changed','binding-changed','marker-missing','login-visible','editor-not-ready','proof-not-ready','proof-timeout','proof-error','awaiting-reply','user-active','generation-active','foreign-popup','lease-lost','cleanup-unavailable','visible-view','not-visible','throttled','changed','busy','limit','save-failed']);
-const quota343Enabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota343'||mode==='--quota344'||mode==='--quota345'||mode==='--quota346');
+const quota343Enabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota343'||mode==='--quota344'||mode==='--quota345'||mode==='--quota346'||mode==='--quota347');
 const quota345StartupLimit=()=>typeof mode!=='undefined'&&!mode?1:2;let quota345StartupClosed=false;
 function quota343Attempt(a,now=Date.now()){
  const d=a?.quota343Attempt;
@@ -117,6 +122,7 @@ function quota343Bind(k,automatic=true){
  // prior official snapshot. Preserve prior genuine results, even if they naturally age.
  if(cache&&(quota342Expiry(cache)>Date.now()||automatic&&!mode)){quota343Seen.add(id);return;}
  const trigger=automatic?'startup':'bind';
+ if(!mode&&automatic){quota343Live.set(id,'cap');quota342UpdateVisible(a);return;} // live observer requires explicit existing read or later real bind
  if(trigger==='startup'&&(quota345StartupClosed||quota343StartupUsed+[...quota343Queued.values()].filter(j=>j.trigger==='startup').length>=quota345StartupLimit())){
   quota343Live.set(id,'cap');quota342UpdateVisible(a);return;
  }
@@ -167,27 +173,32 @@ function quota343Diagnostic(a,r){
 }
 async function quota343Apply(a,r,automatic){
  if(!quota343Enabled())return quota342Accept(a,r,true,automatic);
- const before=a.quota342,previous=a.quota343Attempt,attempt=quota343Diagnostic(a,r);
+ const before=a.quota342,beforeDirect=a.quota347,previous=a.quota343Attempt,attempt=quota343Diagnostic(a,r);
  if(r.status==='ok'){
-  const q=quota342Record({id:a.id,quota342:{source:'official-page',account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null}}),old=quota342Record(a);
+  const source=r.source==='official-subscription'?'official-subscription':'official-page',field=source==='official-subscription'?'quota347':'quota342';
+  const q=quota342Record({id:a.id,[field]:{source,account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null}}),old=quota342Record(a);
   if(!q||q.at<Date.now()-60000||old&&q.at<old.at){attempt.status='unrecognized';attempt.reason='unrecognized-fields';}
  }
  a.quota343Attempt=attempt;
  const result=await quota342Accept(a,r,true,automatic);
  if(r.status==='ok'&&result!=='ok'&&attempt.status==='ok'){attempt.status='save-failed';attempt.reason='save-failed';}
- if(a.quota342===before){
+ if(a.quota342===before&&a.quota347===beforeDirect){
   try{await write()}catch{if(a.quota343Attempt===attempt){if(previous===undefined)delete a.quota343Attempt;else a.quota343Attempt=previous}}
  }
  if(Number.isSafeInteger(r.ordinal)&&r.ordinal>0)await call('quota343Commit',{id:a.id,ordinal:r.ordinal,status:result==='ok'?'committed':attempt.status==='save-failed'?'save-failed':'rejected'}).catch(()=>{});
  quota342UpdateVisible(a);
  return result;}
-function quota342Record(a,now=Date.now()){
- const raw=a?.quota342;if(!raw||raw.source!=='official-page'||raw.account!==a.id||a.provider)return null;
+function quota342RecordValue(a,raw,source,now=Date.now()){
+ if(!raw||raw.source!==source||raw.account!==a.id||a.provider)return null;
  if(!['usedPct','remainingPct','tokens','limited'].includes(raw.kind)||!['week','unknown'].includes(raw.period))return null;
  const base=quota341Record({...raw,source:'manual'},now);if(!base)return null;
  if(raw.extraTokens!=null&&(!Number.isSafeInteger(raw.extraTokens)||raw.extraTokens<0))return null;
  const failedAt=quota341Date(raw.failedAt)&&raw.failedAt>=base.at&&raw.failedAt<=now?raw.failedAt:null;
- return {...base,account:a.id,source:'official-page',extraTokens:raw.extraTokens??null,failedAt};
+ return {...base,account:a.id,source,extraTokens:raw.extraTokens??null,failedAt};
+}
+function quota342Record(a,now=Date.now()){
+ const visible=quota342RecordValue(a,a?.quota342,'official-page',now),direct=quota342RecordValue(a,a?.quota347,'official-subscription',now);
+ return direct&&(!visible||direct.at>=visible.at)?direct:visible;
 }
 function quota342Expiry(q){return Math.min(q.at+quota342TTL,q.resetAt??Infinity,q.failedAt??Infinity)}
 function quota342View(a,now=Date.now()){
@@ -201,7 +212,7 @@ function quota342View(a,now=Date.now()){
  else if(q.kind==='tokens')text='剩余 '+q.value+' Token';
  else text='已达限制';
  const empty=q.kind==='limited'||(remaining??q.value)===0,low=!empty&&remaining!=null&&remaining<=10;
- const period=q.period==='week'?'周用量':'用量',detail='来源：官网 Usage 可见字段，非实时。读取于 '+quota341Time(q.at)+'；'+(q.period==='week'?'周期：本周。':'官网周期未注明。')+
+ const period=q.period==='week'?'周用量':'用量',detail=(q.source==='official-subscription'?'来源：官网订阅读取，非实时。读取于 ':'来源：官网 Usage 可见字段，非实时。读取于 ')+quota341Time(q.at)+'；'+(q.period==='week'?'周期：本周。':'官网周期未注明。')+
   (q.kind==='usedPct'?'剩余百分比按 100% - 官网已用百分比换算，并非官网直接提供的剩余值。':'')+
   (q.resetAt?'官网明确重置时间：'+quota341Time(q.resetAt)+'。':'官网重置时间未识别。')+
   (q.extraTokens!=null?'另有 '+q.extraTokens+' 额外 Token（不计入上述额度）。':'')+
@@ -217,10 +228,10 @@ function quota342Busy(a,k){
  return !!(jobs.size||batch||closingPages||(typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,k))||$('#popup')?.open);
 }
 async function quota342Save(a,next){
- const previous=a.quota342;a.quota342=next;
- try{await write();return true}catch{if(a.quota342===next){if(previous===undefined)delete a.quota342;else a.quota342=previous}return false;}
+ const field=next.source==='official-subscription'?'quota347':'quota342',previous=a[field];a[field]=next;
+ try{await write();return true}catch{if(a[field]===next){if(previous===undefined)delete a[field];else a[field]=previous}return false;}
 }
-const quota342Metric=r=>JSON.stringify([r.kind,r.value,r.period,r.resetAt??null,r.extraTokens??null]);
+const quota342Metric=r=>JSON.stringify([r.source,r.kind,r.value,r.period,r.resetAt??null,r.extraTokens??null]);
 async function quota342Read(a,k,explicit=false){
  if(!a||a.provider||find(a.id)!==a||!k||docked!==k||slots.get(k)?.account!==a.id||quota342Busy(a,k)||quota342Pending)return;
  let now=Date.now();if(now-(quota342Last.get(a.id)??-Infinity)<8000){if(explicit)notice('额度读取频繁，请稍后再试。');return;}
@@ -234,8 +245,9 @@ async function quota342Read(a,k,explicit=false){
 async function quota342Accept(a,r,explicit,silent=false){
  const now=Date.now(),old=quota342Record(a,now);
  if(r.status==='ok'){
-  const next={source:'official-page',account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null};
-  const q=quota342Record({id:a.id,quota342:next},now);
+  const source=r.source==='official-subscription'?'official-subscription':'official-page',field=source==='official-subscription'?'quota347':'quota342';
+  const next={source,account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null};
+  const q=quota342Record({id:a.id,[field]:next},now);
   if(q&&q.at>=now-60000&&(!old||q.at>=old.at)){
    quota342Failures.delete(a.id);
    if(explicit||!old||old.failedAt||quota342Metric(q)!==quota342Metric(old)||now-old.at>=quota342WriteInterval){
@@ -265,13 +277,15 @@ async function quota342Refresh(a,autoJob=null){
  const now=Date.now();if(now-(quota342RefreshLast.get(a.id)??-Infinity)<30000)return 'throttled';
  if(automatic&&(!quota343Enabled()||quota343Link(a,autoJob.slot)!==autoJob.slot))return 'changed';
  quota342Pending=true;if(!automatic)quota342RefreshLast.set(a.id,now);
- const boundGuard=automatic&&quota346ShellEnabled(),selection=boundGuard?quota346ShellSelection():'';
+ const selectedSlot=automatic?autoJob.slot:quota347ShellEnabled()?quota343Link(a):null;
+ const boundGuard=automatic&&quota346ShellEnabled()||!!selectedSlot&&quota347ShellEnabled(),selection=boundGuard?quota346ShellSelection():'';
+ const localChatBefore=typeof activeId==='undefined'?'':activeId,localScreenBefore=typeof screen==='undefined'?'':screen;
  if(boundGuard){quota346ShellAccount=a.id;quota346ShellInterrupted=false;}
  if(quota343Enabled()){quota343ActiveAccount=a.id;quota343Live.set(a.id,automatic?'proof':'opening');quota342UpdateVisible(a);}
  try{
-  let r;try{r=automatic?await call('quota343Auto',{id:a.id,slot:autoJob.slot,trigger:autoJob.trigger}):await call('quota342Refresh',{id:a.id})}
+  let r;try{r=automatic?await call('quota343Auto',{id:a.id,slot:autoJob.slot,trigger:autoJob.trigger}):await call('quota342Refresh',{id:a.id,slot:selectedSlot||'',priorOfficial:!!quota342RecordValue(a,a.quota342,'official-page')})}
   catch{r={status:'unrecognized',account:a.id,slot:'refresh',phase:'opening',reason:'reader-error'}}
-  const shellChanged=boundGuard&&(quota346ShellInterrupted||quota346ShellSelection()!==selection);
+  const shellChanged=boundGuard&&(quota346ShellInterrupted||quota346ShellEnabled()&&quota346ShellSelection()!==selection||quota347ShellEnabled()&&(typeof activeId!=='undefined'&&activeId!==localChatBefore||typeof screen!=='undefined'&&screen!==localScreenBefore));
   if(boundGuard)quota346ShellAccount='';
   const attempted=r?.attempted!==false; // missing/uncertain receipt is never replayed
   if(automatic&&attempted)quota342RefreshLast.set(a.id,now);

@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Obj=System.Collections.Generic.Dictionary<string,object>;
+
+partial class Hub {
+  readonly Dictionary<WebView2,string> quota347FixtureScenes=new Dictionary<WebView2,string>();
+  readonly Dictionary<WebView2,int> quota347FixturePosts=new Dictionary<WebView2,int>(),quota347FixtureGets=new Dictionary<WebView2,int>();
+  const string Quota347FixtureReference="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const string Quota347Static="https://fixture.example/_next/static/immutable/chunks/quota347-fixture.js";
+  void Quota347InstallFixture(WebView2 view){
+    if(!test||!quota347||!fixture)throw new Exception("仅隔离验收。");
+    var w=view.CoreWebView2;
+    if(quota347FixtureScenes.ContainsKey(view))return;
+    quota347FixtureScenes[view]="missing";quota347FixturePosts[view]=0;quota347FixtureGets[view]=0;
+    // Install BEFORE first navigation. Microsoft documents that changing an
+    // already-created virtual host resource loader might require reloading.
+    // This fixture uses a closed native local response server from the outset.
+    w.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+    w.WebResourceRequested+=async (s,e)=>{
+      string current;if(!quota347FixtureScenes.TryGetValue(view,out current))current="missing";
+      Uri u;bool local=Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.Host=="fixture.example"&&u.IsDefaultPort&&String.IsNullOrEmpty(u.UserInfo);
+      if(local&&e.Request.Method=="GET"&&u.AbsolutePath=="/chat.html"&&(u.Query==""||u.Query=="?wait=paint"||System.Text.RegularExpressions.Regex.IsMatch(u.Query,@"^\?room=[A-F0-9]{12}$"))){
+        var content=File.ReadAllBytes(Path.Combine(root,"tests","chat.html"));
+        e.Response=env.CreateWebResourceResponse(new MemoryStream(content),200,"OK","Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");return;
+      }
+      if(local&&e.Request.Uri==Quota347Static&&e.Request.Method=="GET"){
+        quota347FixtureGets[view]++;
+        string script="window.__quota347FixtureLoaded=true;";
+        if(current!="missing")script+="if(false){var x;let f=(0,x.createServerReference)(\""+Quota347FixtureReference+"\",x.callServer,void 0,x.findSourceMapURL,\"fetchSubscriptionAction\");}";
+        if(current=="ambiguous")script+="if(false){var z;let g=(0,z.createServerReference)(\""+new string('b',40)+"\",z.callServer,void 0,z.findSourceMapURL,\"fetchSubscriptionAction\");}";
+        e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(script)),200,"OK","Content-Type: application/javascript\r\nCache-Control: no-store");return;
+      }
+      if(local&&e.Request.Method=="POST"&&e.Request.Uri=="https://fixture.example/"){
+        quota347FixturePosts[view]++;
+        var def=e.GetDeferral();
+        try{
+          if(current=="slow")await Task.Delay(1400);
+          int status=current=="denied"?403:current=="rate"?429:200;
+          string pct=current=="malformed"?"-1":current=="normal-other"?"11":"3";
+          string body=status==200?"0:{\"a\":\"$@1\"}\n1:{\"success\":true,\"subscription\":{\"agreement\":{\"identity\":\"SYNTHETIC_PRIVATE_NOT_FOR_PROJECTION\"},\"usage\":{\"state\":\"LIMITED\",\"percentUsed\":"+pct+",\"quotaStatus\":\"LOW\",\"resetsAt\":1800000000}}}\n":"";
+          e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(body)),status,status==200?"OK":status==403?"Forbidden":"Too Many Requests","Content-Type: text/x-component\r\nCache-Control: no-store");
+        }catch{}finally{def.Complete();}
+        return;
+      }
+      e.Response=env.CreateWebResourceResponse(new MemoryStream(new byte[0]),403,"Forbidden","Content-Type: text/plain");
+    };
+  }
+  async Task<object> Quota347ObserveFixture(Obj a){
+    if(!test||!quota347||!fixture)throw new Exception("仅隔离验收。");
+    string id=Key(a),scene=Str(a,"scene");WebView2 view;
+    if(!tabs.TryGetValue(id,out view)||!tokens.ContainsKey(id)||!IsChat(view.CoreWebView2.Source))throw new Exception("未绑定合成网页。");
+    if(scene=="inspect")return new{gets=quota347FixtureGets.ContainsKey(view)?quota347FixtureGets[view]:0,posts=quota347FixturePosts.ContainsKey(view)?quota347FixturePosts[view]:0};
+    if(scene=="reset-case"){
+      if(quota347Reading)throw new Exception("合成操作未结束。");
+      quota343AutoSeen.Remove(id);quota342RefreshLast.Remove(id);return true;
+    }
+    if(scene=="shell-input"){
+      var shell=desk.CoreWebView2;if(shell==null||shell.Source!=ShellUrl)throw new Exception("合成工作台不在。");
+      if(await shell.ExecuteScriptAsync("(()=>{const d=document.getElementById('draft');if(!d)return false;d.focus();return document.activeElement===d;})()")!="true")throw new Exception("合成输入框未聚焦。");
+      await shell.CallDevToolsProtocolMethodAsync("Input.insertText",js.Serialize(new{text="Q"}));return true;
+    }
+    if(!System.Text.RegularExpressions.Regex.IsMatch(scene,"^(normal|normal-other|missing|ambiguous|denied|rate|malformed|slow)$"))throw new Exception("未知合成条件。");
+    var w=view.CoreWebView2;
+    if(!quota347FixtureScenes.ContainsKey(view))throw new Exception("合成原始本地响应器未安装。");
+    quota347FixtureScenes[view]=scene;quota347FixturePosts[view]=0;quota347FixtureGets[view]=0;
+    await w.ExecuteScriptAsync("(()=>{document.querySelectorAll('[data-quota347-fixture]').forEach(e=>e.remove());window.__quota347FixtureLoaded=false;performance.clearResourceTimings();window.__quota347FixtureOnLoad=false;window.__quota347FixtureOnError=false;const s=document.createElement('script');s.onload=()=>window.__quota347FixtureOnLoad=true;s.onerror=()=>window.__quota347FixtureOnError=true;s.setAttribute('data-quota347-fixture','1');s.src='https://fixture.example/_next/static/immutable/chunks/quota347-fixture.js';document.head.append(s);})()");
+    bool loaded=false,entry=false,onload=false,onerror=false;
+    for(int i=0;i<60;i++){
+      var status=js.DeserializeObject(await w.ExecuteScriptAsync("({loaded:window.__quota347FixtureLoaded===true,onload:window.__quota347FixtureOnLoad===true,onerror:window.__quota347FixtureOnError===true,entry:performance.getEntriesByType('resource').some(x=>x.name==='https://fixture.example/_next/static/immutable/chunks/quota347-fixture.js')})")) as Obj;
+      if(status!=null){loaded=true.Equals(status["loaded"]);onload=true.Equals(status["onload"]);onerror=true.Equals(status["onerror"]);entry=true.Equals(status["entry"]);}
+      if(loaded&&onload&&entry&&quota347FixtureGets[view]>0)return true;
+      if(onerror)break;await Task.Delay(80);
+    }
+    throw new Exception("合成公开资源未实际加载。GET="+quota347FixtureGets[view]+" loaded="+loaded+" onload="+onload+" onerror="+onerror+" entry="+entry+" sourceOK="+IsChat(w.Source));
+  }
+}
