@@ -15,6 +15,19 @@ function musePage(action, arg) {
     (el.isContentEditable || el.tagName==='TEXTAREA') && !danger.test(label(el));
   const key='__roundtableSelectedInput';
   const bound=window[key];
+  // Quota preflight runs before any history, empty/draft, read, or send path.
+  // It proves this exact already-bound editor is still live, without reading input values or messages.
+  if(action==='quotaProof'){
+    if(document.readyState==='loading'||innerWidth<=0||innerHeight<=0)return {ok:false,reason:'proof-not-ready'};
+    if([...document.querySelectorAll('input[type=password],input[type=email],input[type=tel],input[autocomplete=username],input[autocomplete=one-time-code],iframe[src*="challenge"],iframe[src*="captcha"]')].some(x=>visible(x)))return {ok:false,reason:'login-visible'};
+    if(!bound||!arg?.token||bound.token!==arg.token)return {ok:false,reason:'marker-missing'};
+    if(bound.href!==location.href)return {ok:false,reason:'source-changed'};
+    if(!bound.target||!bound.target.isConnected)return {ok:false,reason:'editor-not-ready'};
+    if([...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].some(x=>visible(x)))return {ok:false,reason:'proof-not-ready'};
+    if(!editable(bound.target))return {ok:false,reason:'proof-not-ready'};
+    return {ok:true,reason:'verified'};
+  }
+
   if (action==='read') {
     if(!/^[A-F0-9]{12}$/.test(arg.code))return {error:'回合标记无效。'};
     // No untagged discussion, previous chat or surrounding page text is returned.

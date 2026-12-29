@@ -76,21 +76,37 @@ partial class Hub {
     if(System.Text.RegularExpressions.Regex.IsMatch(evidence,@"(?:manage|billing|payment|purchase|checkout|subscri(?:ption|be)|upgrade)",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return "blocked-sensitive-route";
     return !String.IsNullOrEmpty(u.Query)||!String.IsNullOrEmpty(u.Fragment)?"unexpected-query":"unexpected-official-route";
   }
-  bool Quota342ReaderReady(Form popup,WebView2 view,string account,string boundSlot=null){
-    return !IsDisposed&&!active&&(boundSlot==null||Quota343BoundSlot(account,boundSlot))&&popup!=null&&!popup.IsDisposed&&popup.Visible&&quota342Reader==popup&&view!=null&&!view.IsDisposed&&view.Visible&&view.CoreWebView2!=null&&view.CoreWebView2.Profile.ProfileName=="Muse_"+account;
+  bool Quota342ReaderReady(Form popup,WebView2 view,string account,Quota344Binding binding=null){
+    return !IsDisposed&&!active&&(binding==null||Quota344Check(binding)==null)&&popup!=null&&!popup.IsDisposed&&popup.Visible&&quota342Reader==popup&&view!=null&&!view.IsDisposed&&view.Visible&&view.CoreWebView2!=null&&view.CoreWebView2.Profile.ProfileName=="Muse_"+account;
   }
   async Task<object> Quota342Refresh(Obj a){
     var account=Key(a);return await Quota342RefreshPage(account,"used");
   }
+  string Quota344StatusFor(string reason){
+    if(reason=="busy"||reason=="awaiting-reply")return "busy";
+    if(reason=="proof-not-ready"||reason=="visit-not-ready"||reason=="proof-timeout")return "waiting";
+    if(reason=="login-visible"||reason=="area-blocked")return "auth";
+    if(reason=="proof-error")return "unrecognized";
+    return "not-visible";
+  }
   async Task<object> Quota343Auto(Obj a){
     var account=Key(a);string boundSlot=Str(a,"slot"),trigger=Str(a,"trigger");
-    if((test&&!quota343)||!(trigger=="startup"||trigger=="bind"))return Quota342Status("not-visible",account,"refresh");
-    if(active)return Quota343Reject(account,trigger,"busy","busy");
-    if(!System.Text.RegularExpressions.Regex.IsMatch(boundSlot,"^[A-F0-9]{12}$")||!Quota343BoundSlot(account,boundSlot))
-      return Quota343Reject(account,trigger,"not-visible","binding-lost");
-    string scene=Quota343FixtureMode&&quota343?"real-card-three":"used";
-    if(Quota343FixtureMode&&quota343){string requested=Str(a,"case");if(requested=="auth"||requested=="unrecognized"||requested=="no-menu"||requested=="remaining")scene=requested;}
-    return await Quota342RefreshPage(account,scene,trigger,boundSlot);
+    if((test&&!(quota343||quota344))||!(trigger=="startup"||trigger=="bind"))return Quota342Status("not-visible",account,"refresh");
+    if(quota342Reading||quota344Proving||active)return Quota343Reject(account,trigger,"busy","busy");
+    if(!System.Text.RegularExpressions.Regex.IsMatch(boundSlot,"^[A-F0-9]{12}$"))return Quota343Reject(account,trigger,"not-visible","token-missing");
+    Quota344Binding binding;var reason=Quota344Capture(account,boundSlot,out binding);
+    if(reason!=null)return Quota343Reject(account,trigger,Quota344StatusFor(reason),reason);
+    if(quota343AutoSeen.Contains(account)||(trigger=="startup"&&quota343StartupCount>=2))return Quota343Reject(account,trigger,"limit","limit");
+    long last;if(quota342RefreshLast.TryGetValue(account,out last)&&Quota342Now()-last<30000)return Quota343Reject(account,trigger,"throttled","throttled");
+    quota344Proving=true;
+    try{
+      try{Emit(new{@event="quota343Progress",account=account,phase="proof"});}catch{}
+      reason=await Quota344LiveProof(binding);
+      if(reason!=null)return Quota343Reject(account,trigger,Quota344StatusFor(reason),reason);
+      string scene=Quota343FixtureMode&&(quota343||quota344)?"real-card-three":"used";
+      if(Quota343FixtureMode&&(quota343||quota344)){string requested=Str(a,"case");if(requested=="auth"||requested=="unrecognized"||requested=="no-menu"||requested=="remaining")scene=requested;}
+      return await Quota342RefreshPage(account,scene,trigger,binding);
+    }finally{quota344Proving=false;}
   }
   async Task<object> Quota342RefreshFixture(Obj a){
     if(!Quota343FixtureMode)throw new Exception("该入口只用于隔离测试。");
@@ -104,23 +120,23 @@ partial class Hub {
     return Task.FromResult<object>(true);
   }
   void Quota342ObserveFault(Task task){task.ContinueWith(t=>{var ignored=t.Exception;},TaskContinuationOptions.OnlyOnFaulted);}
-  async Task<object> Quota342RefreshPage(string account,string scene,string trigger=null,string boundSlot=null){
+  async Task<object> Quota342RefreshPage(string account,string scene,string trigger=null,Quota344Binding binding=null){
     const string slot="refresh";
     long now=Quota342Now(),last;
     bool automatic=trigger=="startup"||trigger=="bind";
-    if(quota342Reading||active)return automatic?Quota343Reject(account,trigger,"busy","busy"):Quota342Status("throttled",account,slot);
+    if(quota342Reading||active||(!automatic&&quota344Proving))return automatic?Quota343Reject(account,trigger,"busy","busy"):Quota342Status("throttled",account,slot);
     if(quota342RefreshLast.TryGetValue(account,out last)&&now-last<30000)return automatic?Quota343Reject(account,trigger,"throttled","throttled"):Quota342Status("throttled",account,slot);
     if(test&&!Quota343FixtureMode)return Quota342Status("not-visible",account,slot);
     if(automatic){
-      if(!Quota343BoundSlot(account,boundSlot))return Quota343Reject(account,trigger,"not-visible","binding-lost");
+      var invalid=Quota344Check(binding);if(invalid!=null)return Quota343Reject(account,trigger,Quota344StatusFor(invalid),invalid);
       if(quota343AutoSeen.Contains(account)||(trigger=="startup"&&quota343StartupCount>=2))return Quota343Reject(account,trigger,"limit","limit");
-      quota343AutoSeen.Add(account);if(trigger=="startup")quota343StartupCount++;
     }
-    quota342Reading=true;quota342RefreshLast[account]=now;
+    quota342Reading=true;
     Form popup=null;WebView2 view=null;
-    string phase="opening",lastStatus="";
-    var diag=Quota343BeginHealth(account,trigger);
-    Func<string,string,object> stop=(status,reason)=>{Quota343FinishHealth(diag,phase,status,reason);return new{status=status,account=account,slot=slot,phase=phase,reason=reason};};
+    string phase="opening",lastStatus="";bool attempted=false;
+    var diag=Quota343BeginHealth(account,trigger,false);Quota343Stage(diag,account,phase);
+    Func<string,string,object> stop=(status,reason)=>{Quota343FinishHealth(diag,phase,status,reason);return new{status=status,account=account,slot=slot,phase=phase,reason=reason,attempted=attempted};};
+    Func<object> lost=()=>{var reason=automatic?Quota344Check(binding):null;return stop("cancelled",reason??"cancelled");};
     try{
       popup=new Quota343ReaderWindow(automatic){Icon=this.Icon,Text=automatic?"MuseHub · 自动读取本账号官网用量（关闭可取消）":"MuseHub · 正在只读读取官网用量（关闭可取消）",Width=740,Height=680,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false};
       quota342Reader=popup;
@@ -134,7 +150,7 @@ partial class Hub {
       var init=view.EnsureCoreWebView2Async(env,options);
       if(await Task.WhenAny(init,Task.Delay(8000))!=init){Quota342ObserveFault(init);return stop("timeout","timeout");}
       await init;
-      if(!Quota342ReaderReady(popup,view,account,boundSlot))return stop("cancelled",automatic&&!Quota343BoundSlot(account,boundSlot)?"binding-lost":"cancelled");
+      if(!Quota342ReaderReady(popup,view,account,binding))return lost();
       var w=view.CoreWebView2;
       LockBrowser(w);
       // Navigation is the public homepage and normal same-origin visible settings controls only.
@@ -156,12 +172,22 @@ partial class Hub {
       // The visible reader has a Cancel control; prevent user input to the transient website while automatic steps run.
       view.Enabled=false;
       string entry=Quota343FixtureMode?"https://fixture.example/quota342-navigation.html?case="+scene:"https://muse.ai/";
+      if(automatic){
+        var reason=await Quota344LiveProof(binding);
+        if(reason!=null){phase="proof";return stop(Quota344StatusFor(reason),reason);}
+        if(!Quota342ReaderReady(popup,view,account,binding))return lost();
+        if(quota343AutoSeen.Contains(account)||(trigger=="startup"&&quota343StartupCount>=2))return stop("limit","limit");
+        quota343AutoSeen.Add(account);if(trigger=="startup")quota343StartupCount++;
+      }
+      // Consume an actual-attempt budget only when issuing the normal homepage navigation.
+      attempted=true;if(diag!=null)diag["attempted"]=true;
+      quota342RefreshLast[account]=Quota342Now();
       w.Navigate(entry);
       string script=Asset("quota342-page.js");phase="menu";Quota343Stage(diag,account,phase);
       long deadline=Quota342Now()+(Quota343FixtureMode?3500:20000);
       while(Quota342Now()<deadline){
         await Task.Delay(250);
-        if(!Quota342ReaderReady(popup,view,account,boundSlot))return stop("cancelled",automatic&&!Quota343BoundSlot(account,boundSlot)?"binding-lost":"cancelled");
+        if(!Quota342ReaderReady(popup,view,account,binding))return lost();
         if(blocked)return blockedResult(blockedReason);
         if(failed)return stop("unrecognized","navigation-failed");
         if(navigating||w.Source=="about:blank")continue;
@@ -170,7 +196,7 @@ partial class Hub {
         var evaluate=w.ExecuteScriptAsync(script.Replace("/*quota342-phase*/'read'","/*quota342-phase*/'"+phase+"'"));
         if(await Task.WhenAny(evaluate,Task.Delay(2000))!=evaluate){Quota342ObserveFault(evaluate);return stop("timeout","timeout");}
         string raw=await evaluate;
-        if(!Quota342ReaderReady(popup,view,account,boundSlot))return stop("cancelled",automatic&&!Quota343BoundSlot(account,boundSlot)?"binding-lost":"cancelled");
+        if(!Quota342ReaderReady(popup,view,account,binding))return lost();
         if(blocked)return blockedResult(blockedReason);
         var parsed=js.DeserializeObject(raw) as Obj;
         if(parsed==null)continue;
@@ -186,11 +212,18 @@ partial class Hub {
           if(!Quota342NavigationAllowed(w.Source))return blockedResult(Quota343BlockReason(w.Source));
           if(before!=w.Source||navBefore!=nav)continue;
           phase="read";
+          if(automatic){
+            var reason=await Quota344LiveProof(binding);
+            if(reason!=null)return stop("cancelled",reason);
+            if(!Quota342ReaderReady(popup,view,account,binding))return lost();
+            if(blocked||!Quota342NavigationAllowed(w.Source))return blockedResult(blocked?blockedReason:Quota343BlockReason(w.Source));
+            if(before!=w.Source||navBefore!=nav)continue;
+          }
           var result=Quota342Result(parsed,account,slot);
           var verified=js.DeserializeObject(js.Serialize(result)) as Obj;
           if(verified==null||Str(verified,"status")!="ok")return stop("unrecognized","unrecognized-fields");
           Quota343FinishHealth(diag,phase,"ok","validated",Str(verified,"kind"));
-          if(diag!=null){verified["ordinal"]=diag["ordinal"];return verified;}
+          if(diag!=null){verified["ordinal"]=diag["ordinal"];verified["attempted"]=attempted;return verified;}
           return result;
         }
         // No repeated clicks or custom paths. A changed layout or absent control times out.

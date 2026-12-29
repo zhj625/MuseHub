@@ -19,7 +19,7 @@ function ui340LightSurface(el){
 }
 async function ui340Checks(){
  assert(mode==='--ui340','ui340 fixture required');
- const info=await call('init');assert(info.version==='3.4.3','current UI build version');
+ const info=await call('init');assert(info.version==='3.4.4','current UI build version');
  await home();
  const [a,b,d]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&d&&dm,'three synthetic members');

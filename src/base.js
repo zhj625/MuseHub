@@ -20,6 +20,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.event==='dock')docked=m.id;
   if(typeof onHost==='function')onHost(m);
   if(m.event==='bind'&&typeof quota343Bind==='function')quota343Bind(m.id,!!m.automatic);
+  if(m.event==='unbind'&&typeof quota344Unbind==='function')quota344Unbind(m.id);
 });
 function endTest(result){window.chrome.webview.postMessage({op:'done',result})}
 async function launch(){
@@ -34,6 +35,7 @@ async function launch(){
     if(mode==='--quota341')return await quota341UiChecks();
     if(mode==='--quota342')return await quota342UiChecks();
     if(mode==='--quota343')return await quota343UiChecks();
+    if(mode==='--quota344')return await quota344UiChecks();
     if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');
     if(mode && mode!=='--ui')return await verify(mode);
     await home();
