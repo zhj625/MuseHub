@@ -412,21 +412,47 @@ body #studioLatest:hover{background:var(--studio-hover)}
 .quota341[data-quota-state="manual"],.quota341[data-quota-state="official"]{color:var(--studio-accent)}
 .quota341[data-quota-state="low"]{color:#91590f}
 .quota341[data-quota-state="empty"]{color:var(--studio-danger)}
-/* Read-only conversation quota: uses the same existing cache badges and expiry updates. */
+/* Conversation inspector: readable hierarchy and a quiet, structured quota snapshot. */
+#studioInspector{width:clamp(276px,21vw,330px);padding:20px 20px 16px}
+#studioInspector .studio-side-section{padding-bottom:20px;margin-bottom:20px}
+#studioInspector .studio-section-title{font-size:16px;font-weight:650;line-height:1.45;gap:8px;color:var(--studio-text);margin-bottom:12px}
+#studioInspector .studio-section-title svg{width:18px;height:18px}
+#studioInspector .studio-kicker{font-size:12.5px;line-height:1.55;letter-spacing:0;color:var(--studio-secondary)}
+#studioInspector #studioJobTitle{font-size:16px;font-weight:650;line-height:1.55;margin:5px 0 8px}
+#studioInspector #studioScopeLabel{font-size:14px;line-height:1.6;margin-bottom:7px}
+#studioInspector #studioProgressLabel{font-size:12.5px;line-height:1.5}
+#studioInspector .hint{font-size:13px;line-height:1.65;color:var(--studio-secondary);margin:7px 0}
+#studioInspector button{font-size:14px;line-height:1.45;min-height:34px;padding:6px 8px;gap:8px;margin-left:-8px;text-align:left;white-space:normal}
+#studioInspector button:hover{padding-left:8px}
+#studioInspector button svg{width:17px;height:17px}
 #studioQuotaSide .studio-section-title{margin-bottom:8px}
-#studioQuotaSide .studio-quota-source{margin:0 0 7px}
-#studioQuotaSide .studioQuotaList{max-height:min(184px,27dvh);overflow-y:auto;scrollbar-width:thin;padding-right:3px}
+#studioQuotaSide .studio-quota-source{margin:0 0 12px}
+#studioQuotaSide .studioQuotaList{max-height:min(294px,35dvh);overflow-y:auto;scrollbar-width:thin;padding-right:3px}
 .studioQuotaList:focus-visible{outline:2px solid var(--studio-focus);outline-offset:1px;border-radius:4px}
-.studio-quota-row{padding:4px 0;min-width:0}
-.studio-quota-row+.studio-quota-row{border-top:1px solid var(--studio-border);padding-top:7px;margin-top:3px}
-.studio-quota-name{font-size:12px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;color:var(--studio-text)}
-.studio-quota-row .quota341{display:block;margin-top:3px;line-height:1.45}
-#studioQuotaModal .studio-quota-row{padding:9px 0}
-#studioQuotaModal .studio-quota-name{font-size:13px}
-#studioQuotaModal .quota341{font-size:12px}
+.studio-quota-row{padding:3px 0;min-width:0}
+.studio-quota-row+.studio-quota-row{border-top:1px solid var(--studio-border);padding-top:14px;margin-top:11px}
+.studio-quota-name{font-size:14.5px;font-weight:600;line-height:1.5;overflow-wrap:anywhere;color:var(--studio-text)}
+.studio-quota-row .quota349-detail{display:block;margin-top:7px;font-size:13px;line-height:1.55;color:var(--studio-secondary)}
+.quota349-metric{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;min-width:0;margin-bottom:5px}
+.quota349-metric-label{font-size:14px;line-height:1.5;color:var(--studio-secondary)}
+.quota349-value{font-size:26px;font-weight:680;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:-.4px;overflow-wrap:anywhere;max-width:100%;color:var(--studio-accent)}
+.quota349-status .quota349-value{font-size:18px;font-weight:600;line-height:1.4;letter-spacing:0}
+.quota349-detail[data-quota-state="unknown"] .quota349-value,.quota349-detail[data-quota-state="stale"] .quota349-value{color:var(--studio-secondary)}
+.quota349-detail[data-quota-state="low"] .quota349-value{color:#91590f}
+.quota349-detail[data-quota-state="empty"] .quota349-value{color:var(--studio-danger)}
+.quota349-progress{display:block;appearance:none;border:0;width:100%;height:6px;margin:7px 0 9px;border-radius:4px;overflow:hidden;background:#e2e5eb;color:var(--studio-accent)}
+.quota349-progress::-webkit-progress-bar{background:#e2e5eb;border-radius:4px}
+.quota349-progress::-webkit-progress-value{background:var(--studio-accent);border-radius:4px}
+.quota349-detail[data-quota-state="low"] .quota349-progress::-webkit-progress-value{background:#91590f}
+.quota349-detail[data-quota-state="empty"] .quota349-progress::-webkit-progress-value{background:var(--studio-danger)}
+.quota349-secondary{display:block;font-size:13px;line-height:1.5;margin:0 0 5px;color:var(--studio-secondary)}
+.quota349-meta{display:grid;gap:2px;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere;color:var(--studio-secondary)}
+.quota349-diagnostic{display:block;font-size:12.5px;margin-top:6px;line-height:1.5;color:var(--studio-secondary)}
+#studioQuotaModal .studio-quota-row{padding:12px 0}
+#studioQuotaModal .studio-quota-name{font-size:15px}
+#studioQuotaModal .studio-quota-row+.studio-quota-row{margin-top:0;padding-top:14px}
 body header #studioQuotaTop{display:none}
 @media(max-width:1280px){body header #studioQuotaTop{display:inline-flex}}
-
 @media(max-width:825px){body.drawer #left{animation:studioDrawerEnter 180ms var(--studio-ease) both}}
 @media(max-width:560px){body.drawer nav{animation:studioDrawerEnter 165ms var(--studio-ease) both}}
 @keyframes studioDrawerEnter{from{opacity:.65;transform:translateX(-8px)}to{opacity:1;transform:none}}

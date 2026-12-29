@@ -2,7 +2,7 @@
 // Never loads a real account, sends a real message, or relies on external services.
 async function ui341Checks(){
  const info=await call('init');
- assert(mode==='--ui341'&&info.version==='3.4.9','exact ui341 fixture/version');
+ assert(mode==='--ui341'&&info.version==='3.4.10','exact ui341 fixture/version');
  await home();
  const [a,b]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&dm,'synthetic fixture has accounts');
@@ -219,22 +219,32 @@ async function ui341Checks(){
   assert(vis($('#studioInspector'))&&$('#studioInspector').firstElementChild.id==='studioQuotaSide','quota at top of visible wide private inspector');
   assert(same(sideKeys(),[a])&&!badge('#studioQuotaSide',b)&&!badge('#studioQuotaSide',outside.id),'private quota only current account');
   assert(badge('#studioQuotaSide',a).dataset.quotaState==='official'&&badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',a).textContent.includes('37.5%')&&badge('#studioQuotaSide',a).title.includes('官网订阅读取'),'direct cached source remaining and used exact');
+  const detailed=badge('#studioQuotaSide',a),valueLabel=detailed.querySelector('.quota349-value'),metaLabel=detailed.querySelector('.quota349-meta');
+  assert(detailed.dataset.quota341Variant==='chat-detail'&&valueLabel&&metaLabel,'readable inspector detail variant');
+  assert(valueLabel.textContent.includes('62.5')&&parseFloat(getComputedStyle(valueLabel).fontSize)>=20,'actual primary remaining value uses prominent readable type');
+  assert(parseFloat(getComputedStyle($('#studioQuotaTitle')).fontSize)>=14&&$('#studioInspector').getBoundingClientRect().width>=260,'larger readable sidebar title and appropriate column width');
+  const meter=detailed.querySelector('.quota349-progress');assert(meter?.tagName==='PROGRESS'&&meter.max===100&&meter.value===62.5&&meter.getAttribute('aria-label').includes('剩余'),'fresh official used percent derives exact remaining meter');
+  assert(!quota341Compact(first).includes('data-quota341-variant="chat-detail"'),'ordinary account cards keep original compact presentation');
   assert(vis($('#studioTasksTop'))&&vis($('#studioProjectScope')),'existing task and project scope kept');await shot('inspector-private',100);
   enter(g);await sleep(80);
   assert(same(sideKeys(),g.ids)&&!badge('#studioQuotaSide',outside.id),'group precisely current members');
   assert(badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',b).textContent.includes('25%')&&badge('#studioQuotaSide',b).textContent.includes('手记'),'distinct direct and manual sources');
   first.quota347={...first.quota347,value:40,at:Date.now()};quota342UpdateVisible(first);
   assert(badge('#studioQuotaSide',a).textContent.includes('60%')&&!badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',b).textContent.includes('25%'),'same-account cache update refreshes only its own value');
+  assert(badge('#studioQuotaSide',a).dataset.quota341Variant==='chat-detail'&&badge('#studioQuotaSide',a).querySelector('.quota349-value').textContent.includes('60'),'cached update preserves large-number detail variant');
   const stale=makeAccount(db.accounts.length);stale.name='合成过期成员';stale.quota342={source:'official-page',account:stale.id,kind:'usedPct',value:15,period:'week',at:Date.now()-1000000,resetAt:null};db.accounts.push(stale);
   const unknown=makeAccount(db.accounts.length);unknown.name='合成未知成员';db.accounts.push(unknown);
   const members=[a,b,stale.id,unknown.id],group=thread(true,members,'额度布局 · 合成群');db.chats.push(group);ensureDirect(db);enter(group);await sleep(100);
   assert(same(sideKeys(),members)&&!badge('#studioQuotaSide',outside.id),'multi-member scope stable');
   assert(badge('#studioQuotaSide',stale.id).dataset.quotaState==='stale'&&badge('#studioQuotaSide',stale.id).textContent.includes('待更新'),'stale official never presented as current');
   assert(badge('#studioQuotaSide',unknown.id).dataset.quotaState==='unknown'&&!badge('#studioQuotaSide',unknown.id).textContent.includes('%'),'unknown not fabricated');
+  assert(!badge('#studioQuotaSide',stale.id).querySelector('.quota349-progress')&&!badge('#studioQuotaSide',unknown.id).querySelector('.quota349-progress'),'stale and unknown no misleading progress');
+  assert(badge('#studioQuotaSide',b).querySelector('.quota349-value')?.textContent.includes('25'),'fresh explicit manual metric shown as detail');
   await shot('inspector-group',100);
   const at=Date.now();first.quota347={...first.quota347,at,resetAt:at+500};quota342UpdateVisible(first);
   await until(()=>badge('#studioQuotaSide',a)?.dataset?.quotaState==='stale','inspector TTL repaint',55);
   assert(badge('#studioQuotaSide',a).textContent.includes('待更新')&&badge('#studioQuotaSide',b).textContent.includes('25%'),'TTL only its own cached account');
+  assert(badge('#studioQuotaSide',a).dataset.quota341Variant==='chat-detail'&&!badge('#studioQuotaSide',a).querySelector('.quota349-progress'),'TTL redraw preserves detail and removes stale meter');
   first.quota347={...first.quota347,at:Date.now(),resetAt:null};quota342UpdateVisible(first);
   for(let i=0;i<5;i++){const extra=makeAccount(db.accounts.length);extra.name='合成超长成员昵称用于换行验收 '+(i+1);db.accounts.push(extra);group.ids.push(extra.id)}
   ensureDirect(db);enter(group);await sleep(60);
@@ -251,6 +261,7 @@ async function ui341Checks(){
   second.quota341={...second.quota341,value:30};quota342UpdateVisible(second);
   assert(badge('#studioQuotaModal',b).textContent.includes('30%'),'narrow live cache repaint without requery');
   assert(hit($('#dismiss'))&&document.documentElement.scrollWidth<=innerWidth+1,'narrow cancel and no overflow');
+  assert(badge('#studioQuotaModal',b).dataset.quota341Variant==='chat-detail'&&badge('#studioQuotaModal',b).querySelector('.quota349-value')?.textContent.includes('30'),'narrow reads same detail variant after update');
   await shot('inspector-narrow',50);closePop();
   assert(!$('#popup').open&&vis($('#studioTasksTop'))&&vis($('#studioQuotaTop')),'quota dialog closes without blocking old toolbar');
   enter(dm);assert(same(sideKeys(),[a]),'switch back private scope');

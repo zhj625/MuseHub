@@ -220,7 +220,7 @@ function quota342View(a,now=Date.now()){
  return {state:stale?'stale':empty?'empty':low?'low':'official',label:stale?'官网快照 · 待更新':'官网 · '+period+' '+text,display:text,detail,record:q,expiry:quota342Expiry(q)};
 }
 function quota342UpdateVisible(a){
- for(const el of document.querySelectorAll('.quota341[data-quota341-key]'))if(el.dataset.quota341Key===a.id)el.outerHTML=quota341Compact(a);
+ for(const el of document.querySelectorAll('.quota341[data-quota341-key]'))if(el.dataset.quota341Key===a.id)el.outerHTML=quota341Compact(a,el.dataset.quota341Variant);
  const panel=$('#quota341Panel');
  if(panel?.dataset.quota342Account===a.id){panel.outerHTML=quota341Summary(a);act('quota341Edit',()=>quota341Form(a));act('quota342Read',()=>quota342ReadButton(a));}
 }
@@ -332,12 +332,31 @@ function quota341WakeAt(at){
  if(!at||at<=Date.now()||at>=quota341Next)return;
  clearTimeout(quota341Timer);quota341Next=at;
  quota341Timer=setTimeout(()=>{quota341Next=Infinity;
-  for(const el of document.querySelectorAll('.quota341[data-quota341-key]')){const a=find(el.dataset.quota341Key);if(a)el.outerHTML=quota341Compact(a)}
+  for(const el of document.querySelectorAll('.quota341[data-quota341-key]')){const a=find(el.dataset.quota341Key);if(a)el.outerHTML=quota341Compact(a,el.dataset.quota341Variant)}
   if(typeof $==='function'){const panel=$('#quota341Panel'),a=panel?.dataset?.quota342Account?find(panel.dataset.quota342Account):null;if(a)quota342UpdateVisible(a)}
  },Math.min(2147483600,Math.max(1,at-Date.now()+20)));
 }
-function quota341Compact(a){
+// A readable, chat-only layout of the same validated view. The ordinary compact
+// account badge and all data acquisition, storage and expiry rules remain unchanged.
+function quota341ChatDetail(a,q,d){
+ const r=q.record,fresh=r&&q.state!=='stale';
+ const m=fresh&&q.display?.match(/^(剩余|已用) (.+?)(?:（已用 (.+)）)?$/);
+ const label=m?m[1]:'',value=m?m[2]:fresh?q.display:q.state==='stale'?'待更新':q.label;
+ const pct=m&&['remainingPct','usedPct'].includes(r.kind)&&m[2].endsWith('%')?Number(m[2].slice(0,-1)):null;
+ const hasPercent=Number.isFinite(pct)&&pct>=0&&pct<=100;
+ const source=r?(q.state==='stale'?(r.source==='manual'?'手记到期':'官网快照'):r.source==='official-subscription'?'官网订阅':r.source==='official-page'?'官网 Usage':'手记'):'暂无可核实记录';
+ const period=r?(r.period==='unknown'?'周期未注明':quota341Periods.get(r.period)):'';
+ const diagnostic=d&&(d.pending||d.status!=='ok'&&q.state!=='official')?d.label+(d.at?' · 尝试 '+quota341ShortTime(d.at):''):'';
+ return '<span class="quota341 quota349-detail" data-quota341-variant="chat-detail" data-quota-state="'+q.state+'" data-quota341-key="'+esc(a?.id||'')+'" title="'+esc(q.detail+(d?' '+d.detail:''))+'">'+
+ '<span class="quota349-metric'+(m?'':' quota349-status')+'">'+(label?'<span class="quota349-metric-label">'+esc(label)+'</span> ':'')+'<strong class="quota349-value">'+esc(value)+'</strong></span>'+
+ (hasPercent?'<progress class="quota349-progress" max="100" value="'+pct+'" aria-label="'+esc(label+'百分比（记录值）')+'"></progress>':'')+
+ (m?.[3]?'<span class="quota349-secondary">已用 '+esc(m[3])+'</span>':'')+
+ '<span class="quota349-meta"><span>'+esc(source+(period?' · '+period:''))+'</span>'+(r?'<span>记录 '+esc(quota341ShortTime(r.at))+'</span>':'')+'</span>'+
+ (diagnostic?'<span class="quota349-diagnostic">'+esc(diagnostic)+'</span>':'')+'</span>';
+}
+function quota341Compact(a,variant='compact'){
  const q=quota342View(a),d=quota343Status(a);if(q.record&&q.state!=='stale')quota341WakeAt(q.expiry??quota341Expiry(q.record));
+ if(variant==='chat-detail')return quota341ChatDetail(a,q,d);
  const extra=d&&(d.pending||d.status!=='ok'&&q.state!=='official')?' · '+esc(d.label)+(d.at?' · 尝试 '+esc(quota341ShortTime(d.at)):''):'';
  return '<span class="quota341" data-quota-state="'+q.state+'" data-quota341-key="'+esc(a?.id||'')+'" title="'+esc(q.detail+(d?' '+d.detail:''))+'">'+esc(q.label)+(q.record?' · 记录 '+esc(quota341ShortTime(q.record.at)):'')+extra+'</span>';
 }

@@ -356,9 +356,9 @@ function studioQuota349Rows(c){
   const ids=c.group?c.ids:c.ids.slice(0,1);
   const accounts=[...new Set(ids)].map(id=>find(id)).filter(Boolean);
   if(!accounts.length)return '<p class="hint">当前会话暂无账号。</p>';
-  return '<div class="studioQuotaList" role="list" aria-label="当前会话账号额度"'+(accounts.length>3?' tabindex="0"':'')+'>'+accounts.map(a=>
+  return '<div class="studioQuotaList" role="list" aria-label="当前会话账号额度"'+(accounts.length>1?' tabindex="0"':'')+'>'+accounts.map(a=>
     '<div class="studio-quota-row" role="listitem" data-studio-quota-account="'+esc(a.id)+'"><div class="studio-quota-name">'+esc(a.name)+'</div>'+
-    (typeof quota341Compact==='function'?quota341Compact(a):'<small>额度未知</small>')+'</div>').join('')+'</div>';
+    (typeof quota341Compact==='function'?quota341Compact(a,'chat-detail'):'<small>额度未知</small>')+'</div>').join('')+'</div>';
 }
 function studioQuota349Open(c){
   modal('账号额度','<p class="hint">仅展示当前会话账号的已有额度记录，非实时；此处不会重新读取官网。</p><div id="studioQuotaModal">'+studioQuota349Rows(c)+'</div>');
