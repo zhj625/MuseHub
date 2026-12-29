@@ -17,12 +17,16 @@ function richText(text){
  }
  return out.join('\n')
 }
+// The current Studio edition is light-only. Preserve the legacy preference in storage for rollback.
+const studioPresentationTheme='light';
 function appearance(){
- document.body.classList.toggle('night',!!db.prefs.dark);
+ document.body.classList.toggle('night',studioPresentationTheme==='legacy'&&!!db.prefs.dark);
  document.documentElement.style.setProperty('--reading',(db.prefs.large?17:14)+'px')
 }
 function readingPrefs(){
- return ['dark','large','alerts'].map((k,i)=>'<label class="member"><input type="checkbox" id="'+k+'" '+(db.prefs[k]?'checked':'')+'>'+['深色界面','放大消息文字','后台新回复通知（隐藏正文）'][i]+'</label>').join('')
+ const legacy='<label class="member"><input type="checkbox" id="dark" '+(db.prefs.dark?'checked':'')+'>深色界面</label>';
+ const theme=studioPresentationTheme==='legacy'?legacy:'<input type="checkbox" id="dark" hidden disabled '+(db.prefs.dark?'checked':'')+'><div class="studio-theme-note">'+icon('cog')+'本版固定亮色界面 · 旧外观偏好已保留</div>';
+ return theme+['large','alerts'].map((k,i)=>'<label class="member"><input type="checkbox" id="'+k+'" '+(db.prefs[k]?'checked':'')+'>'+['放大消息文字','后台新回复通知（隐藏正文）'][i]+'</label>').join('')
 }
 async function readDocument(){
  const item=await call('document');if(item)previewDoc(item)

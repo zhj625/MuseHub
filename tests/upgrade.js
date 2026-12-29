@@ -1,4 +1,4 @@
-async function upgradeChecks(){
+﻿async function upgradeChecks(){
  await home();
  const [a,b,d]=db.accounts.map(x=>x.id),c=direct(a);
  enter(c);await linkFixture(c,a);
@@ -75,7 +75,7 @@ async function checkTopics(g,a,b,d){
 async function checkReading(g,a,b,d){
  const html=richText('**粗体**\n<img onerror=alert(0)>\n|甲|乙|\n|---|---|\n|示例|3|\n\x60\x60\x60js\n1 < 2\n\x60\x60\x60');
  assert(html.includes('<table>')&&html.includes('<pre>')&&!html.includes('<img'),'safe markdown');
- db.prefs.dark=true;appearance();assert(document.body.classList.contains('night'),'night');
+ db.prefs.dark=true;appearance();assert(db.prefs.dark===true&&!document.body.classList.contains('night'),'3.4 light display preserves old dark preference');
  for(const [ext,str] of [['txt','SampleText'],['docx','SampleWord'],['xlsx','B3=584'],['pdf','SamplePDF']]){
   const got=await call('docTest',{file:'sample.'+ext});assert(got.includes(str),'extract '+ext+' '+got.slice(0,60))
  }
@@ -124,8 +124,8 @@ async function checkProviders(g,a,b,d){
 }
 async function checkTransfer(){
  const c=current(),n=db.library.length;
- assert(getComputedStyle($('main')).backgroundImage==='none'&&getComputedStyle($('main')).backgroundColor==='rgb(32, 35, 52)','actual dark chat background');
- await sleep(120);await call('capture',{screen:'night'});
+ assert(db.prefs.dark===true&&!document.body.classList.contains('night')&&ui340LightSurface($('main')),'stored dark preference retains actual light chat surface');
+ await sleep(120);await call('capture',{screen:'light-pref'});
  c.draft='PRIVATE_DRAFT';c.topics=[{msgs:[{text:'PRIVATE_ARCHIVE'}]}];
  const src=handoffText(c);assert(src.includes('独立答复')&&!src.includes('PRIVATE')&&!src.includes('接口测试')&&!src.includes('FAKE_TOKEN')&&!src.includes(c.ids[0]),'no extra transfer data');
  const pw='Testing-Handoff-2026';

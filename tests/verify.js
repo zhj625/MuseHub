@@ -56,7 +56,7 @@ async function checkFeatures(which){
     const mascot=new Image();
     mascot.src=brand.slice(5,-2);
     await mascot.decode();
-    assert(mascot.naturalWidth===256&&mascot.naturalHeight===256,'independent artwork');
+    assert(mascot.naturalWidth===256&&mascot.naturalHeight===256,'independent project artwork');
     const hasMuse=selector=>{
       const all=$$(selector);
       assert(all.length>0&&all.every(el=>art(el)===brand&&getComputedStyle(el).backgroundSize==='contain'),'full picture '+selector)
@@ -83,7 +83,7 @@ async function checkFeatures(which){
     hasMuse('.face');
     $('[data-delaccount]').click();await sleep(150);await call('capture',{screen:'remove'});
     assert(document.activeElement===$('#dismiss')&&$('#popup').textContent.includes('产品讨论群'),'focus on cancel and show impact');
-    return endTest('PASS project artwork artwork, inbox, six destinations, switching private drafts and group view');
+    return endTest('PASS independent project artwork, inbox, six destinations, switching private drafts and group view');
   }
   await home();await conversationTests();
 }

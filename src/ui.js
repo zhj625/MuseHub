@@ -17,7 +17,7 @@ function stateOf(c){
 }
 function renderNav(){
   const n=db.chats.reduce((a,c)=>a+c.unread,0);
-  $('#nav').innerHTML=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub 3.2.0"></div>`+Object.entries(tabs).map(([k,[label,i]])=>
+  $('#nav').innerHTML=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub"></div><span class="studio-wordmark" aria-hidden="true">MuseHub</span>`+Object.entries(tabs).map(([k,[label,i]])=>
     (k==='settings'?'<div class="fill"></div>':'')+`<button title="${areaNames[k]||label}" data-nav="${k}" class="${k===screen?'on':''}">${icon(i)}${label}${k==='inbox'&&n?`<span class="badge" style="position:absolute;right:0;top:1px">${n}</span>`:''}</button>`).join('');
   $$('[data-nav]').forEach(b=>b.onclick=()=>{navigate(b.dataset.nav);if(innerWidth<=825)document.body.classList.add('drawer')});
 }
@@ -79,6 +79,39 @@ function refreshProject32Indicator(c){
   const el=$('#project32Pending');if(!el)return;
   const label=c&&screen==='inbox'&&current()===c&&typeof project32ContextIndicator==='function'?project32ContextIndicator(c):'';
   el.textContent=typeof label==='string'?label:'';el.hidden=!el.textContent;
+  const tool=$('#studioProjectScope'),side=$('#studioScopeLabel');
+  if(tool){
+    const count=/^本次项目资料 (\d+) 项/.exec(el.textContent);
+    tool.classList.toggle('studio-selected',!!el.textContent);
+    tool.querySelector('span').textContent=count?'项目资料 '+count[1]:el.textContent?'资料失效':'项目资料';
+    tool.title=el.textContent||'选择本次项目资料，发送前确认实际收件人';
+    tool.setAttribute('aria-label',tool.title);
+  }
+  if(side)side.textContent=el.textContent||'本次未选择项目资料';
+}
+function refreshStudioComposerTags(c){
+  const at=$('#at');if(!at||current()!==c||screen!=='inbox')return;
+  const n=c.ids.filter(id=>c.mentions?.includes(id)).length;
+  at.querySelector('span').textContent=n?'指定 '+n+' 人':'指定成员';
+  at.classList.toggle('studio-selected',n>0);
+  at.title=n?'已指定 '+n+' 位回答成员，实际收件人以发送前核对为准':'指定本轮回答成员';
+  at.setAttribute('aria-label',at.title);
+}
+function refreshStudioInspector(c){
+  if(current()!==c||screen!=='inbox'||!$('#studioJobTitle'))return;
+  const j=jobs.get(c.id),checking=preparing.has(c.id),p=$('#studioProgress'),label=$('#studioProgressLabel');
+  $('#studioJobTitle').textContent=checking?'正在检查本轮成员':j?(j.paused?'已暂停':j.phase||'正在执行'):'当前会话无运行中任务';
+  p.hidden=!j||checking;label.hidden=!j||checking;
+  if(j){
+    const total=Math.max(1,j.plan.length),done=Math.max(0,Math.min(total,j.pos));
+    p.max=total;p.value=done;label.textContent='进度位置 '+done+' / '+total+'（不等于成功回执）';
+  }
+}
+function studioDraftSize(area){
+  if(!area)return;
+  area.style.height='auto';
+  const cap=Math.min(156,innerHeight<=680?Math.min(120,Math.floor(innerHeight*.2)):Math.floor(innerHeight*.24));
+  area.style.height=Math.max(43,Math.min(cap,area.scrollHeight))+'px';
 }
 function update(){
   renderNav();renderList();updateBatchUI();
@@ -87,23 +120,36 @@ function update(){
 }
 function showChat(){
   const c=current();
-  $('#main').innerHTML=showHeader(nameOf(c)+(c.topicName?' · '+c.topicName:''),stateOf(c),`${c.group?btn('topics','话题',null,'plain')+btn('sum','总结',null,'optional plain'):''}${btn('connect',lockedGroup(c)?'添加群成员':c.group?'接入成员':find(c.ids[0]).provider?'接口配置':'登录 / 接入','login','pale')}${btn('more','会话设置','dots')}`,av(c))+
-  `<section id="timeline"></section><section class="composer"><div id="run" hidden></div><div class="writebox"><div id="chips"></div><div id="project32Pending" class="hint" role="status" hidden></div>
-  <textarea id="draft" rows="2" maxlength="5000" placeholder="${c.group?'发送群消息，输入 @ 指定成员':'发消息给 '+esc(nameOf(c))}">${esc(c.draft)}</textarea>
-  <div id="tools">${btn('attach','发送文件','clip')}${btn('lib','选用资料','book')}${c.group?'<button class="ico" id="at" title="指定成员">@</button><button class="ico" id="mode">'+kinds[c.kind]+' ▾</button>'+(typeof workflow32Menu==='function'?btn('workflow32','协作模板',null,'plain'):''):''}
-  <span class="fill"></span><span class="micro">${db.prefs.enter?'Enter 发送':'Ctrl + Enter 发送'}</span>${btn('send','发送','send','primary')}</div></div></section>`;
+  $('#main').innerHTML=showHeader(nameOf(c)+(c.topicName?' · '+c.topicName:''),stateOf(c),`${c.group?btn('topics','话题',null,'plain')+btn('sum','总结',null,'optional plain'):''}${btn('studioTasksTop','任务','clock','studio-header-action plain')}${btn('connect',lockedGroup(c)?'添加群成员':c.group?'接入成员':find(c.ids[0]).provider?'接口配置':'登录 / 接入','login','pale')}${btn('more','会话设置','dots')}`,av(c))+
+  `<div id="studioChat"><div id="studioThread"><section id="timeline"></section><section class="composer"><div id="run" hidden></div><div class="writebox"><div id="chips"></div><div id="project32Pending" class="hint" role="status" hidden></div>
+  <textarea id="draft" rows="2" maxlength="5000" aria-label="聊天消息" placeholder="${c.group?'有什么想交给 AI 团队完成？输入 @ 指定成员':'发消息给 '+esc(nameOf(c))}">${esc(c.draft)}</textarea>
+  <div id="tools" role="group" aria-label="消息工具">${btn('attach','发送文件','clip')}<span class="studio-sep" aria-hidden="true"></span>
+  ${c.group?'<button class="ico" type="button" id="mode" title="协作模式与群设置">'+icon('stack')+esc(kinds[c.kind])+'<span class="studio-chevron" aria-hidden="true">'+icon('right')+'</span></button><button class="ico" type="button" id="at" title="指定回答成员">'+icon('users')+'<span>指定成员</span></button>':''}
+  ${btn('lib','资料库','book','plain')}${typeof project32Scope==='function'?'<button class="plain" type="button" id="studioProjectScope" title="本轮项目资料">'+icon('folder')+'<span>项目资料</span></button>':''}
+  ${c.group&&typeof workflow32Menu==='function'?btn('workflow32','协作模板',null,'plain'):''}
+  <span class="fill"></span>${btn('send','发送','send','primary studio-ready')}</div></div><div id="studioKeys" class="micro">${db.prefs.enter?'Enter 发送':'Ctrl + Enter 发送'} · Shift + Enter 换行</div></section></div>
+  <aside id="studioInspector" aria-label="任务与项目资料">
+   <section class="studio-side-section"><div class="studio-section-title">${icon('clock')}任务动态</div><div class="studio-kicker">当前会话</div><div id="studioJobTitle" aria-live="polite"></div><progress id="studioProgress" aria-label="任务进度位置" hidden></progress><small id="studioProgressLabel" hidden></small>${btn('studioTasksSide','查看任务看板','stack','plain')}</section>
+   ${typeof project32Scope==='function'?'<section class="studio-side-section"><div class="studio-section-title">'+icon('book')+'本轮项目资料</div><div id="studioScopeLabel" role="status"></div><p class="hint">资料仅限本轮审批的实际收件人，发送前确认完整内容。</p>'+btn('studioScopeSide','查看与选择资料','folder','plain')+'</section>':''}
+   <section class="studio-side-section"><div class="studio-section-title">${icon('users')}${c.group?'群聊成员':'私聊联系人'}</div><div class="studio-kicker">${c.group?c.ids.length+' 位 AI 成员 · '+esc(kinds[c.kind]):'一对一对话'}</div><p class="hint">参与会话不等于实际接收资料。</p>${c.group?btn('studioMembersSide','查看成员与角色','users','plain'):''}</section>
+  </aside></div>`;
   act('back',()=>document.body.classList.toggle('drawer'));act('connect',()=>lockedGroup(c)?groupEditor(c):connect(c));act('more',()=>chatOptions(c));
   act('topics',()=>topicsMenu(c));act('sum',()=>summarize(c));act('mode',()=>groupEditor(c));act('at',()=>mentions(c));
   if(typeof workflow32Menu==='function')act('workflow32',()=>workflow32Menu(c));
   act('attach',()=>chooseFile(c));act('lib',()=>chooseMaterial(c));act('send',()=>sendDraft(c));
+  act('studioTasksTop',taskBoard);act('studioTasksSide',taskBoard);act('studioMembersSide',()=>groupEditor(c));
+  if(typeof project32Scope==='function'){act('studioProjectScope',()=>project32Scope(c));act('studioScopeSide',()=>project32Scope(c))}
   const area=$('#draft');
   if(lockedGroup(c)){
     area.disabled=true;area.placeholder='群内不足两位 Muse，请先添加群成员';
     for(const b of $$('#tools button,#sum'))if(b.id!=='mode')b.disabled=true
   }
-  area.oninput=()=>{c.draft=area.value;area.style.height='auto';area.style.height=Math.min(156,area.scrollHeight)+'px';saveSoon();renderList()};
-  area.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'&&!e.shiftKey&&(db.prefs.enter||e.ctrlKey)){e.preventDefault();$('#send').click()}};
-  draw(c);
+  area.oninput=()=>{c.draft=area.value;studioDraftSize(area);saveSoon();renderList()};
+  let composing=false;
+  area.addEventListener('compositionstart',()=>{composing=true});
+  area.addEventListener('compositionend',()=>{composing=false});
+  area.onkeydown=e=>{if(!composing&&!e.isComposing&&e.keyCode!==229&&e.key==='Enter'&&!e.shiftKey&&(db.prefs.enter||e.ctrlKey)){e.preventDefault();$('#send').click()}};
+  studioDraftSize(area);draw(c);
 }
 function draw(c){
   update();if(screen!=='inbox'||activeId!==c.id||!$('#timeline'))return;
@@ -125,7 +171,8 @@ async function home(){
  if(current())current().unread=0;
  await write();navigate('inbox');
  $('#main').addEventListener('pointerdown',e=>{if(!e.target.closest('#back'))document.body.classList.remove('drawer')});
- window.addEventListener('unhandledrejection',e=>error(e.reason?.message||'操作未完成'));
+ window.addEventListener('resize',()=>studioDraftSize($('#draft')));
+  window.addEventListener('unhandledrejection',e=>error(e.reason?.message||'操作未完成'));
  if(typeof startWatch==='function')startWatch();
  if(!mode||mode==='--batch')startupPages()
 }

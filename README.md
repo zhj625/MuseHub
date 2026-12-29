@@ -1,6 +1,6 @@
 # MuseHub
 
-> 版本 3.3.1：已验收历史源码补发。GitHub Release 仅源码，不附带 EXE、私人图标、数据或私用便携包。文档所述便携包可从本目录公开源码自行构建。
+> 版本 3.4.0：已验收历史源码补发。GitHub Release 仅源码，不附带 EXE、私人图标、数据或私用便携包。文档所述便携包可从本目录公开源码自行构建。
 
 
 **在一个 Windows 窗口里管理多个 Muse 账号，随时从私聊切换到自选成员的群聊。**
@@ -9,7 +9,7 @@ A Windows desktop client for separate Muse sign-ins, private chats and multi-age
 
 [使用说明](docs/usage.md) · [开发与测试](docs/development.md) · [版本记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-当前版本：3.3.1。维护版保留原功能和安全边界，合并严格等价重复逻辑并防止任务看板异常数据回退退化；没有进行破坏性减码。统一网页、兼容接口和手动接力适配器边界，新增可移植工作流交流及本机资源诊断，并优化长历史的本地处理。保留项目范围、成果中心、角色、任务审计和本机数据保护。
+当前版本：3.4.0。亮色工作台。采用统一亮色、改进聊天/任务侧栏、输入区、模式选择、窄窗可达与中文输入。原安全确认和旧功能保留。 仅视觉方案调整；未增加真实官网登录或发送能力。
 
 ## 试试两个人的讨论
 
@@ -41,7 +41,7 @@ Set-Location MuseHub
 .\app\MuseHub.exe
 ```
 
-也可以从 [Releases](https://github.com/zhj625/MuseHub/releases) 获取已有版本。如果取得 3.3.1 Windows 便携 ZIP，请解压到全新目录，运行 `Start-MuseHub.cmd`。已有安装升级时先结束任务、正常退出并保留旧 `app` 副本，仅替换 `app` 中发布的六项文件，不覆盖 `data`。应用依赖 `app` 中的 DLL，启动时在项目根目录的 `data` 下创建本地数据。请保留目录结构。缺少 WebView2 Runtime 时应用给出官方安装指引，不会自动下载安装。
+也可以从 [Releases](https://github.com/zhj625/MuseHub/releases) 下载对应版本源码。GitHub 本次补发仅源码，不附带 EXE 或私用便携包。需要本地便携包请通过公开源码构建后运行 package-portable.ps1。已有安装升级时先结束任务、正常退出并备份 app；只替换已校验的应用文件，不覆盖 data。旧版本可能无法识别新版数据或授权范围，请先查版本说明。缺少 WebView2 Runtime 时按官方指引安装。
 
 ## 使用边界
 

@@ -391,7 +391,10 @@ function runPanel(c){
   const box=$('#run'),j=jobs.get(c.id);if(!box)return;
   const adding=canAddNote(c,j);
   $('#send').disabled=preparing.has(c.id)||lockedGroup(c)||!!j&&!adding;
-  $('#send').innerHTML=icon('send')+(preparing.has(c.id)?'接入中':adding?'补充':'发送');
+  const send=$('#send'),label=preparing.has(c.id)?'接入中':adding?'补充':'发送';
+  send.innerHTML=icon('send')+label;
+  send.classList.toggle('studio-ready',label==='发送');send.title=label;send.setAttribute('aria-label',label);
+  if(typeof refreshStudioInspector==='function')refreshStudioInspector(c);
   if(preparing.has(c.id)){
     box.hidden=false;box.innerHTML='<div class="row"><span class="fill">正在检查本轮成员的群聊页，消息尚未发送。</span><button id="cancelPrepare" class="warn">取消发送</button></div>';
     act('cancelPrepare',()=>{abortedPrep.add(c.id);if(batch?.forChat===c.id)cancelBatch();notice('已取消本次发送。')});return
@@ -429,5 +432,6 @@ function chips(c){
   if(!$('#chips'))return;
   const bits=[['quote',c.quote],['attachment',c.attachment?.name],['mentions',c.mentions?.map(id=>find(id)?.name).join('、')]];
   $('#chips').innerHTML=bits.filter(x=>x[1]).map(([k,v])=>`<button class="pill" data-remove="${k}">${esc(v.slice(0,80))} ${icon('close')}</button>`).join('');
-  $$('[data-remove]').forEach(b=>b.onclick=()=>{delete c[b.dataset.remove];chips(c);saveSoon()})
+  $$('[data-remove]').forEach(b=>b.onclick=()=>{delete c[b.dataset.remove];chips(c);saveSoon()});
+  if(typeof refreshStudioComposerTags==='function')refreshStudioComposerTags(c)
 }
