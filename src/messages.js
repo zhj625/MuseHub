@@ -34,6 +34,7 @@ function decodeStartupState(raw){
 }
 function migrate(data){
   const original=data||{accounts:[0,1,2].map(makeAccount),library:[],history:[]};
+  if(original.v!=null&&(!Number.isInteger(original.v)||original.v<0||original.v>2))throw Error('本地数据版本不兼容，请使用支持该版本的 MuseHub；已保留原文件。');
   if(!Array.isArray(original.accounts)||original.accounts.some(x=>!/^[A-F0-9]{12}$/.test(x.id))||new Set(original.accounts.map(a=>a.id)).size!==original.accounts.length)throw Error('账号配置异常，已保留原文件。');
   const o=structuredClone(original);
   o.v=2;o.chats??=[];o.library??=[];o.history??=[];o.stats??={};o.prefs??={idle:20,enter:true};o.files??=[];
@@ -55,6 +56,8 @@ function migrate(data){
       p.partial=!p.failed
     }
   }
+  // Standalone legacy-model tests load this file without the 3.1 runtime.
+  if(typeof runtime31Migrate==='function')runtime31Migrate(o);
   return o
 }
 function write(){clearTimeout(savingTimer);return call('save',{json:JSON.stringify(db)}).catch(e=>{notice('保存失败 · '+e.message);throw e})}

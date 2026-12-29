@@ -30,7 +30,8 @@ function groupEditor(existing=null){
   c.ids=ids;if(!ids.includes(c.host))c.host='';
   if(typeof readGroupOptions==='function')readGroupOptions(c);
   if(changed){
-    if([...slots.values()].some(s=>s.loading&&s.chat===c.id))return error('正在接入群成员，请稍后再修改。');
+    if(typeof chatDispatchHeld==='function'&&chatDispatchHeld(existing))return error('群网页仍在结束上一轮发送，请稍后再修改成员。');
+     if([...slots.values()].some(s=>s.loading&&s.chat===c.id))return error('正在接入群成员，请稍后再修改。');
     if((c.draft||c.quote||c.attachment||c.shared)&&!confirm('成员变化后会移除本群未发送的草稿、引用、附件选择和共享资料。请先保存所需内容，确认继续？'))return;
     c.epoch++;c.slots={};c.mentions=[];delete c.quote;delete c.attachment;c.shared='';c.knowledge=[];c.draft='';
     message(c,'sys','成员已调整 · 从这里开始新一段讨论。');
@@ -41,7 +42,10 @@ function groupEditor(existing=null){
  })
 }
 async function sleepSlot(k){
- if(opens.has(k))await call('release',{id:k});
+ if(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k))throw Error('该网页仍在结束上一轮发送，请稍后再试。');
+ // Prevent new dispatch while the host asynchronously closes this page.
+ const wasLinked=linked.delete(k);
+ try{if(opens.has(k))await call('release',{id:k});}catch(e){if(wasLinked)linked.add(k);throw e}
  linked.delete(k);opens.delete(k);
  if(slots.has(k)){slots.get(k).status='已休眠';slots.get(k).pendingAuto=false}
 }

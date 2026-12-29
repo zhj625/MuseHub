@@ -1,6 +1,7 @@
 // Only round identifiers and state are saved. The streaming preview stays in memory.
 const previews=new Map(),checking=new Set();
 function reportTurn(c,j,id,code,stage,preview){
+ if(typeof runtime31Phase==='function')runtime31Phase(c,j,id,code,stage);
  const p=j.origin;
  p.delivery??={};p.delivery[id]=stage;
  if(stage==='正在发送'){
@@ -23,11 +24,11 @@ function deliveryUnknown(p,id){
 }
 function deliveryFailure(p,id,code,error){
  const q=p.receipts?.[id],detail=String(error?.message||error||'');
- const notSent=detail.startsWith('[PROVIDER_NOT_SENT]');
- const clean=detail.replace(/^\[PROVIDER_(?:NOT_SENT|DELIVERY_UNKNOWN)\]\s*/, '');
- const attempted=q?.code===code;
- if(attempted)q.outcome=notSent?'not_sent':'unknown';
- return {label:(notSent?'未发送':attempted?'送达未知 · 待核对':'未发送')+' · '+clean.slice(0,128),detail:clean,unknown:attempted&&!notSent}
+ const notSent=/^\[(?:PROVIDER|DISPATCH)_NOT_SENT\]/.test(detail);
+ const clean=detail.replace(/^\[(?:PROVIDER_(?:NOT_SENT|DELIVERY_UNKNOWN)|DISPATCH_NOT_SENT)\]\s*/, '');
+ const attempted=!!q&&q.code===code,confirmed=attempted&&q.done;
+ if(attempted&&!confirmed)q.outcome=notSent?'not_sent':'unknown';
+ return {label:(confirmed?'已收到 · 记录异常':notSent?'未发送':attempted?'送达未知 · 待核对':'未发送')+' · '+clean.slice(0,128),detail:clean,unknown:attempted&&!confirmed&&!notSent,notSent:notSent&&!confirmed}
 }
 function activeDelivery(c,j){
  return [...new Set(j.plan)].map(id=>{
@@ -42,16 +43,31 @@ function canRead(c,p,id,index){
  return !!(!find(id)?.provider&&q&&q.outcome!=='not_sent'&&p.epoch===c.epoch&&c.ids.includes(id)&&slot(c,id)===q.slot&&!q.done&&
    !((index?deliveryRenderTurnSeen(c,q.code,index):null)??c.msgs.some(m=>m.turn===q.code)))
 }
-function markReceived(p,id){
- const q=p.receipts?.[id];if(q){q.done=true;q.outcome='received';previews.delete(q.code)}
+function markReceived(p,id,code=undefined){
+ const q=p.receipts?.[id];const matched=q&&(code===undefined||q.code===code);if(matched){q.done=true;q.outcome='received';previews.delete(q.code)}
  p.delivery??={};p.delivery[id]='已回复';
- return q?.code
+ return matched?q.code:undefined
 }
 function readControls(c,p,index){
  if(p.author!=='me'||jobs.has(c.id)||preparing.has(c.id))return '';
  const ids=c.ids.filter(id=>canRead(c,p,id,index));
  if(!ids.length)return '';
  return '<button class="pale findReply" data-find-reply="'+esc(p.id)+'">找回已有回复</button>'
+}
+// A human-entered answer is separate evidence until the exact machine round
+// can be recovered. Matching text gets the official turn, not a duplicate post.
+function recoveredAnswer31(c,p,id,q,text){
+ const norm=s=>String(s??'').replace(/\r\n/g,'\n').trim();
+ const manual=c.msgs.filter(m=>m.batch===p.id&&m.author===id&&!m.replaced&&m.epoch===p.epoch&&m.manualEvidence?.code===q.code);
+ const same=manual.find(m=>norm(m.text)===norm(text));
+ const turn=markReceived(p,id,q.code);
+ if(same){
+   same.turn=turn;same.manualEvidence.verified=true;same.status='手动录入 · 已找回核对';
+   return same
+ }
+ for(const m of manual){m.manualEvidence.different=true;m.status='手动录入 · 与找回正文不同'}
+ const who=member(c,id);
+ return message(c,id,text,{name:who.name,role:who.role,batch:p.id,turn,status:manual.length?'已找回 · 与手工正文不同':'已找回'})
 }
 async function findReplies(c,p,only=null,silent=false){
  if(!p||checking.has(c.id)||preparing.has(c.id)||!c.msgs.includes(p))return 0;
@@ -62,16 +78,17 @@ async function findReplies(c,p,only=null,silent=false){
   for(const id of only?[only]:c.ids){
    if(!canRead(c,p,id))continue;
    const q=p.receipts[id];
+   if(j&&j.stepCode&&q.code!==j.stepCode)continue;
    let r;
    try{r=await call('checkReply',{id:q.slot,profile:id,code:q.code})}catch{continue}
    if(!r?.text||byId(c.id)!==c||!c.msgs.includes(p)||!canRead(c,p,id)||p.receipts[id]!==q||jobs.get(c.id)!==j)continue;
    if(j){
     if(!j.waiting||j.plan[j.pos]!==id||j.busy)continue;
-    j.busy=true;try{await recordAnswer(c,j,r.text)}finally{j.busy=false}
-    count++;j.paused=false;pump(c,j)
+    j.busy=true;try{await recordAnswer(c,j,r.text,false,q.code)}finally{j.busy=false}
+    count++;if(j.paused){j.paused=false;if(typeof runtime31Pause==='function')runtime31Pause(c,j,false);await write()}pump(c,j)
    }else{
-    const m=member(c,id);
-    message(c,id,r.text,{name:m.name,role:m.role,batch:p.id,turn:markReceived(p,id),status:'已找回'});
+    const reply=recoveredAnswer31(c,p,id,q,r.text);
+    if(typeof runtime31Recovered==='function')runtime31Recovered(c,p,id,q.code,reply.id);
     db.stats[id]=(db.stats[id]||0)+1;count++
    }
   }
@@ -90,7 +107,7 @@ function diagnoseData(c){
    const k=slot(c,id),s=slots.get(k),last=c.msgs.findLast(m=>m.author==='me'&&m.targets?.includes(id)&&m.epoch===c.epoch);
    const seen=!!last&&c.msgs.some(x=>x.batch===last.id&&x.author===id&&!x.replaced);
    return {member:i+1,page:find(id).provider?'外部接口':opens.has(k)?'已打开':'未打开',login:find(id).provider?'不适用':s?.status==='待登录或验证'?'需验证':'未独立确认',
-     direct:linked.has(id),here:linked.has(k),attempt:last?.receipts?.[id]?'已尝试':'无可核对记录',reply:seen?'已收到':last?'未收到':'暂无记录'}
+     direct:linked.has(id),here:linked.has(k),attempt:last?.receipts?.[id]?'已尝试':'无可核对记录',reply:seen?(last&&deliveryUnknown(last,id)?'有记录 · 送达待核对':'有记录'):last?'未收到':'暂无记录'}
  })
 }
 function diagnostics(c){

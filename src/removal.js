@@ -21,13 +21,20 @@ async function commitChange(delta,after){
  try{await write()}catch(e){Object.assign(db,prev);activeId=selected;throw e}
  closePop();after()
 }
+function chatDispatchHeld(c){
+  if(!c||typeof dispatch31Holding!=='function')return false;
+  const keys=c.group?Object.values(c.slots||{}):[c.ids[0]];
+  return keys.some(k=>dispatch31Holding(null,k))||[...slots].some(([k,s])=>s.chat===c.id&&dispatch31Holding(null,k))
+}
 async function releaseChats(chats){
  const ids=new Set(chats.map(c=>c.id));
  if(closingPages||[...slots.values()].some(s=>s.loading&&ids.has(s.chat)))throw Error('网页正在加载或关闭，请稍后再试。');
  if(chats.some(c=>jobs.has(c.id)))throw Error('请先停止关联会话的发送、接力或预约。');
+ if(chats.some(chatDispatchHeld))throw Error('关联网页仍在结束上一轮发送，请稍后再试。');
  for(const [k,s] of [...slots]){
    if(!ids.has(s.chat))continue;
-   await sleepSlot(k);slots.delete(k)
+   if(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k))throw Error('关联网页仍在结束上一轮发送，请稍后再试。');
+    await sleepSlot(k);slots.delete(k)
  }
 }
 function deleteAccount(m){
@@ -36,12 +43,14 @@ function deleteAccount(m){
  const groups=db.chats.filter(c=>c.group&&c.ids.includes(id));
  const affected=[dm,...groups];
  if(affected.some(c=>jobs.has(c.id)))return error('该账号所在的会话有未完成的任务或预约，请先停止。');
+ if((typeof dispatch31Holding==='function'&&dispatch31Holding(id,null))||affected.some(chatDispatchHeld))return error('该账号关联网页仍在结束上一轮发送，请稍后再试。');
  confirmRemoval('删除账号「'+m.name+'」？',`<p>账号和私聊将移到「账号 → 已删除账号」，可恢复原来的登录配置和记录。</p>
  <p>保留网页登录数据，不注销 Muse 官方账号。请先保存相关网页中未提交的内容。</p>
  ${groups.length?`<div class="box">将退出 ${groups.length} 个群聊<br>${groups.map(c=>esc(c.title)).join('、')}</div>
  <p class="hint">群记录保留，相关群会关闭已接入的网页，重置草稿和共享资料。成员不足的群需补足两位 Muse 才能继续发言。恢复账号后需手动重新入群。</p>`:''}`,
  '确认删除',async()=>{
     if(!find(id))throw Error('账号不存在。');
+     if(typeof dispatch31Holding==='function'&&dispatch31Holding(id,null))throw Error('该账号仍在结束上一轮发送，请稍后再试。');
     await releaseChats(affected);
     const chats=db.chats.filter(c=>c!==dm).map(c=>{
       if(!groups.includes(c))return c;
@@ -73,6 +82,7 @@ function removedAccounts(){
 }
 function deleteConversation(c,clear=false){
  if(!c||jobs.has(c.id))return error('请先停止本会话的任务或预约，再删除。');
+ if(chatDispatchHeld(c))return error('本会话网页仍在结束上一轮发送，请稍后再删除。');
  const label=clear?'清空聊天记录':c.group?'删除群聊':'删除私聊';
  const scope=clear?'保留'+(c.group?'群聊、成员及群设置':'联系人和私聊入口')+'。':c.group?'这个本地群将被删除。保留每个成员的账号和单独私聊。':'从消息列表移除此会话，联系人仍在，可以重新发起私聊。';
  confirmRemoval(label+'？',`<div class="box">${esc(nameOf(c))} · ${c.msgs.length} 条本地记录</div>
@@ -94,9 +104,9 @@ function threadMenu(c){
  act('quickClear',()=>deleteConversation(c,true));act('quickDelete',()=>deleteConversation(c))
 }
 function deletePost(c,p){
- if(jobs.has(c.id))return error('请先停止本会话的任务或预约。');
+ if(jobs.has(c.id)||chatDispatchHeld(c))return error('请先停止本会话的任务或预约，并等上一轮发送结束。');
  confirmRemoval('删除这条本地消息？',`<div class="box">${esc(p.text.slice(0,160))}</div><p>只删除本机这条记录，不撤回官网消息，引用、转发和备份中的副本不变。</p>`,'删除',async()=>{
-   if(jobs.has(c.id)||!c.msgs.includes(p))throw Error('会话已变更。');
+   if(jobs.has(c.id)||chatDispatchHeld(c)||!c.msgs.includes(p))throw Error('会话已变更或发送尚未结束。');
    const msgs=c.msgs,when=c.when;
    c.msgs=msgs.filter(x=>x!==p);c.when=c.msgs.at(-1)?.at||0;
    try{await write()}catch(e){c.msgs=msgs;c.when=when;throw e}

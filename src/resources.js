@@ -17,6 +17,7 @@ async function measure(){
 function safeToSleep(k,s){
  const c=byId(s.chat);
  return c&&opens.has(k)&&linked.has(k)&&!batch&&!closingPages&&!s.loading&&!s.binding&&docked!==k&&
+   !(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k))&&
   current()!==c&&!jobs.has(c.id)&&!preparing.has(c.id)&&!checking.has(c.id)&&!c.draft&&!c.attachment&&!c.quote&&
   !c.msgs.some(p=>p.receipts?.[s.account]?.slot===k&&!p.receipts[s.account].done)
 }

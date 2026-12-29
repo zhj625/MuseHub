@@ -7,24 +7,30 @@ function stageTip(c,j,m){
  return ''
 }
 async function branchWork(c,j,ids){
- const queue=ids.slice(),results=[];
+ const queue=ids.map((id,index)=>({id,order:j.kind==='command'?index+1:index})),results=[];
  async function worker(){
   while(isLive(c,j)&&queue.length){
-   const id=queue.shift(),k=slot(c,id),m=member(c,id),code=uid();
+   const {id,order}=queue.shift(),k=slot(c,id),m=member(c,id),code=uid();
+   if(typeof runtime31Prepare==='function')runtime31Prepare(c,j,id,code,order);
    try{
     if(!linked.has(k))throw Error('尚未接入');
     const part={...j,plan:[id],pos:0,kind:'parallel',summary:false};
     const prompt=promptFor(c,part,code);
-    if(j.origin.attachment)await attachToPage(c,j,k);
+    await write();
+    const text=await dispatchTurn31(c,j,id,k,async(valid)=>{
+      if(j.origin.attachment)await attachToPage(c,j,k);
+      if(!valid())throw Error('[DISPATCH_NOT_SENT] 附件准备后会话已停止、暂停或未接入。');
+      return transmit(j,k,prompt,code,(s,v)=>reportTurn(c,j,id,code,s,v))
+    },()=>{if(isLive(c,j))setPhase(c,j,'排队等待全局许可')});
     if(!isLive(c,j))return;
-    const text=await transmit(j,k,prompt,code,(s,v)=>reportTurn(c,j,id,code,s,v));
-    if(!isLive(c,j))return;
-    const reply=message(c,id,text,{name:m.name,role:m.role,batch:j.origin.id,turn:markReceived(j.origin,id)});
+    const reply=message(c,id,text,{name:m.name,role:m.role,batch:j.origin.id,turn:markReceived(j.origin,id,code)});
+    if(typeof runtime31Receive==='function')runtime31Receive(c,j,id,code,reply.id,false);
     db.stats[id]=(db.stats[id]||0)+1;results.push(reply);
     if(slots.has(k))slots.get(k).used=Date.now()
    }catch(e){
     if(!isLive(c,j))return;
-    j.skipped=true;j.origin.delivery[id]=deliveryFailure(j.origin,id,code,e).label
+    j.skipped=true;const failure=deliveryFailure(j.origin,id,code,e);j.origin.delivery[id]=failure.label;
+    if(typeof runtime31Fail==='function')runtime31Fail(c,j,id,code,failure);
    }
    j.pos++;refresh(c);await write()
   }
@@ -65,6 +71,7 @@ function approvePlan(c,j){
    if(!ids.length)return error('请至少填写一位成员的分工。');
    const leader=j.plan[0];
    closePop();j.origin.tasks=todo;j.plan=[leader,...ids,leader];j.origin.targets=[leader,...ids];
+   if(typeof runtime31Approve==='function')runtime31Approve(c,j,j.plan,todo);
    j.approval=false;j.busy=true;j.parallel=true;j.origin.status='等待回复';setPhase(c,j,'执行分工');
    try{
     await write();
@@ -85,11 +92,12 @@ function taskBoard(){
   }
  }
  rows.sort((a,b)=>Number(!!b.j)-Number(!!a.j)||b.p.at-a.p.at);
- modal('任务看板','<div class="row"><b class="fill">进行中 '+jobs.size+' · 最近 50 项</b><button id="reloadBoard" class="border">刷新</button></div>'+
+ modal('任务看板','<div class="row"><b class="fill">进行中 '+jobs.size+' · 最近 50 项</b><button id="runRecord31" class="border">运行记录</button><button id="reloadBoard" class="border">刷新</button></div>'+
   (rows.slice(0,50).map(({c,p,j},i)=>'<div class="record taskCard"><div class="row"><b class="fill cut">'+esc(nameOf(c))+'</b><small>'+esc(stamp(p.at))+'</small></div><p>'+esc(p.text.slice(0,140))+'</p>'+
    p.targets.map(id=>'<div class="turnLine"><b>'+esc(find(id)?.name||'原成员')+'</b><span>'+esc(p.delivery?.[id]||'无状态')+'</span></div>'+(p.tasks?.[id]?'<small>'+esc(p.tasks[id])+'</small>':'')).join('')+
    '<div class="row"><span class="fill">'+esc(j?j.phase:messageState(p))+'</span><button class="pale" data-return="'+i+'">查看</button>'+(j?'<button data-end="'+i+'" class="warn">停止</button>':'')+'</div></div>').join('')||'<p>暂无任务。发送消息后可在此查看进度。</p>'));
  act('reloadBoard',taskBoard);
+ act('runRecord31',()=>typeof runtime31Board==='function'?runtime31Board():notice('运行记录暂不可用。'));
  $$('[data-return]').forEach(b=>b.onclick=()=>{const {c,p}=rows[+b.dataset.return];closePop();enter(c,p.id)});
  $$('[data-end]').forEach(b=>b.onclick=async()=>{const {c,j}=rows[+b.dataset.end];if(isLive(c,j))await endRun(c,'已停止');taskBoard()})
 }

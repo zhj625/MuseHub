@@ -62,9 +62,13 @@ function manageAccount(a){
  act('sleep',async()=>{
   if(batch||closingPages)return notice('请等待批量操作结束。');
   if(all.some(([k,t])=>jobs.has(t.chat)))return notice('有任务正在使用这个账号。');
+  if(typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,null))return notice('该账号仍在结束上一轮发送，请稍后休眠。');
   if(!all.length)return notice('没有打开的网页。');
   if(!confirm('关闭此账号的网页并保留登录配置？请先保存网页草稿。'))return;
-  for(const [k] of all)await sleepSlot(k);manageAccount(a);update()
+  for(const [k] of all){
+    if(typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,k))throw Error('该账号仍在结束上一轮发送，请稍后休眠。');
+    await sleepSlot(k)
+  }manageAccount(a);update()
  })
 }
 function wake(c){
@@ -86,7 +90,7 @@ function startWatch(){
  setInterval(async()=>{await reclaim();await trimPages()},60000);
  setInterval(async()=>{
    for(const key of [...linked]){
-     const s=slots.get(key);if(!s||jobs.has(s.chat))continue;
+     const s=slots.get(key);if(!s||jobs.has(s.chat)||(typeof dispatch31Holding==='function'&&dispatch31Holding(null,key)))continue;
      try{await page(key,'check')}
      catch(e){if(/草稿/.test(e.message))continue;linked.delete(key);s.status=/登录|验证/.test(e.message)?'待登录或验证':'需重新接入';notice(find(s.account)?.name+' · '+s.status);renderBatch();update()}
    }

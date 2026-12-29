@@ -10,6 +10,7 @@ function newTopic(c,title,keep){
 async function switchTopic(c,next){
  if(byId(c.id)!==c||next.epoch!==c.epoch||!c.group||jobs.has(c.id)||preparing.has(c.id)||checking.has(c.id)||batch||closingPages)return error('当前话题仍在使用，或群成员已经变化。');
  if(Object.values(c.slots).some(k=>slots.get(k)?.loading))return error('请等待网页准备完成。');
+ if(typeof chatDispatchHeld==='function'&&chatDispatchHeld(c))return error('当前话题网页仍在结束上一轮发送，请稍后再切换。');
  if(Object.values(c.slots).some(k=>opens.has(k))&&!mode&&!confirm('切换会关闭本话题的网页，请先保存网页中未发出的内容。MuseHub 草稿与本地记录会保留。继续吗？'))return;
  const prev=topicSnapshot(c),oldList=c.topics||[],wasLast=c.when;
  const apply=(data,list)=>{for(const f of topicFields)delete c[f];Object.assign(c,data);c.topics=list};

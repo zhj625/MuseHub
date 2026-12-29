@@ -26,7 +26,7 @@ function prioritize(k){
 }
 async function prepareMember(t,b){
  const {c,id,k}=t;
- if(byId(c.id)!==c||!find(id)||!c.ids.includes(id)||jobs.has(c.id)||linked.has(k))return 'skipped';
+ if(byId(c.id)!==c||!find(id)||!c.ids.includes(id)||jobs.has(c.id)||linked.has(k)||(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))return 'skipped';
  if(opens.has(k)&&!b.retry&&!b.auto)return 'skipped';
  if(opens.has(k)&&slots.get(k)?.status==='网页异常')b.recover.add(k);
  const s=slots.get(k)||{chat:c.id,account:id,status:'连接中'};
@@ -78,7 +78,7 @@ async function startBatch(targets,opts={}){
  }
 }
 async function autoAttach({c,id,k},s){
- if(s.binding||s.status!=='待接入'||!opens.has(k)||linked.has(k)||jobs.has(c.id)||byId(c.id)!==c||closingPages)return;
+ if(s.binding||s.status!=='待接入'||!opens.has(k)||linked.has(k)||jobs.has(c.id)||byId(c.id)!==c||closingPages||(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))return;
  s.pendingAuto=false;s.binding=true;
  try{
    await call('autoBind',{id:k});
@@ -106,7 +106,7 @@ function failedPages(){
  const list=[];
  for(const [k,s] of slots){
    const c=byId(s.chat);
-   if(c&&s.status==='网页异常'&&!linked.has(k)&&!jobs.has(c.id)&&c.ids.includes(s.account)&&slot(c,s.account)===k)
+   if(c&&s.status==='网页异常'&&!linked.has(k)&&!jobs.has(c.id)&&c.ids.includes(s.account)&&slot(c,s.account)===k&&!(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))
      list.push({c,id:s.account,k})
  }
  return list
@@ -130,11 +130,15 @@ function observeNetwork(){
 async function releaseAll(ask=true){
  if(closingPages||batch)return notice('请等待当前批次结束，或先取消。');
  if(jobs.size)return notice('请先停止发送、接力或预约。');
+ if(typeof dispatch31Busy==='function'&&dispatch31Busy())return notice('上一轮发送仍在结束，请稍后关闭网页。');
  if(!opens.size)return notice('当前没有打开的网页。');
  if(ask&&!confirm('关闭所有私聊和群聊网页？请先保存网页草稿。登录配置会保留，不会退出账号。'))return;
  closingPages=true;needsReconnect=false;
  try{
-   for(const k of [...opens])await sleepSlot(k);
+   for(const k of [...opens]){
+     if(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k))throw Error('该网页仍在结束上一轮发送，请稍后再试。');
+     await sleepSlot(k)
+   }
    lastBatch=null;notice('网页已关闭，登录目录已保留。')
  }finally{closingPages=false;renderBatch();update()}
 }

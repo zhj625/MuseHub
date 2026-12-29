@@ -17,7 +17,7 @@ function stateOf(c){
 }
 function renderNav(){
   const n=db.chats.reduce((a,c)=>a+c.unread,0);
-  $('#nav').innerHTML=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub 3.0.1"></div>`+Object.entries(tabs).map(([k,[label,i]])=>
+  $('#nav').innerHTML=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub 3.1.0"></div>`+Object.entries(tabs).map(([k,[label,i]])=>
     (k==='settings'?'<div class="fill"></div>':'')+`<button title="${areaNames[k]||label}" data-nav="${k}" class="${k===screen?'on':''}">${icon(i)}${label}${k==='inbox'&&n?`<span class="badge" style="position:absolute;right:0;top:1px">${n}</span>`:''}</button>`).join('');
   $$('[data-nav]').forEach(b=>b.onclick=()=>{navigate(b.dataset.nav);if(innerWidth<=825)document.body.classList.add('drawer')});
 }

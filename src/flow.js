@@ -7,7 +7,7 @@ async function transmit(run,id,prompt,code,phase){
     const account=apiSlots.get(id);
     if(!configured.has(account)||!find(account)?.provider)throw Error('请先配置外部成员。');
     phase('正在发送');await write();ensure();
-    if(run.paused)throw Error('请求已暂停。');
+    if(run.paused)throw Error('[DISPATCH_NOT_SENT] 请求已暂停，尚未向接口提交。');
     const answer=call('providerChat',{id:account,prompt});
     phase('等待外发确认或回执');const text=await answer;ensure();return text
   }
@@ -16,7 +16,7 @@ async function transmit(run,id,prompt,code,phase){
   await page(id,'fill',code,prompt);phase('已填入草稿');
   await wait(mode?40:350);
   if(run.paused)throw Error('已暂停，请检查网页中的草稿。');
-  phase('正在发送');await write();ensure();if(run.paused)throw Error('已暂停，尚未点击发送。');
+  phase('正在发送');await write();ensure();if(run.paused)throw Error('[DISPATCH_NOT_SENT] 已暂停，尚未点击发送。');
   await page(id,'send',code,prompt);ensure();
   phase('等待回复');
   const began=Date.now();
@@ -37,6 +37,20 @@ async function transmit(run,id,prompt,code,phase){
   const late=await page(id,'read',code);ensure();if(late.text)return late.text;
   throw Error('未识别到完整的本轮标记。请打开网页核对回复。');
 }
+// Shared scheduler wraps actual web/API work (including attachment upload).
+// No sending or attachment work happens while waiting for a grant.
+async function dispatchTurn31(c,j,id,k,action,onQueued){
+ const valid=()=>isLive(c,j)&&!j.paused&&byId(c.id)===c&&c.ids.includes(id)&&slot(c,id)===k&&linked.has(k);
+ const work=async()=>{
+   if(!valid())throw Error('[DISPATCH_NOT_SENT] 会话已停止、暂停或未接入。');
+   return action(valid)
+ };
+ if(typeof dispatch31==='function')return dispatch31(id,k,j,valid,work,onQueued);
+ return work()
+}
+function flowBusy31(){return !!(jobs.size||(typeof dispatch31Busy==='function'&&dispatch31Busy()))}
+// Called only when the dispatcher truly releases all active actions and queued work.
+function onDispatch31Idle(){if(!flowBusy31())call('busy',{value:'0'}).catch(()=>{})}
 function handleEvent(m){
   const state=slots.get(m.id);
   if(state){
@@ -79,20 +93,22 @@ function deliveryUI(c,p,index){
   const rows=missing.map(id=>esc(find(id).name)+' · '+esc(p.delivery?.[id]||'送达情况待核对')).join('<br>');
   return '<div class="missingReplies">'+rows+'<br><button type="button" class="pale" data-retry="'+esc(p.id)+'">重试未回复成员</button></div>'
 }
+function retryHazard(c,p,id){return deliveryUnknown(p,id)||(typeof runtime31Hazard==='function'&&runtime31Hazard(c,p,id))}
 function retryMissing(c,p){
   if(!p||jobs.has(c.id)||preparing.has(c.id)||checking.has(c.id)||current()!==c)return;
   const missing=absentReplies(c,p);
   if(!missing.length)return notice('没有可重试的成员。');
   if(c.manual)return notice('本群处于手动接力模式，请在会话设置中关闭后重试。');
-  const labels=missing.map(id=>'<label class="member"><input type="checkbox" data-retry-id="'+esc(id)+'" '+(deliveryUnknown(p,id)?'':'checked')+'>'+esc(find(id).name)+' · '+esc(connectionNote(c,id))+(deliveryUnknown(p,id)?' · 送达未知（需核对）':'')+'</label>').join('');
+  const labels=missing.map(id=>'<label class="member"><input type="checkbox" data-retry-id="'+esc(id)+'" '+(retryHazard(c,p,id)?'':'checked')+'>'+esc(find(id).name)+' · '+esc(connectionNote(c,id))+(retryHazard(c,p,id)?' · 历史送达存在风险（需核对）':'')+'</label>').join('');
   modal('重试未回复成员','<p class="box">'+esc(p.text.slice(0,200))+'</p>'+labels+
     '<p class="hint">没有收到回复的消息可能已送达。已提交的请求无法撤回。确认后只向勾选成员发送，保留原记录和已收到的回答。</p>'+
-    (missing.some(id=>deliveryUnknown(p,id))?'<label class="member"><input type="checkbox" id="retryUnknownAck">已核对所选未知送达的成员，理解可能重复发送或计费</label>':''),
+    (missing.some(id=>retryHazard(c,p,id))?'<label class="member"><input type="checkbox" id="retryUnknownAck">已核对所选未知送达的成员，理解可能重复发送或计费</label>':''),
     btn('confirmRetry','确认重试',null,'primary'));
   act('confirmRetry',async()=>{
     const ids=$$('[data-retry-id]:checked').map(x=>x.dataset.retryId);
     if(!ids.length)return error('请勾选成员。');
-    if(ids.some(id=>deliveryUnknown(p,id))&&!$('#retryUnknownAck')?.checked)return error('请先确认已核对送达未知的成员。');
+    const checkedRisk=!!$('#retryUnknownAck')?.checked;
+    if(ids.some(id=>retryHazard(c,p,id))&&!checkedRisk)return error('请先确认已核对送达存在风险的成员。');
     if(current()!==c||!c.msgs.includes(p)||ids.some(id=>!absentReplies(c,p).includes(id)))return error('会话已变化，请关闭后重试。');
     closePop();
     if(ids.some(id=>canRead(c,p,id))){
@@ -100,6 +116,7 @@ function retryMissing(c,p){
       if(recovered)return notice('找回 '+recovered+' 条原回复，未重发。请核对剩余成员。')
     }
     if(current()!==c||!c.msgs.includes(p)||ids.some(id=>!absentReplies(c,p).includes(id)))return;
+    if(ids.some(id=>retryHazard(c,p,id))&&!checkedRisk)return notice('历史送达风险已变化，请重新核对后再试。');
     return sendText(c,p.text,{origin:p,plan:ids,kind:'only',recover:true,foreground:true,quote:p.quote,attachment:p.attachment})
   })
 }
@@ -248,16 +265,24 @@ async function sendText(c,text,opts={}){
     p.partial=false
   }
   p.pending=false;p.failed=false;p.status='等待发送';jobs.set(c.id,j);
-  try{await write();await call('busy',{value:'1'})}catch(e){jobs.delete(c.id);throw e}
+  try{if(typeof runtime31Start==='function')runtime31Start(c,j);await write();await call('busy',{value:'1'})}catch(e){jobs.delete(c.id);throw e}
   j.deadline=setTimeout(()=>{if(isLive(c,j))endRun(c,'已到时间上限')},1800000+Math.max(0,(j.when||0)-Date.now()));
   refresh(c);
   if(j.when)scheduleTurn(c,j);else pump(c,j);return true;
 }
-async function recordAnswer(c,j,text,manual=false){
+async function recordAnswer(c,j,text,manual=false,code=j.stepCode??null){
   const id=j.plan[j.pos],speaker=member(c,id);
   if(j.replace){let old=c.msgs.find(p=>p.id===j.replace);if(old)old.replaced=true}
-  const p=message(c,id,text,{name:speaker.name,role:speaker.role,batch:j.origin.id,turn:markReceived(j.origin,id),status:manual?'手动录入':'',summary:j.summary});
-  if(c.group){j.origin.delivery[id]='已回复';if(typeof advance==='function')advance(c,j,p)}
+  const p=message(c,id,text,{name:speaker.name,role:speaker.role,batch:j.origin.id,
+    ...(manual?{manualEvidence:{code,at:Date.now()},status:deliveryUnknown(j.origin,id)?'手动录入 · 送达未知':'手动录入'}:{turn:markReceived(j.origin,id,code),status:''}),
+    summary:j.summary});
+  if(manual){
+    // A pasted answer is human evidence, never a machine-confirmed receipt.
+    j.origin.delivery??={};j.origin.delivery[id]=deliveryUnknown(j.origin,id)?'手动录入 · 送达未知':'手动录入';
+    if(code)previews.delete(code)
+  }
+  if(typeof runtime31Receive==='function')runtime31Receive(c,j,id,code,p.id,manual);
+  if(c.group){if(typeof advance==='function')advance(c,j,p)}
   if(j.kind==='command'&&!j.pos){
     p.stage='分工建议';j.approval=true;j.origin.tasks=suggestTasks(c,text);j.phase='待确认分工'
   }
@@ -273,17 +298,27 @@ async function pump(c,j){
   try{
     while(isLive(c,j)&&j.pos<j.plan.length&&!j.paused){
       if(Date.now()-j.start>1800000)return endRun(c,'到达时间上限');
-      const id=j.plan[j.pos],k=slot(c,id),code=uid();j.prompt=promptFor(c,j,code);
-      j.attempt=false;j.deliveryError='';
-      if(j.manual||!linked.has(k)){j.waiting=true;j.error=j.manual?'手动接力':'需接入 '+find(id).name;break}
+      const order=j.pos,id=j.plan[order],k=slot(c,id),code=uid();j.prompt=promptFor(c,j,code);j.stepCode=code;
+      j.attempt=false;j.deliveryError='';j.queuedNotSent=false;let actionStarted=false;
+      if(typeof runtime31Prepare==='function')runtime31Prepare(c,j,id,code,order);
+      if(j.manual||!linked.has(k)){
+        j.waiting=true;j.error=j.manual?'手动接力':'需接入 '+find(id).name;
+        if(typeof runtime31Fail==='function')runtime31Fail(c,j,id,code,{unknown:false,label:'未发送 · '+j.error});
+        break
+      }
       try{
-        if(j.origin.attachment&&typeof attachToPage==='function')await attachToPage(c,j,k);
-        if(!isLive(c,j))return;
-        const text=await transmit(j,k,j.prompt,code,(s,v)=>reportTurn(c,j,id,code,s,v));
+        // Save planned step before it can reach the dispatcher.
+        await write();
+        const text=await dispatchTurn31(c,j,id,k,async(valid)=>{
+          actionStarted=true;
+          if(j.origin.attachment&&typeof attachToPage==='function')await attachToPage(c,j,k);
+          if(!valid())throw Error('[DISPATCH_NOT_SENT] 附件准备后会话已停止、暂停或未接入。');
+          return transmit(j,k,j.prompt,code,(s,v)=>reportTurn(c,j,id,code,s,v))
+        },()=>{if(isLive(c,j))setPhase(c,j,'排队等待全局许可')});
         if(!isLive(c,j))return;
         if(c.group&&j.pos>0&&j.kind!=='vote'&&c.msgs.some(p=>p.author===id&&p.batch===j.origin.id&&p.text.trim()===text.trim()))throw Error('检测到重复回答，已暂停。');
         await recordAnswer(c,j,text)
-      }catch(e){if(!isLive(c,j))return;const failure=deliveryFailure(j.origin,id,code,e);j.error=failure.detail;j.deliveryError=failure.label;j.waiting=true;break}
+      }catch(e){if(!isLive(c,j))return;const failure=deliveryFailure(j.origin,id,code,e);if(typeof runtime31Fail==='function')runtime31Fail(c,j,id,code,failure);j.error=failure.detail;j.deliveryError=failure.label;j.queuedNotSent=!actionStarted&&!j.attempt&&failure.notSent;j.waiting=true;break}
       if(j.approval)break;
       if(j.pos<j.plan.length){setPhase(c,j,'准备下一位');await sleep(mode?20:900)}
     }
@@ -301,7 +336,8 @@ async function pump(c,j){
 async function endRun(c,reason){
   const j=jobs.get(c.id);if(!j)return;
   for(const q of Object.values(j.origin.receipts||{}))previews.delete(q.code);
-  j.stopped=true;clearInterval(j.timer);clearTimeout(j.deadline);jobs.delete(c.id);
+  j.stopped=true;if(typeof cancelDispatch31==='function')cancelDispatch31(j);clearInterval(j.timer);clearTimeout(j.deadline);jobs.delete(c.id);
+  if(typeof runtime31End==='function')runtime31End(c,j,reason);
   const p=j.origin,answers=c.msgs.filter(x=>x.batch===p.id&&!x.replaced);
   const finished=reason==='已完成',count=answers.length;
   p.failed=count===0;
@@ -309,10 +345,13 @@ async function endRun(c,reason){
   p.partial=!!(count&&missing&&(j.skipped||!finished||j.recover));
   p.status=!finished?reason:!count?'未收到回复':count+' 条回复'+(p.partial?' · 部分成员未回复':j.skipped?' · 有回合已跳过':'');
   if(finished&&!count)notice('未收到回复，请核对网页后再重试。');
-  await call('busy',{value:jobs.size?'1':'0'});refresh(c);await write()
+  await call('busy',{value:flowBusy31()?'1':'0'});refresh(c);await write()
 }
 function canAddNote(c,j){
  return !!(c.group&&j?.paused&&!j.waiting&&!j.when&&j.pos+(j.attempt?1:0)<j.plan.length)
+}
+function canResumeStep31(c,j,id){
+ return !!(isLive(c,j)&&j.waiting&&!j.busy&&id===j.plan[j.pos]&&!j.attempt&&!j.manual&&(!j.origin.attachment||j.queuedNotSent))
 }
 function runPanel(c){
   const box=$('#run'),j=jobs.get(c.id);if(!box)return;
@@ -333,22 +372,24 @@ function runPanel(c){
   box.innerHTML=`<div class="flex"><span class="big">${esc(m?.name||'会话')} · ${esc(j.paused?'已暂停':j.phase)}　${j.pos}/${j.plan.length}</span>
    ${j.parallel||j.waiting||j.when?'':`<button class="ghost" id="pause">${j.paused?'继续':'暂停'}</button>`}<button class="warn" id="stop">停止</button></div>${activeDelivery(c,j)}
    ${j.waiting?`<div class="hint">${esc(j.error)}　请先核对发送情况，避免重复发送。</div><div class="flex"><button class="pale" id="showpage">${find(id)?.provider?'接口配置':'查看网页'}</button>
-   ${canRead(c,j.origin,id)?'<button id="syncLast">找回已有回复</button>':''}<button id="copyPrompt">复制提示词</button>${!j.attempt&&!j.manual&&!j.origin.attachment?'<button id="again">接入后继续</button>':''}${c.group?'<button id="skip">跳过此成员</button>':''}</div>
+   ${canRead(c,j.origin,id)&&(!j.stepCode||j.origin.receipts?.[id]?.code===j.stepCode)?'<button id="syncLast">找回已有回复</button>':''}<button id="copyPrompt">复制提示词</button>${canResumeStep31(c,j,id)?'<button id="again">'+(j.queuedNotSent?'恢复排队（尚未开始）':'接入后继续')+'</button>':''}${c.group?'<button id="skip">跳过此成员</button>':''}</div>
    <textarea id="manualReply" rows="2" maxlength="6000" placeholder="粘贴网页回复的正文">${esc(draft)}</textarea><button id="accept">记录回复并继续</button>`:''}`;
   if($('#manualReply'))$('#manualReply').oninput=e=>j.manualDraft=e.target.value;
   act('stop',()=>endRun(c,'已停止'));
-  act('pause',()=>{j.paused=!j.paused;runPanel(c);if(!j.paused)pump(c,j);else if(canAddNote(c,j))notice('可输入补充，点「补充」后再继续。')});
+  act('pause',async()=>{j.paused=!j.paused;if(j.paused&&typeof pauseDispatch31==='function')pauseDispatch31(j);if(typeof runtime31Pause==='function')runtime31Pause(c,j,j.paused);await write();runPanel(c);if(!j.paused)pump(c,j);else if(canAddNote(c,j))notice('可输入补充，点「补充」后再继续。')});
   act('syncLast',()=>findReplies(c,j.origin,id));
   act('showpage',()=>openMember(c,id));act('copyPrompt',async()=>{await call('copy',{text:j.prompt});notice('已复制本轮提示词')});
-  act('again',()=>{if(!linked.has(slot(c,id)))return notice('请先接入聊天输入框');j.waiting=false;j.paused=false;pump(c,j)});
-  act('skip',()=>{
+  act('again',async()=>{if(!canResumeStep31(c,j,id))return notice('当前步骤已变化，不能安全继续。');if(!linked.has(slot(c,id)))return notice('请先接入聊天输入框');j.waiting=false;j.paused=false;if(typeof runtime31Pause==='function')runtime31Pause(c,j,false);await write();pump(c,j)});
+  act('skip',async()=>{
     if(!isLive(c,j)||j.busy||!j.waiting||id!==j.plan[j.pos])return;
     if(j.kind==='command')return endRun(c,'指挥任务中止');
     if(j.kind==='review')return endRun(c,'评审中止，前序任务未完成');
     j.skipped=true;j.origin.delivery[id]='已跳过 · '+j.origin.delivery[id];
-    j.manualDraft='';j.pos++;j.waiting=j.paused=false;return pump(c,j)
+    if(typeof runtime31Skip==='function')runtime31Skip(c,j,id,j.pos);
+    if(j.paused&&typeof runtime31Pause==='function')runtime31Pause(c,j,false);
+    j.manualDraft='';j.pos++;j.waiting=j.paused=false;await write();return pump(c,j)
   });
-  act('accept',async()=>{const v=$('#manualReply').value.trim();if(!v||j.busy)return;j.busy=true;try{await recordAnswer(c,j,v,true)}finally{j.busy=false}j.paused=false;pump(c,j)})
+  act('accept',async()=>{const v=$('#manualReply').value.trim();if(!v||j.busy)return;j.busy=true;try{await recordAnswer(c,j,v,true)}finally{j.busy=false}if(j.paused){j.paused=false;if(typeof runtime31Pause==='function')runtime31Pause(c,j,false);await write()}pump(c,j)})
 }
 function chips(c){
   if(!$('#chips'))return;
