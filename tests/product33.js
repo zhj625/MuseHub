@@ -125,6 +125,36 @@ async function product33ResourceCase(x){
    else assert(real.browserWorkingSetBytes===null,'incomplete coverage explicitly unknown');
    assert($('#resource33Host').textContent.includes('主进程工作集')&&$('#resource33Host').textContent.includes('WebView2'),'host resource coverage is visible');
    await $('#resource33Refresh').onclick();assert(await count(dmSlot)===before,'resource refresh performs no actual send');
+   // Actual dialog regression: one controlled stuck read, then a fresh real
+   // Host aggregate read. The original late sample cannot paint the retry.
+   const resourceCall=call;let probes=0,resolveOld,releaseNew,freshHost;
+   const newGate=new Promise(resolve=>{releaseNew=resolve});
+   call=(op,args={})=>{
+     if(op!=='resource33')return resourceCall(op,args);
+     if(++probes===1)return new Promise(resolve=>{resolveOld=resolve});
+     return Promise.resolve(resourceCall(op,args)).then(raw=>{freshHost=raw;return newGate.then(()=>raw)});
+   };
+   try{
+     const first=$('#resource33Refresh').onclick();
+     await until(()=>probes===1,'stuck aggregate read requested');
+     const overlapping=$('#resource33Refresh').onclick();await sleep(40);
+     assert(probes===1,'overlapping modal refresh shares its original native probe');
+     await Promise.all([first,overlapping]);
+     assert(probes===1&&$('#resource33Host').textContent.includes('本次未能取得主机采样'),'timeout shows unknown and never retries automatically');
+     const retry=$('#resource33Refresh').onclick();
+     await until(()=>probes===2,'explicit retry starts a fresh Host probe');
+     const retryBox=$('#resource33Host');
+     resolveOld({...real,webviews:999,browserProcesses:999});
+     await sleep(45);
+     assert(retryBox.textContent.includes('读取中')&&!retryBox.textContent.includes('999'),'late original sample cannot overwrite the pending retry');
+     const duplicate=$('#resource33Refresh').onclick();await sleep(40);
+     assert(probes===2,'late original result does not detach the new shared probe');
+     releaseNew();await Promise.all([retry,duplicate]);
+     const shown=$('#resource33Host').textContent,expectedBox=document.createElement('div');
+     expectedBox.innerHTML=resource33HostHtml(freshHost);
+     assert(probes===2&&resource33HostView(freshHost).webviews!==null&&shown===expectedBox.textContent&&!shown.includes('本次未能取得主机采样'),'new actual Host sample shown exactly, stale sample excluded');
+     assert(await count(dmSlot)===before,'timed-out and retried resource diagnostics do not send');
+   }finally{releaseNew();resolveOld?.(real);call=resourceCall}
    closePop();enter(dm);await $('#stop').onclick();
    assert(!jobs.has(dm.id)&&dispatch31Stats().queued===0&&await count(dmSlot)===before,'queued actual task cancelled with zero sends, hold still active');
  }finally{release();await active}

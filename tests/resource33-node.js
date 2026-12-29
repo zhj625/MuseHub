@@ -108,8 +108,57 @@ async function privacyAndLocks(){
  assert.equal(api.dispatch33Stats().active,1);assert.equal(api.dispatch33Stats().accountLocks,1);
  g.resolve();await a;await b;assert.equal(api.dispatch31Busy(),false);assert.equal(api.dispatch33Stats().accountLocks,0);
 }
+// Deterministic synthetic panel and timers: exercise the exact production
+// resource33Panel/read-host functions, with no real Host or UI data access.
+function probePanelFixture(){
+ const calls=[],timers=new Map(),popup={open:false};let serial=0,box=null,refresh=null;
+ const ctx=vm.createContext({jobs:new Map(),preparing:new Map(),checking:new Set(),
+   call(op){assert.equal(op,'resource33');let resolve,reject;const promise=new Promise((res,rej)=>{resolve=res;reject=rej});calls.push({resolve,reject});return promise},
+   setTimeout(fn,ms){assert.equal(ms,3500);const id=++serial;timers.set(id,fn);return id},
+   clearTimeout(id){timers.delete(id)},
+   modal(){popup.open=true;box={innerHTML:'读取中…'}},
+   btn(){return ''},act(id,fn){assert.equal(id,'resource33Refresh');refresh=fn},
+   $(id){return id==='#popup'?popup:id==='#resource33Host'?box:null}
+ });
+ vm.runInContext(resource,ctx);
+ const api=vm.runInContext('({panel:resource33Panel,hostHtml:resource33HostHtml})',ctx);
+ return {api,calls,timers,get box(){return box},refresh:()=>refresh(),close:()=>{popup.open=false},
+   expire(){for(const [id,fn] of [...timers]){timers.delete(id);fn()}}};
+}
+async function probeTimeoutRecovery(){
+ const f=probePanelFixture(),host={webviews:2,browserProcesses:4,browserWorkingSetBytes:10485760,hostWorkingSetBytes:2097152,sampledAt:Date.now(),processCoverage:'webview2'};
+ const first=f.api.panel(),firstBox=f.box;await tick();
+ const overlap=f.refresh(),secondBox=f.box;await tick();
+ assert.equal(f.calls.length,1,'overlapping refresh shares the same native read');
+ f.expire();await Promise.all([first,overlap]);
+ assert.equal(firstBox.innerHTML,'读取中…','superseded panel is untouched');
+ assert.match(secondBox.innerHTML,/本次未能取得主机采样/);
+ await tick();assert.equal(f.calls.length,1,'timeout never starts an automatic probe');
+ const retry=f.refresh(),retryBox=f.box;await tick();
+ assert.equal(f.calls.length,2,'explicit refresh after timeout starts a new native read');
+ // A late old native reply cannot repaint the new pending panel or release its probe.
+ f.calls[0].resolve({...host,webviews:999});await tick();
+ assert.equal(retryBox.innerHTML,'读取中…');
+ const duplicate=f.refresh(),latest=f.box;await tick();
+ assert.equal(f.calls.length,2,'late old completion does not detach the new probe');
+ assert.equal(f.timers.size,1,'one deadline for each shared probe');
+ f.calls[1].resolve(host);await Promise.all([retry,duplicate]);
+ assert.equal(retryBox.innerHTML,'读取中…','new superseded panel is untouched');
+ assert.equal(latest.innerHTML,f.api.hostHtml(host));assert.equal(f.timers.size,0);
+ const closed=f.refresh(),closedBox=f.box;await tick();assert.equal(f.calls.length,3);
+ f.close();f.calls[2].resolve(host);await closed;
+ assert.equal(closedBox.innerHTML,'读取中…','closing the diagnostic panel prevents a late repaint');
+ const refused=f.api.panel();await tick();assert.equal(f.calls.length,4);
+ f.calls[3].reject(Error('synthetic read failed'));await refused;
+ assert.match(f.box.innerHTML,/本次未能取得主机采样/);
+ const timed=f.refresh();await tick();assert.equal(f.calls.length,5);
+ f.expire();await timed;f.calls[4].reject(Error('late synthetic native failure'));await tick();
+ assert.equal(f.calls.length,5,'neither timeout nor late rejection retries automatically');
+ assert.equal(f.timers.size,0);
+}
 async function main(){
  console.log('RESOURCE33 FIXTURE ONLY | Node '+process.version+' | '+process.platform+'/'+process.arch+' | timer workload; no WebView or network');
+ await probeTimeoutRecovery();console.log('PASS timed-out resource probe detaches; explicit retry, overlap, late results and closed panel safe');
  await privacyAndLocks();console.log('PASS aggregate privacy, unknown host resources, cancellation and lock retention');
  for(const n of [16,32])console.log('BENCH '+JSON.stringify(await benchmark(n)));
  for(const n of [16,32])console.log('RACE '+JSON.stringify(await races(n)));

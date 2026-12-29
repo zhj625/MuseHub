@@ -16,6 +16,13 @@ function actualResources(entries,origin){
  }
  const count=urls.size;return {urls:[...urls].slice(0,RESEARCH_CAP.resources),count,truncated:count>RESEARCH_CAP.resources};
 }
+// A short-lived proof of exactly the already-loaded public resource set. The
+// canonical URLs remain local to this document's lease: no persisted cache,
+// alternate profile, raw URL response, or extra network request.
+function quota347ResourceStamp(entries,origin){
+ const resources=actualResources(entries,origin);
+ return !resources.truncated&&resources.count>0&&resources.urls.length===resources.count?resources.urls.slice().sort().join('\n'):null;
+}
 // Exact documented public Turbopack server-reference declaration pattern, NOT an invocation.
 // Named export plus callServer/source-map shape required; arbitrary occurrence or guessed ID ignored.
 function inspectReferences(jsText){
@@ -269,20 +276,27 @@ async function quota347DirectStep(doc,loc,op,id,fixture){
  if(op==='cancel'||op==='release'){const s=w[key];if(s?.id===id){const active=s.interrupted;clear(s);return r(active?'cancelled':'released');}return r('lease-lost');}
  if(op==='scan'){
   if(w[key]||!quota347PageSafe(doc,loc,fixture))return r('proof-not-ready');
-  let ref=null;const state={id,href:loc.href,origin:loc.origin,interrupted:false,deadline:Date.now()+38000,abort:new AbortController(),set:x=>{ref=x},take:()=>{const v=ref;ref=null;return v},clear:()=>{ref=null}};
+  const initialEntries=w.performance.getEntriesByType('resource');
+  let ref=null,resourceStamp=quota347ResourceStamp(initialEntries,loc.origin);
+  const state={id,href:loc.href,origin:loc.origin,interrupted:false,deadline:Date.now()+38000,abort:new AbortController(),set:x=>{ref=x},take:()=>{const v=ref;ref=null;return v},sameResources:()=>resourceStamp!==null&&resourceStamp===quota347ResourceStamp(w.performance.getEntriesByType('resource'),loc.origin),clear:()=>{ref=null;resourceStamp=null}};
   state.listener=e=>{if(e?.isTrusted){state.interrupted=true;state.clear();state.abort.abort();}};
   w[key]=state;for(const t of events)doc.addEventListener(t,state.listener,true);w.addEventListener('focus',state.listener,true);state.timer=setTimeout(()=>clear(state),38500);
-  const scan=await quota347PublicScan(loc.origin,w.performance.getEntriesByType('resource'),w.fetch.bind(w),quota347Hash,fixture,state.set,state.abort.signal);
+  const scan=await quota347PublicScan(loc.origin,initialEntries,w.fetch.bind(w),quota347Hash,fixture,state.set,state.abort.signal);
   if(state.interrupted||!quota347PageSafe(doc,loc,fixture)||state.href!==loc.href||w[key]!==state){clear(state);return r('cancelled');}
+  if(scan.complete&&scan.uniqueReference&&!state.sameResources()){clear(state);return {...scan,status:'resource-changed',complete:false,uniqueReference:false,leaseReady:false,attempted:false};}
   if(!scan.complete||!scan.uniqueReference)state.clear();
   return {...scan,leaseReady:scan.complete&&scan.uniqueReference,attempted:false};
  }
  const s=w[key];if(!s||s.id!==id||s.href!==loc.href||s.interrupted||Date.now()>=s.deadline||!quota347PageSafe(doc,loc,fixture))return r('lease-lost');
- if(op!=='execute')return r('lease-lost');const ref=s.take();if(!ref)return r('lease-lost');
+ if(op!=='check'&&op!=='execute')return r('lease-lost');
+ if(!s.sameResources()){clear(s);return r('resource-changed');}
+ if(op==='check')return r('ready');
+ const ref=s.take();if(!ref)return r('lease-lost');
  const timer=setTimeout(()=>s.abort.abort(),10500);
  try{
   const response=await quota347ExecuteSubscription(s.origin,ref,w.fetch.bind(w),s.abort.signal,fixture);
   if(s.interrupted||s.href!==loc.href||w[key]!==s||!quota347PageSafe(doc,loc,fixture))return r('cancelled',response.attempted===true);
+  if(!s.sameResources()){clear(s);return r('resource-changed',response.attempted===true);}
   return response;
  }finally{clearTimeout(timer);}
 }

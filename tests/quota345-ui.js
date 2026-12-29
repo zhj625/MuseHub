@@ -1,6 +1,6 @@
 // --quota345 only: anonymous comparison of real fixture controllers and normal synthetic website UI.
 async function quota345UiChecks(){
- const init=await call('init');assert(mode==='--quota345'&&init.version==='3.4.13','3.4.7 isolated reader mode');
+ const init=await call('init');assert(mode==='--quota345'&&init.version==='3.4.14','3.4.7 isolated reader mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;
  a.name=b.name='同名隔离账号';

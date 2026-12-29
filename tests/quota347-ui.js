@@ -1,6 +1,6 @@
 // 3.4.7 direct exact local mock WebView subscription action. No real account/network.
 async function quota347UiChecks(){
- const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.13','3.4.8 direct isolated mode');
+ const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.14','3.4.8 direct isolated mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;a.name=b.name='同名隔离账号';
  const native=call,seen=[];
@@ -38,6 +38,19 @@ async function quota347UiChecks(){
   }
   await fixture(c,'reset-case');await fixture(c,'budget257');const overflow=await read(c);assert(overflow.status!=='ok'&&!('value'in overflow)&&(await fixture(c,'inspect')).posts===0&&(await fixture(c,'inspect')).gets===257,'257 actual unique public resources stop before scan GET or subscription POST');
   const overflowHealth=(await native('quota343HealthFixture')).attempts.find(x=>x.assetEvidence?.eligibleCount===257);assert(overflowHealth?.assetEvidence?.truncated===true&&overflowHealth.assetEvidence.checked===0&&!overflowHealth.requestAttempted&&!overflowHealth.cacheCommitted,'anonymous exact overlimit and no request/cache');
+  // Exact real local WebView race after native reservation. The changed
+  // resource set must reject the old lease before any subscription POST.
+  await fixture(c,'reset-case');await fixture(c,'resource-shift');
+  const shifted=await read(c),shiftReceipt=(await native('quota343HealthFixture')).attempts.at(-1),unused=await fixture(c,'permit-inspect');
+  assert(shifted.status==='cancelled'&&shifted.reason==='resource-changed'&&shifted.attempted===false&&!('value'in shifted),'real late resource-set change cancels before POST');
+  assert((await fixture(c,'inspect')).posts===0&&shiftReceipt.reason==='resource-changed'&&!shiftReceipt.requestAttempted&&!shiftReceipt.validated&&!shiftReceipt.cacheCommitted,'late resource change no actual request or write');
+  assert(!unused.seen&&unused.cooldown,'only proven unused native permission restored, ordinary cooldown retained');
+  const stillCooling=await read(c);assert(stillCooling.status==='throttled'&&(await fixture(c,'inspect')).posts===0,'no blind immediate retry or cooldown bypass');
+  const marker=await fixture(c,'marker-guard');assert(marker.otherPreserved&&marker.ownReleased,'exact own unused marker may be released, nonmatching marker preserved');
+  // Clear only the synthetic local time gate, not the actual once-per-account
+  // budget, then a separate explicit test bind must still be available.
+  await fixture(c,'clear-rate-test');await fixture(c,'normal');
+  const stableAgain=await read(c);assert(stableAgain.status==='ok'&&stableAgain.attempted===true&&(await fixture(c,'inspect')).posts===1&&(await fixture(c,'permit-inspect')).seen,'new explicit stable lookup after cooldown consumes exactly one retained permission');
   const wrong=await native('quota343Auto',{id:bid,slot:cid,trigger:'bind'});assert(wrong.reason==='owner-mismatch'&&!('value' in wrong),'same-name different exact slot denied');
   await shot('guard');
   await fixture(c,'reset-case');await fixture(c,'slow');const pending=read(c);await waitPost();await native('open',{id:aid,profile:aid,name:'different synthetic account'});const switched=await pending;

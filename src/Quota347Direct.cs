@@ -24,15 +24,36 @@ partial class Hub {
       using(var writer=new StreamWriter(f))writer.Write(js.Serialize(new{mode="live",verified=true,timestamp=Quota342Now()}));
     }catch{}
   }
-  bool Quota347ReserveManual(){
+  bool Quota347ReserveManual(out string reservation){
+    reservation=null;
     if(test||Quota347HasVerified())return true;
     try{
       string dir=Path.Combine(root,"build");Directory.CreateDirectory(dir);
       if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return false;
+      string text=js.Serialize(new{mode="live",attempted=true,timestamp=Quota342Now(),reservation=Guid.NewGuid().ToString("N")});
       using(var f=new FileStream(Path.Combine(dir,"quota347-direct-verification.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
-      using(var writer=new StreamWriter(f))writer.Write(js.Serialize(new{mode="live",attempted=true,timestamp=Quota342Now()}));
-      return true;
+      using(var writer=new StreamWriter(f))writer.Write(text);
+      reservation=text;return true;
     }catch{return false;}
+  }
+  // Only an exact, newly-created reservation proven unused by this lease may
+  // be removed. Existing markers or uncertain/sent requests stay consumed.
+  static bool Quota347DeleteUnusedMarker(string file,string expected){
+    if(String.IsNullOrEmpty(expected)||expected.Length>512)return false;
+    try{
+      string dir=Path.GetDirectoryName(file);
+      if(!Directory.Exists(dir)||(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0||!File.Exists(file)||(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)return false;
+      using(var f=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
+      using(var reader=new StreamReader(f)){
+        if(f.Length>512||reader.ReadToEnd()!=expected)return false;
+        File.Delete(file);
+      }
+      return !File.Exists(file);
+    }catch{return false;}
+  }
+  void Quota347ReleaseUnusedManual(string reservation){
+    if(test||Quota347HasVerified()||String.IsNullOrEmpty(reservation))return;
+    Quota347DeleteUnusedMarker(Path.Combine(root,"build","quota347-direct-verification.json"),reservation);
   }
   string Quota347DirectGuard(Quota344Binding b,long version,string selected){
     if(quota347Cancelled)return "cancelled";
@@ -42,7 +63,7 @@ partial class Hub {
     return null;
   }
   async Task<Obj> Quota347DirectEval(CoreWebView2 core,string lease,string op){
-    if(core==null||!System.Text.RegularExpressions.Regex.IsMatch(lease,"^[a-f0-9]{32}$")||Array.IndexOf(new[]{"scan","execute","cancel","release"},op)<0)return new Obj{{"status","lease-lost"}};
+    if(core==null||!System.Text.RegularExpressions.Regex.IsMatch(lease,"^[a-f0-9]{32}$")||Array.IndexOf(new[]{"scan","check","execute","cancel","release"},op)<0)return new Obj{{"status","lease-lost"}};
     string script=Asset("quota347-direct.js").Replace("/*quota347-op*/'scan'","/*quota347-op*/'"+op+"'").Replace("/*quota347-lease*/'none'","/*quota347-lease*/'"+lease+"'");
     if(test&&quota347&&fixture)script=script.Replace("/*quota347-fixture*/false","/*quota347-fixture*/true");
     var task=core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",js.Serialize(new{expression=script,awaitPromise=true,returnByValue=true,userGesture=false,silent=true,allowUnsafeEvalBlockedByCSP=false}));
@@ -91,25 +112,43 @@ partial class Hub {
         var scan=await Quota347WaitGuard(Quota347DirectEval(core,lease,"scan"),guard,core,lease);
         failure=guard();if(failure!=null)return blocked(failure);
         var asset=Quota347AssetAnonymous(scan);if(d!=null){d["assetEvidence"]=asset;d["scanComplete"]=asset["complete"];d["uniqueReference"]=asset["uniqueReference"];}
+        if(Str(scan,"status")=="resource-changed")return stop("cancelled","resource-changed");
         if(!scan.ContainsKey("leaseReady")||!true.Equals(scan["leaseReady"])||!true.Equals(asset["complete"])||!true.Equals(asset["uniqueReference"]))return stop("not-usage","missing-control");
         // Re-prove same bound editor/current view after static resources, before
         // spending the single authorized browser request.
         failure=await Quota346Proof(b);if(failure!=null)return stop(Quota344StatusFor(failure),failure);
         failure=guard();if(failure!=null)return blocked(failure);
+        // The exact complete resource set is checked immediately before reserving
+        // any attempt, and the page checks it once more immediately before POST.
+        var check=await Quota347WaitGuard(Quota347DirectEval(core,lease,"check"),guard,core,lease);
+        failure=guard();if(failure!=null)return blocked(failure);
+        if(Str(check,"status")!="ready")return stop("cancelled",Str(check,"status")=="resource-changed"?"resource-changed":"cancelled");
+        string reservation=null;
         if(automatic){
           if(quota343AutoSeen.Contains(account)||(trigger=="startup"&&!Quota345StartupAvailable()))return stop("limit","limit");
           if(trigger=="startup"&&!Quota345ReserveStartup())return stop("limit","limit");
           quota343AutoSeen.Add(account);if(trigger=="startup")quota343StartupCount++;
-        }else if(!Quota347ReserveManual())return stop("limit","limit");
+        }else if(!Quota347ReserveManual(out reservation))return stop("limit","limit");
         quota342RefreshLast[account]=Quota342Now();attempted=true;phase="usage";
         if(d!=null){d["attempted"]=true;d["requestAttempted"]=true;d["directInvocation"]=true;}Quota343Stage(d,account,phase);
+        if(test&&quota347&&fixture)await Quota347FixtureShiftBeforeExecute(b.View);
         var r=await Quota347WaitGuard(Quota347DirectEval(core,lease,"execute"),guard,core,lease);
         string cls=Str(r,"responseClass");
         if(Array.IndexOf(new[]{"unknown","cancelled","auth","throttled","http-error","unexpected-media","unknown-schema","rsc-success","network-error"},cls)>=0)responseClass=cls;
         if(r.ContainsKey("attempted")&&false.Equals(r["attempted"]))attempted=false;
         failure=guard();if(failure!=null)return blocked(failure);
         string status=Str(r,"status");
+        if(status=="resource-changed"&&!attempted&&r.ContainsKey("attempted")&&false.Equals(r["attempted"])){
+          // This specific reply comes from the matched page lease before fetch.
+          // Releasing only this locally proven unsent reservation is safe; do
+          // not release an auth/HTTP/timeout/cancellation or uncertain request.
+          if(automatic){quota343AutoSeen.Remove(account);if(trigger=="startup"&&quota343StartupCount>0)quota343StartupCount--;}
+          else Quota347ReleaseUnusedManual(reservation);
+          // Keep the ordinary local cooldown even for a proven unsent attempt.
+          return stop("cancelled","resource-changed");
+        }
         if(status!="ok"){
+          if(status=="resource-changed")return stop("cancelled","resource-changed");
           if(status=="auth")return stop("auth","auth");if(status=="throttled")return stop("throttled","throttled");
           if(status=="blocked")return stop("blocked","blocked-route");if(status=="cancelled"||status=="lease-lost")return stop("cancelled","cancelled");
           if(status=="timeout")return stop("timeout","timeout");return stop("unrecognized","unrecognized-fields");

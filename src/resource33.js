@@ -62,8 +62,15 @@ function resource33HostHtml(raw){
 let resource33Probe=null,resource33Generation=0;
 function resource33ReadHost(){
  if(!resource33Probe){
-   const probe=Promise.resolve().then(()=>call('resource33'));resource33Probe=probe;
-   const clear=()=>{if(resource33Probe===probe)resource33Probe=null};probe.then(clear,clear);
+   // Share one bounded read per probe, not a separate deadline per panel.
+   // Timeout only detaches this local read; it does not cancel an underlying
+   // Host call or start another. Only an explicit new refresh creates a probe.
+   const native=Promise.resolve().then(()=>call('resource33'));
+   let timer;
+   const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),3500)});
+   const probe=Promise.race([native,deadline]);resource33Probe=probe;
+   const clear=()=>{clearTimeout(timer);if(resource33Probe===probe)resource33Probe=null};
+   probe.then(clear,clear);
  }
  return resource33Probe;
 }
@@ -73,11 +80,10 @@ async function resource33Panel(){
  act('resource33Refresh',resource33Panel);
  const box=$('#resource33Host');
  const isCurrent=()=>generation===resource33Generation&&$('#popup')?.open&&$('#resource33Host')===box;
- let timer;
  try{
-   const result=await Promise.race([resource33ReadHost(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),3500)})]);
+   const result=await resource33ReadHost();
    if(isCurrent())box.innerHTML=resource33HostHtml(result);
  }catch{
    if(isCurrent())box.innerHTML=resource33HostHtml(null)+'<p class="hint">本次未能取得主机采样，未估算未知资源值。</p>';
- }finally{clearTimeout(timer)}
+ }
 }

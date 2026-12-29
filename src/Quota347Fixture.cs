@@ -12,6 +12,7 @@ partial class Hub {
   readonly Dictionary<WebView2,int> quota347FixturePosts=new Dictionary<WebView2,int>(),quota347FixtureGets=new Dictionary<WebView2,int>();
   const string Quota347FixtureReference="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   const string Quota347Static="https://fixture.example/_next/static/immutable/chunks/quota347-fixture.js";
+  const string Quota347ShiftStatic="https://fixture.example/_next/static/immutable/chunks/quota347-fixture-shift.js";
   int Quota347FixtureCount(string scene){return scene=="budget151"?151:scene=="budget200"?200:scene=="budget257"?257:1;}
   void Quota347InstallFixture(WebView2 view){
     if(!test||!quota347||!fixture)throw new Exception("仅隔离验收。");
@@ -32,10 +33,11 @@ partial class Hub {
       int fixtureCount=Quota347FixtureCount(current),fixtureIndex=0;
       var chunk=local?System.Text.RegularExpressions.Regex.Match(u.AbsolutePath,@"^/_next/static/immutable/chunks/quota347-fixture-([0-9]{1,3})\.js$"):null;
       bool allowedFixtureChunk=fixtureCount==1?e.Request.Uri==Quota347Static:chunk!=null&&chunk.Success&&u.Query==""&&u.Fragment==""&&Int32.TryParse(chunk.Groups[1].Value,out fixtureIndex)&&fixtureIndex>=1&&fixtureIndex<=fixtureCount;
-      if(local&&allowedFixtureChunk&&e.Request.Method=="GET"){
+      bool shifting=local&&current=="resource-shift"&&e.Request.Uri==Quota347ShiftStatic;
+      if(local&&(allowedFixtureChunk||shifting)&&e.Request.Method=="GET"){
         quota347FixtureGets[view]++;
         string script="window.__quota347FixtureLoaded=true;";
-        if(current!="missing"&&(fixtureCount==1||fixtureIndex>=fixtureCount-1))script+="if(false){var x;let f=(0,x.createServerReference)(\""+Quota347FixtureReference+"\",x.callServer,void 0,x.findSourceMapURL,\"fetchSubscriptionAction\");}";
+        if(current!="missing"&&(fixtureCount==1||fixtureIndex>=fixtureCount-1))script+="if(false){var x;let f=(0,x.createServerReference)(\""+(shifting?new string('b',40):Quota347FixtureReference)+"\",x.callServer,void 0,x.findSourceMapURL,\"fetchSubscriptionAction\");}";
         if(current=="ambiguous")script+="if(false){var z;let g=(0,z.createServerReference)(\""+new string('b',40)+"\",z.callServer,void 0,z.findSourceMapURL,\"fetchSubscriptionAction\");}";
         e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(script)),200,"OK","Content-Type: application/javascript\r\nCache-Control: no-store");return;
       }
@@ -57,11 +59,40 @@ partial class Hub {
       e.Response=env.CreateWebResourceResponse(new MemoryStream(new byte[0]),403,"Forbidden","Content-Type: text/plain");
     };
   }
+  // Isolated actual-WebView race: after the native reservation, before the
+  // page's final proof, load one other exact local immutable script. No real
+  // website or production WebView can enter this hook.
+  async Task Quota347FixtureShiftBeforeExecute(WebView2 view){
+    string scene;if(!test||!quota347||!fixture||!quota347FixtureScenes.TryGetValue(view,out scene)||scene!="resource-shift")return;
+    var w=view.CoreWebView2;
+    await w.ExecuteScriptAsync("(()=>{window.__quota347ShiftLoaded=false;const s=document.createElement('script');s.onload=()=>window.__quota347ShiftLoaded=true;s.setAttribute('data-quota347-fixture','1');s.src='"+Quota347ShiftStatic+"';document.head.append(s);})()");
+    for(int i=0;i<60;i++){
+      if(await w.ExecuteScriptAsync("window.__quota347ShiftLoaded===true&&performance.getEntriesByType('resource').some(x=>x.initiatorType==='script'&&x.name==='"+Quota347ShiftStatic+"')")=="true")return;
+      await Task.Delay(60);
+    }
+    throw new Exception("合成资源变化未实际加载。");
+  }
   async Task<object> Quota347ObserveFixture(Obj a){
     if(!test||!quota347||!fixture)throw new Exception("仅隔离验收。");
     string id=Key(a),scene=Str(a,"scene");WebView2 view;
     if(!tabs.TryGetValue(id,out view)||!tokens.ContainsKey(id)||!IsChat(view.CoreWebView2.Source))throw new Exception("未绑定合成网页。");
     if(scene=="inspect")return new{gets=quota347FixtureGets.ContainsKey(view)?quota347FixtureGets[view]:0,posts=quota347FixturePosts.ContainsKey(view)?quota347FixturePosts[view]:0};
+    if(scene=="permit-inspect")return new{seen=quota343AutoSeen.Contains(id),cooldown=quota342RefreshLast.ContainsKey(id),startupCount=quota343StartupCount};
+    if(scene=="clear-rate-test"){
+      if(quota347Reading)throw new Exception("合成操作未结束。");
+      quota342RefreshLast.Remove(id);return true;
+    }
+    if(scene=="marker-guard"){
+      string dir=Path.Combine(root,"build");Directory.CreateDirectory(dir);
+      string file=Path.Combine(dir,"quota347-marker-fixture-"+Guid.NewGuid().ToString("N")+".json"),own="synthetic reservation "+Guid.NewGuid().ToString("N");
+      try{
+        using(var f=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+        using(var writer=new StreamWriter(f))writer.Write(own);
+        bool otherPreserved=!Quota347DeleteUnusedMarker(file,"another reservation")&&File.Exists(file);
+        bool ownReleased=Quota347DeleteUnusedMarker(file,own)&&!File.Exists(file);
+        return new{otherPreserved,ownReleased};
+      }finally{if(File.Exists(file))File.Delete(file);}
+    }
     if(scene=="reset-case"){
       if(quota347Reading)throw new Exception("合成操作未结束。");
       quota343AutoSeen.Remove(id);quota342RefreshLast.Remove(id);return true;
@@ -71,7 +102,7 @@ partial class Hub {
       if(await shell.ExecuteScriptAsync("(()=>{const d=document.getElementById('draft');if(!d)return false;d.focus();return document.activeElement===d;})()")!="true")throw new Exception("合成输入框未聚焦。");
       await shell.CallDevToolsProtocolMethodAsync("Input.insertText",js.Serialize(new{text="Q"}));return true;
     }
-    if(!System.Text.RegularExpressions.Regex.IsMatch(scene,"^(normal|normal-other|missing|ambiguous|denied|rate|malformed|slow|budget151|budget200|budget257|topup-exact|topup-missing|topup-date-only)$"))throw new Exception("未知合成条件。");
+    if(!System.Text.RegularExpressions.Regex.IsMatch(scene,"^(normal|normal-other|missing|ambiguous|denied|rate|malformed|slow|budget151|budget200|budget257|topup-exact|topup-missing|topup-date-only|resource-shift)$"))throw new Exception("未知合成条件。");
     var w=view.CoreWebView2;
     if(!quota347FixtureScenes.ContainsKey(view))throw new Exception("合成原始本地响应器未安装。");
     quota347FixtureScenes[view]=scene;quota347FixturePosts[view]=0;quota347FixtureGets[view]=0;
