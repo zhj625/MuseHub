@@ -14,15 +14,15 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("3.4.8.0")]
-[assembly: AssemblyFileVersion("3.4.8.0")]
+[assembly: AssemblyVersion("3.4.9.0")]
+[assembly: AssemblyFileVersion("3.4.9.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   static readonly string root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
   static string mode, data, report;
   static bool upgrade, runtime31, product32, product33, ui340, ui341, quota341, quota342, quota343, quota344, quota345, quota346, quota347, priorDataPresent;
-  const string AppVersion="3.4.8";
+  const string AppVersion="3.4.9";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -196,7 +196,7 @@ partial class Hub : Form {
         // 3.4.1 isolated-only native WebView2 motion preference and fixed evidence names.
         // No arbitrary DevTools commands, production access, or path parameters.
         if(test&&ui341){
-          var motionShots=new HashSet<string>(StringComparer.Ordinal){"motion-start","history-anchor","history-latest","quota-unknown","quota-manual","quota-dialog","reduced-motion","active-run","narrow-controls","composer","selection-slide","click-press","click-release","mode-anchor","mode-full","members-anchor","library-anchor","mode-short","scope-full"};
+          var motionShots=new HashSet<string>(StringComparer.Ordinal){"motion-start","history-anchor","history-latest","quota-unknown","quota-manual","quota-dialog","reduced-motion","active-run","narrow-controls","composer","selection-slide","click-press","click-release","mode-anchor","mode-full","members-anchor","library-anchor","mode-short","scope-full","inspector-private","inspector-group","inspector-narrow"};
           handlers["ui341Capture"]=async a=>{
             string name=Str(a,"screen");if(!motionShots.Contains(name))throw new Exception("未知隔离动效截图名称。");
             using(var f=File.Create(Path.Combine(root,"build","ui341-"+name+".png")))

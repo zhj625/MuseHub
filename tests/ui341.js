@@ -2,7 +2,7 @@
 // Never loads a real account, sends a real message, or relies on external services.
 async function ui341Checks(){
  const info=await call('init');
- assert(mode==='--ui341'&&info.version==='3.4.8','exact ui341 fixture/version');
+ assert(mode==='--ui341'&&info.version==='3.4.9','exact ui341 fixture/version');
  await home();
  const [a,b]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&dm,'synthetic fixture has accounts');
@@ -199,5 +199,62 @@ async function ui341Checks(){
  assert(document.documentElement.scrollWidth<=innerWidth+1,'no narrow overflow');
  await shot('narrow-controls');
  assert(ui340LightSurface($('main'))&&ui340LightSurface($('.writebox')),'actual light-only surfaces continue');
+
+ // 3.4.9 quota inspector only uses already available snapshots.
+ await call('ui340Resize',{preset:'wide'});await sleep(170);
+ const inspectorNative=call,inspectorUnexpected=[];
+ call=async(op,args={})=>{
+  if(/^(quota\d+(Read|Refresh|Auto)|providerChat|page|open|bind|autoBind|login|checkReply|send)$/.test(op))inspectorUnexpected.push(op);
+  return inspectorNative(op,args);
+ };
+ try{
+  const now=Date.now(),first=find(a),second=find(b);
+  first.quota347={source:'official-subscription',account:a,kind:'usedPct',value:37.5,period:'week',at:now,resetAt:null,extraTokens:null};
+  second.quota341={source:'manual',kind:'remainingPct',value:25,period:'week',at:now,resetAt:null};
+  const outside=makeAccount(db.accounts.length);outside.name='不会进入当前群的合成成员';outside.quota347={source:'official-subscription',account:outside.id,kind:'remainingPct',value:91,period:'week',at:now};db.accounts.push(outside);ensureDirect(db);
+  const sideKeys=()=>$$('#studioQuotaSide [data-studio-quota-account]').map(el=>el.dataset.studioQuotaAccount);
+  const badge=(scope,id)=>$(scope+' [data-quota341-key="'+id+'"]');
+  const same=(keys,want)=>JSON.stringify(keys.slice().sort())===JSON.stringify(want.slice().sort());
+  enter(dm);await sleep(80);
+  assert(vis($('#studioInspector'))&&$('#studioInspector').firstElementChild.id==='studioQuotaSide','quota at top of visible wide private inspector');
+  assert(same(sideKeys(),[a])&&!badge('#studioQuotaSide',b)&&!badge('#studioQuotaSide',outside.id),'private quota only current account');
+  assert(badge('#studioQuotaSide',a).dataset.quotaState==='official'&&badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',a).textContent.includes('37.5%')&&badge('#studioQuotaSide',a).title.includes('官网订阅读取'),'direct cached source remaining and used exact');
+  assert(vis($('#studioTasksTop'))&&vis($('#studioProjectScope')),'existing task and project scope kept');await shot('inspector-private',100);
+  enter(g);await sleep(80);
+  assert(same(sideKeys(),g.ids)&&!badge('#studioQuotaSide',outside.id),'group precisely current members');
+  assert(badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',b).textContent.includes('25%')&&badge('#studioQuotaSide',b).textContent.includes('手记'),'distinct direct and manual sources');
+  first.quota347={...first.quota347,value:40,at:Date.now()};quota342UpdateVisible(first);
+  assert(badge('#studioQuotaSide',a).textContent.includes('60%')&&!badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',b).textContent.includes('25%'),'same-account cache update refreshes only its own value');
+  const stale=makeAccount(db.accounts.length);stale.name='合成过期成员';stale.quota342={source:'official-page',account:stale.id,kind:'usedPct',value:15,period:'week',at:Date.now()-1000000,resetAt:null};db.accounts.push(stale);
+  const unknown=makeAccount(db.accounts.length);unknown.name='合成未知成员';db.accounts.push(unknown);
+  const members=[a,b,stale.id,unknown.id],group=thread(true,members,'额度布局 · 合成群');db.chats.push(group);ensureDirect(db);enter(group);await sleep(100);
+  assert(same(sideKeys(),members)&&!badge('#studioQuotaSide',outside.id),'multi-member scope stable');
+  assert(badge('#studioQuotaSide',stale.id).dataset.quotaState==='stale'&&badge('#studioQuotaSide',stale.id).textContent.includes('待更新'),'stale official never presented as current');
+  assert(badge('#studioQuotaSide',unknown.id).dataset.quotaState==='unknown'&&!badge('#studioQuotaSide',unknown.id).textContent.includes('%'),'unknown not fabricated');
+  await shot('inspector-group',100);
+  const at=Date.now();first.quota347={...first.quota347,at,resetAt:at+500};quota342UpdateVisible(first);
+  await until(()=>badge('#studioQuotaSide',a)?.dataset?.quotaState==='stale','inspector TTL repaint',55);
+  assert(badge('#studioQuotaSide',a).textContent.includes('待更新')&&badge('#studioQuotaSide',b).textContent.includes('25%'),'TTL only its own cached account');
+  first.quota347={...first.quota347,at:Date.now(),resetAt:null};quota342UpdateVisible(first);
+  for(let i=0;i<5;i++){const extra=makeAccount(db.accounts.length);extra.name='合成超长成员昵称用于换行验收 '+(i+1);db.accounts.push(extra);group.ids.push(extra.id)}
+  ensureDirect(db);enter(group);await sleep(60);
+  const list=$('#studioQuotaSide .studioQuotaList');
+  assert(same(sideKeys(),group.ids)&&list.scrollHeight>=list.clientHeight&&list.getBoundingClientRect().height<innerHeight*.36,'long member list bounded internally');
+  assert(document.documentElement.scrollWidth<=innerWidth+1,'wide group no overflow');
+  await call('ui340Resize',{preset:'narrow'});await sleep(170);
+  assert(!vis($('#studioInspector'))&&vis($('#studioQuotaTop'))&&vis($('#studioTasksTop'))&&vis($('#studioProjectScope'))&&vis($('#send')),'compact quota and existing controls visible');
+  $('#studioQuotaTop').click();await sleep(150);
+  assert($('#popup').open&&$('#studioQuotaModal'),'narrow read-only quota dialog');
+  const modalKeys=$$('#studioQuotaModal [data-studio-quota-account]').map(el=>el.dataset.studioQuotaAccount);
+  assert(same(modalKeys,group.ids)&&!badge('#studioQuotaModal',outside.id),'narrow same scoped list');
+  assert(badge('#studioQuotaModal',a).textContent.includes('60%')&&badge('#studioQuotaModal',unknown.id).dataset.quotaState==='unknown','narrow same cache value');
+  second.quota341={...second.quota341,value:30};quota342UpdateVisible(second);
+  assert(badge('#studioQuotaModal',b).textContent.includes('30%'),'narrow live cache repaint without requery');
+  assert(hit($('#dismiss'))&&document.documentElement.scrollWidth<=innerWidth+1,'narrow cancel and no overflow');
+  await shot('inspector-narrow',50);closePop();
+  assert(!$('#popup').open&&vis($('#studioTasksTop'))&&vis($('#studioQuotaTop')),'quota dialog closes without blocking old toolbar');
+  enter(dm);assert(same(sideKeys(),[a]),'switch back private scope');
+  assert(inspectorUnexpected.length===0,'quota inspector emits zero acquisition operations: '+inspectorUnexpected.join(','));
+ }finally{call=inspectorNative}
  endTest('PASS ui341 local WebView2: actual native pointer hover/press/release stable surfaces, thin sliding selection, original eleven-mode/member/library compact menu and full settings/scope, native Escape/focus, normal/reduced motion, CSS/WAAPI and immediate cancel, historical scroll anchor/new tail once, latest action, bounded editor/IME, explicit per-account manual quota and storage/unknown/stale/zero external calls, narrow controls and light-only; synthetic only');
 }

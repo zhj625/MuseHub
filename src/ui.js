@@ -352,9 +352,20 @@ function update(){
   if(screen==='inbox'&&current()&&$('#sub'))$('#sub').textContent=stateOf(current());
   refreshProject32Indicator(current());
 }
+function studioQuota349Rows(c){
+  const ids=c.group?c.ids:c.ids.slice(0,1);
+  const accounts=[...new Set(ids)].map(id=>find(id)).filter(Boolean);
+  if(!accounts.length)return '<p class="hint">当前会话暂无账号。</p>';
+  return '<div class="studioQuotaList" role="list" aria-label="当前会话账号额度"'+(accounts.length>3?' tabindex="0"':'')+'>'+accounts.map(a=>
+    '<div class="studio-quota-row" role="listitem" data-studio-quota-account="'+esc(a.id)+'"><div class="studio-quota-name">'+esc(a.name)+'</div>'+
+    (typeof quota341Compact==='function'?quota341Compact(a):'<small>额度未知</small>')+'</div>').join('')+'</div>';
+}
+function studioQuota349Open(c){
+  modal('账号额度','<p class="hint">仅展示当前会话账号的已有额度记录，非实时；此处不会重新读取官网。</p><div id="studioQuotaModal">'+studioQuota349Rows(c)+'</div>');
+}
 function showChat(){
   const c=current();
-  $('#main').innerHTML=showHeader(nameOf(c)+(c.topicName?' · '+c.topicName:''),stateOf(c),`${c.group?btn('topics','话题',null,'plain')+btn('sum','总结',null,'optional plain'):''}${btn('studioTasksTop','任务','clock','studio-header-action plain')}${btn('connect',lockedGroup(c)?'添加群成员':c.group?'接入成员':find(c.ids[0]).provider?'接口配置':'登录 / 接入','login','pale')}${btn('more','会话设置','dots')}`,av(c))+
+  $('#main').innerHTML=showHeader(nameOf(c)+(c.topicName?' · '+c.topicName:''),stateOf(c),`${c.group?btn('topics','话题',null,'plain')+btn('sum','总结',null,'optional plain'):''}${btn('studioTasksTop','任务','clock','studio-header-action plain')}${btn('studioQuotaTop','额度',null,'studio-header-action plain')}${btn('connect',lockedGroup(c)?'添加群成员':c.group?'接入成员':find(c.ids[0]).provider?'接口配置':'登录 / 接入','login','pale')}${btn('more','会话设置','dots')}`,av(c))+
   `<div id="studioChat"><div id="studioThread"><section id="timeline" tabindex="0" aria-label="会话消息"></section><section class="composer"><div id="run" hidden></div><div class="writebox"><div id="chips"></div><div id="project32Pending" class="hint" role="status" hidden></div>
   <textarea id="draft" rows="2" maxlength="5000" aria-label="聊天消息" placeholder="${c.group?'有什么想交给 AI 团队完成？输入 @ 指定成员':'发消息给 '+esc(nameOf(c))}">${esc(c.draft)}</textarea>
   <div id="tools" role="group" aria-label="消息工具">${btn('attach','发送文件','clip')}<span class="studio-sep" aria-hidden="true"></span>
@@ -362,7 +373,8 @@ function showChat(){
   ${btn('lib','资料库','book','plain')}${typeof project32Scope==='function'?'<button class="plain" type="button" id="studioProjectScope" title="本轮项目资料">'+icon('folder')+'<span>项目资料</span></button>':''}
   ${c.group&&typeof workflow32Menu==='function'?btn('workflow32','协作模板',null,'plain'):''}
   <span class="fill"></span>${btn('send','发送','send','primary studio-ready')}</div></div><div id="studioKeys" class="micro"><button type="button" id="studioLatest" class="plain" hidden>回到最新</button><span class="studio-keys-hint">${db.prefs.enter?'Enter 发送':'Ctrl + Enter 发送'} · Shift + Enter 换行</span></div></section></div>
-  <aside id="studioInspector" aria-label="任务与项目资料">
+  <aside id="studioInspector" aria-label="账号额度、任务与项目资料">
+   <section id="studioQuotaSide" class="studio-side-section" aria-labelledby="studioQuotaTitle"><div class="studio-section-title" id="studioQuotaTitle">${icon('stack')}账号额度</div><div class="studio-kicker studio-quota-source">当前会话账号 · 非实时</div>${studioQuota349Rows(c)}</section>
    <section class="studio-side-section"><div class="studio-section-title">${icon('clock')}任务动态</div><div class="studio-kicker">当前会话</div><div id="studioJobTitle" aria-live="polite"></div><progress id="studioProgress" aria-label="任务进度位置" hidden></progress><small id="studioProgressLabel" hidden></small>${btn('studioTasksSide','查看任务看板','stack','plain')}</section>
    ${typeof project32Scope==='function'?'<section class="studio-side-section"><div class="studio-section-title">'+icon('book')+'本轮项目资料</div><div id="studioScopeLabel" role="status"></div><p class="hint">资料仅限本轮审批的实际收件人，发送前确认完整内容。</p>'+btn('studioScopeSide','查看与选择资料','folder','plain')+'</section>':''}
    <section class="studio-side-section"><div class="studio-section-title">${icon('users')}${c.group?'群聊成员':'私聊联系人'}</div><div class="studio-kicker">${c.group?c.ids.length+' 位 AI 成员 · '+esc(kinds[c.kind]):'一对一对话'}</div><p class="hint">参与会话不等于实际接收资料。</p>${c.group?btn('studioMembersSide','查看成员与角色','users','plain'):''}</section>
@@ -380,6 +392,7 @@ function showChat(){
   timeline.addEventListener('scroll',()=>refreshStudioLatest(timeline),{passive:true});
   act('studioLatest',()=>{timeline.scrollTop=timeline.scrollHeight;timeline.focus({preventScroll:true});refreshStudioLatest(timeline)});
   act('studioTasksTop',taskBoard);act('studioTasksSide',taskBoard);act('studioMembersSide',()=>groupEditor(c));
+  act('studioQuotaTop',()=>studioQuota349Open(c));
   if(typeof project32Scope==='function'){act('studioProjectScope',()=>project32Scope(c));act('studioScopeSide',()=>project32Scope(c))}
   const area=$('#draft');
   if(lockedGroup(c)){
