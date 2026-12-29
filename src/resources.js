@@ -1,5 +1,5 @@
 function resourceControls(){
- return '<div class="flex toolsRow"><select aria-label="账号状态筛选" id="scopeFilter"><option value="all">全部账号</option><option value="ready">私聊已接入</option><option value="needs">需要处理</option><option value="idle">未打开或休眠</option></select><button id="freeIdle" class="border">释放空闲网页</button><small id="footprint"></small></div>'
+ return '<div class="flex toolsRow"><select aria-label="账号状态筛选" id="scopeFilter"><option value="all">全部账号</option><option value="ready">私聊已接入</option><option value="needs">需要处理</option><option value="idle">未打开或休眠</option></select><button id="freeIdle" class="border">释放空闲网页</button>'+ (typeof resource33Panel==='function'?'<button id="resource33" class="border">资源诊断</button>':'') +'<small id="footprint"></small></div>'
 }
 function filterResources(){
  const f=$('#scopeFilter');if(!f)return;
@@ -44,5 +44,5 @@ function favoriteIds(){
 }
 function bindResources(){
  $('#scopeFilter').onchange=updateBatchUI;
- act('freeIdle',()=>trimPages(true));measure().catch(()=>{})
+ act('freeIdle',()=>trimPages(true));if(typeof resource33Panel==='function')act('resource33',resource33Panel);measure().catch(()=>{})
 }

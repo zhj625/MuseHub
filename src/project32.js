@@ -119,15 +119,16 @@ function project32Link(p,c,enabled){
 }
 function project32FindLinked(link){const c=byId(link.chatId);return c&&project32LinkKey(project32ChatLink(c))===project32LinkKey(link)?c:null;}
 // Project-derived replies are not automatically disclosed to new recipients via normal recent history.
-function project32HistoryAudience(c,p){
- const origin=p.batch?c.msgs.find(x=>x.id===p.batch&&(x.epoch??c.epoch)===(p.epoch??c.epoch)):p;
+function project32HistoryAudience(c,p,historyScan=null){
+ const indexed=p.batch&&historyScan&&typeof history33FindOrigin==='function'?history33FindOrigin(c,p,historyScan):null;
+ const origin=p.batch?(indexed===null?c.msgs.find(x=>x.id===p.batch&&(x.epoch??c.epoch)===(p.epoch??c.epoch)):indexed):p;
  if(p.project32Audience){let audience=p.project32Audience.slice();if(p.project32HistoryRecipients)audience=project32Intersect(audience,p.project32HistoryRecipients);const exact=origin?.project32AttemptAudiences?.find(a=>a.code===(p.turn??p.manualEvidence?.code));if(exact)audience=project32Intersect(audience,exact.recipients);return audience;}
  if(p.batch&&!origin&&!p.project32HistoryRecipients)return []; // Orphaned reply: never silently widen its unknown provenance.
  let audience=null;for(const post of new Set([p,origin].filter(Boolean))){for(const ctx of post.project32Contexts||[])audience=project32Intersect(audience,ctx.recipients);if(post.project32HistoryRecipients)audience=project32Intersect(audience,post.project32HistoryRecipients);for(const a of post.project32AttemptAudiences||[])audience=project32Intersect(audience,a.recipients)}
  return audience;
 }
-function project32HistoryAllowed(c,p,speakerId,planned=[speakerId]){
- const audience=project32HistoryAudience(c,p);return audience===null||audience.includes(speakerId)&&planned.every(id=>audience.includes(id));
+function project32HistoryAllowed(c,p,speakerId,planned=[speakerId],historyScan=null){
+ const audience=project32HistoryAudience(c,p,historyScan);return audience===null||audience.includes(speakerId)&&planned.every(id=>audience.includes(id));
 }
 // Store the restriction on a reply itself, so deleting its origin cannot erase provenance.
 function project32ReplyMeta(c,origin,code){
@@ -146,11 +147,11 @@ function project32BlockLegacy(c,p){
  if(!project32Restricted(c,p))return false;
  notice('此消息包含受限项目资料或衍生内容，不直接引用、转发或保存为自动群知识。请先保存到项目，再在目标话题显式选择并确认收件人；普通复制仍可使用。');return true;
 }
-function project32RecordAttempt(c,j,code,posts,speakerId){
+function project32RecordAttempt(c,j,code,posts,speakerId,historyScan=null){
  if(jobs.get(c.id)?.origin!==j.origin)return;
- let audience=project32HistoryAudience(c,j.origin);
+ let audience=project32HistoryAudience(c,j.origin,historyScan);
  if(j.project32Scope)audience=project32Intersect(audience,j.project32Scope.recipients);
- for(const p of posts){const x=project32HistoryAudience(c,p);if(x!==null)audience=project32Intersect(audience,x)}
+ for(const p of posts){const x=project32HistoryAudience(c,p,historyScan);if(x!==null)audience=project32Intersect(audience,x)}
  if(audience===null)return;
  if(!audience.includes(speakerId))throw Error('[DISPATCH_NOT_SENT] 当前成员不在项目衍生资料允许范围内，未发送。');
  project32Assert(project32Id(code));const rows=j.origin.project32AttemptAudiences??=[];

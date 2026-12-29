@@ -67,8 +67,8 @@ function workflow32Menu(c){
    (editable?'':'<p class="box">当前群仍在执行或网页未释放，只能查看。</p>')+
    workflows32Core.map(([mode,title,tip])=>'<div class="record"><b>'+esc(title)+(c.kind===mode?' · 当前':'')+'</b><p>'+esc(tip)+'</p><button class="primary" data-workflow32-mode="'+mode+'" '+(editable?'':'disabled')+'>保存此模式</button></div>').join('')+
    '<h3>轻量模板</h3><p class="hint">仅保存模式、轮数、主持人和现有成员的组内角色分配。不会保存资料、提示正文、历史或加入新成员。仅可用于账号及顺序完全相同的群。</p>'+
-   templates.map(t=>'<div class="record"><b>'+esc(t.name)+'</b><p>'+esc(kinds[t.mode])+' · '+t.rounds+' 轮 · '+t.members.length+' 位 · '+(workflows32Compatible(c,t)?'账号和顺序匹配':'账号或顺序不匹配')+'</p><button class="border" data-workflow32-apply="'+esc(t.id)+'" '+(editable&&workflows32Compatible(c,t)?'':'disabled')+'>预览并应用</button> <button class="plain warn" data-workflow32-delete="'+esc(t.id)+'">删除模板</button></div>').join('')+
-   '<label>保存当前群设置为模板（名称）</label><input id="workflow32Name" maxlength="40"><button id="workflow32Save" class="border" '+(editable?'':'disabled')+'>保存模板（不发送）</button><button id="workflow32Advanced" class="plain">高级群设置（全部模式）</button><button id="workflow32Roles" class="plain">成员角色与能力</button>');
+   templates.map(t=>'<div class="record"><b>'+esc(t.name)+'</b><p>'+esc(kinds[t.mode])+' · '+t.rounds+' 轮 · '+t.members.length+' 位 · '+(workflows32Compatible(c,t)?'账号和顺序匹配':'账号或顺序不匹配')+'</p><button class="border" data-workflow32-apply="'+esc(t.id)+'" '+(editable&&workflows32Compatible(c,t)?'':'disabled')+'>预览并应用</button> <button class="border" data-template33-export="'+esc(t.id)+'">导出可移植版</button> <button class="plain warn" data-workflow32-delete="'+esc(t.id)+'">删除模板</button></div>').join('')+
+   '<label>保存当前群设置为模板（名称）</label><input id="workflow32Name" maxlength="40"><button id="workflow32Save" class="border" '+(editable?'':'disabled')+'>保存模板（不发送）</button><h3>可移植工作流</h3><p class="hint">默认仅导出结构，不带本机账号与私有内容。导入须手动映射并确认。</p><button id="template33ExportCurrent" class="border" '+(editable?'':'disabled')+'>导出当前群结构</button> <button id="template33Import" class="border" '+(editable?'':'disabled')+'>导入可移植模板</button><br><button id="workflow32Advanced" class="plain">高级群设置（全部模式）</button><button id="workflow32Roles" class="plain">成员角色与能力</button>');
  function updated(){closePop();if(current()===c&&screen==='inbox')showChat();else refresh(c);notice('群设置已保存，未发送消息。')}
  $$('[data-workflow32-mode]').forEach(b=>b.onclick=async()=>{try{await workflows32SetCore(c,b.dataset.workflow32Mode,true);updated()}catch(e){error(e.message)}});
  act('workflow32Save',async()=>{
@@ -89,6 +89,9 @@ function workflow32Menu(c){
    modal('删除协作模板？','<p>删除 '+esc(t.name)+'，已应用的群设置不会改变。</p>',btn('workflow32Delete','确认删除模板',null,'warn border'));
    act('workflow32Delete',async()=>{if(t.deleted)return;const old={...t};t.deleted=true;t.updatedAt=Math.max(Date.now(),t.updatedAt+1);try{await write()}catch(e){Object.assign(t,old);throw e}workflow32Menu(c)})
  });
+ $$('[data-template33-export]').forEach(b=>b.onclick=()=>{const t=templates.find(x=>x.id===b.dataset.template33Export&&!x.deleted);if(t&&typeof template33ExportDialog==='function')template33ExportDialog(t)});
+ act('template33ExportCurrent',()=>typeof template33ExportCurrent==='function'&&template33ExportCurrent(c));
+ act('template33Import',()=>typeof template33Import==='function'&&template33Import(c));
  act('workflow32Advanced',()=>groupEditor(c));act('workflow32Roles',()=>roles32Panel(c));
 }
 function workflows32Menu(c){return workflow32Menu(c)}

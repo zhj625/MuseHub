@@ -13,7 +13,7 @@ function archive(){
  });
  const render=()=>{
    const s=$('#archiveSearch').value.trim().toLowerCase();
-   $('#archives').innerHTML=db.history.map((r,i)=>[r,i]).filter(([r])=>[r.topic,...r.posts.map(p=>p.text)].join(' ').toLowerCase().includes(s)).map(([r,i])=>`<button class="item" data-arch="${i}"><span class="mid"><b class="cut">${esc(r.topic)}</b><small class="cut">${esc(r.date)} · ${r.posts.length} 条</small></span>${icon('right')}</button>`).join('')||'<p class="blank">没有匹配的旧记录</p>';
+   $('#archives').innerHTML=db.history.map((r,i)=>[r,i]).filter(([r])=>(typeof history33ArchiveEmpty==='function'&&history33ArchiveEmpty(r,s))||[r.topic,...r.posts.map(p=>p.text)].join(' ').toLowerCase().includes(s)).map(([r,i])=>`<button class="item" data-arch="${i}"><span class="mid"><b class="cut">${esc(r.topic)}</b><small class="cut">${esc(r.date)} · ${r.posts.length} 条</small></span>${icon('right')}</button>`).join('')||'<p class="blank">没有匹配的旧记录</p>';
    $$('[data-arch]').forEach(b=>b.onclick=()=>showOld(db.history[+b.dataset.arch]))
  };$('#archiveSearch').oninput=render;render()
 }

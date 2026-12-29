@@ -81,7 +81,7 @@ async function findReplies(c,p,only=null,silent=false){
    const q=p.receipts[id];
    if(j&&j.stepCode&&q.code!==j.stepCode)continue;
    let r;
-   try{r=await call('checkReply',{id:q.slot,profile:id,code:q.code})}catch{continue}
+   try{r=await (typeof adapter33ReadBack==='function'?adapter33ReadBack(c,p,id,q):call('checkReply',{id:q.slot,profile:id,code:q.code}))}catch{continue}
    if(!r?.text||byId(c.id)!==c||!c.msgs.includes(p)||!canRead(c,p,id)||p.receipts[id]!==q||jobs.get(c.id)!==j)continue;
    if(j){
     if(!j.waiting||j.plan[j.pos]!==id||j.busy)continue;

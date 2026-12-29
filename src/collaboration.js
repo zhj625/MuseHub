@@ -84,7 +84,9 @@ function approvePlan(c,j){
  })
 }
 function taskBoard(){
- const rows=[];
+ let rows=typeof history33TopTasks==='function'?history33TopTasks(db.chats,jobs):null;
+ if(!rows){
+ rows=[];
  for(const c of db.chats){
   for(const p of c.msgs)if(p.author==='me'&&p.targets?.length&&p.epoch===c.epoch){
    const j=jobs.get(c.id);
@@ -92,6 +94,7 @@ function taskBoard(){
   }
  }
  rows.sort((a,b)=>Number(!!b.j)-Number(!!a.j)||b.p.at-a.p.at);
+ }
  modal('任务看板','<div class="row"><b class="fill">进行中 '+jobs.size+' · 最近 50 项</b><button id="runRecord31" class="border">运行记录</button><button id="reloadBoard" class="border">刷新</button></div>'+
   (rows.slice(0,50).map(({c,p,j},i)=>'<div class="record taskCard"><div class="row"><b class="fill cut">'+esc(nameOf(c))+'</b><small>'+esc(stamp(p.at))+'</small></div><p>'+esc(p.text.slice(0,140))+'</p>'+
    p.targets.map(id=>'<div class="turnLine"><b>'+esc(find(id)?.name||'原成员')+'</b><span>'+esc(p.delivery?.[id]||'无状态')+'</span></div>'+(p.tasks?.[id]?'<small>'+esc(p.tasks[id])+'</small>':'')).join('')+

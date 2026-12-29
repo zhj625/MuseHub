@@ -10,6 +10,8 @@
 | `src/taskRuntime.js`、`src/dispatch31.js` | 本地运行审计及全局发送队列；未确认发送需核对，不在重启后重放 |
 | `src/project32.js`、`src/artifact32.js` | 版本化项目资料授权、来源范围保护、用户主动整理与验收本地成果 |
 | `src/roles32.js`、`src/workflows32.js` | 组内角色能力声明及受成员范围约束的协作配置模板 |
+| `src/adapters33.js`、`src/template33.js` | 适配器能力与既有调度许可、严格结构的工作流交换与明确映射 |
+| `src/resource33.js`、`src/history33.js` | 本机聚合资源诊断、同步临时历史索引与等价回退 |
 | `src/groups.js`、`src/collaboration.js`、`src/topics.js` | 收件人选择、协作模式、话题和资料 |
 | `src/Provider.cs`、`src/providers.js` | 可选的外部文字接口，使用当前 Windows 用户保护配置 |
 | `src/Reading.cs`、`src/reading.js` | 文档提取、预览、阅读样式与后台通知 |
@@ -24,7 +26,7 @@
 .\tests\check.ps1
 ```
 
-测试脚本会生成小型文档样例，依次启动 10 次隔离测试。每次通过独立的 `build\sandbox-*` 数据目录执行，日志和模拟截图写入 `build\`。不需要真实账号、Cookie 或接口密钥。PDF 测试需要本机的 Windows PDF 文本筛选器。
+测试脚本会生成小型文档样例，依次启动 11 次隔离测试。每次通过独立的 `build\sandbox-*` 数据目录执行，日志和模拟截图写入 `build\`。不需要真实账号、Cookie 或接口密钥。PDF 测试需要本机的 Windows PDF 文本筛选器。
 
 | 标志 | 验证范围 |
 | --- | --- |
@@ -38,8 +40,11 @@
 | `--storage301` | 备份完整性、缺失和损坏状态保护、提交中断、文件冲突与恢复；不打开账号页面 |
 | `--runtime31` | 本地模拟并发、账号/槽位排他、排队取消、停后活跃保护、指挥官重复成员、持久记录、迟到回复、兼容恢复；重启仅以序列化/迁移模型验收 |
 | `--product32` | 项目资料显式范围及隔离，角色与协作模板，实际模拟任务生成成果、手工证据和本地持久化，以及兼容恢复模型 |
+| `--product33` | 本地 WebView2/接口模拟/手动适配器、原生确认取消零提交、模板预览与映射、队列/真实聚合内存、范围历史等价；16/32 为合成调度动作，不是实际开网页或模型生成 |
 
-可另用 Node.js 22 或更高版本运行 `node tests/model.js`、`node tests/startup301-node.js` 和 `node tests/performance-benchmark.js`、`node tests/dispatch31-node.js` 和 `node tests/task-runtime-model.js`，检查数据迁移、启动保护、合成渲染输出一致性、队列及任务状态模型；另可运行 `node tests/project32-node.js`、`node tests/artifact32-node.js`、`node tests/roles-workflows32-node.js` 检查项目范围、成果证据与模板模型。自动回归不访问真实 Muse 网页或外部模型。未列入回归的 `--login` 和 `--probe` 涉及联网，常规贡献无需运行。
+可另用 Node.js 22 或更高版本运行 `node tests/model.js`、`node tests/startup301-node.js` 和 `node tests/performance-benchmark.js`、`node tests/dispatch31-node.js` 和 `node tests/task-runtime-model.js`，检查数据迁移、启动保护、合成渲染输出一致性、队列及任务状态模型；另可运行 `node tests/project32-node.js`、`node tests/artifact32-node.js`、`node tests/roles-workflows32-node.js` 检查项目范围、成果证据与模板模型；新增 `node tests/adapters33-node.js`、`node tests/template33-node.js`、`node tests/resource33-node.js`、`node tests/history33-node.js` 评估合成能力/交换/指标/历史等价性。自动回归不访问真实 Muse 网页或外部模型。未列入回归的 `--login` 和 `--probe` 涉及联网，常规贡献无需运行。
+
+本地模拟网页使用延迟定时器；后台渲染及系统负载可能影响迟到回复验收的固定等待时限。3.3 独立公开候选的 runtime31 首轮晚回复断言失败，同一编译产物连续三次独立复跑通过，首轮原因未能确定；应保留首轮失败日志并按实际结果区分时序波动与可复现回归，不把复跑结果写成首轮成功。
 
 ## 贡献
 

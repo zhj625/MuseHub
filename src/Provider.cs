@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography;
@@ -88,7 +88,7 @@ partial class Hub {
       config=ReadProvider(Key(a));uri=Endpoint(Str(config,"url"));
       model=Str(config,"model");prompt=Str(a,"prompt");
       if(prompt.Length<1||prompt.Length>80000)throw new Exception("发送内容过长或为空。");
-      if(test&&(!upgrade||uri.Host!="example.invalid"||prompt.Contains("为客户端解析回复")))throw new Exception("离线测试不允许外部请求。");
+      if(test&&(!(upgrade||product33)||uri.Host!="example.invalid"||prompt.Contains("为客户端解析回复")))throw new Exception("离线测试不允许外部请求。");
       body=js.Serialize(new{model=model,stream=false,messages=new[]{new{role="user",content=prompt}}});
     }catch(Exception ex){throw new Exception("[PROVIDER_NOT_SENT] "+ex.Message);}
     if(!ConfirmProvider(uri,model,prompt,body))
@@ -135,7 +135,7 @@ partial class Hub {
       }catch{return Task.FromResult<object>(null);}
     };
     handlers["providerChat"]=AskProvider;
-    if(test&&upgrade)handlers["providerFixture"]=a=>{
+    if(test&&(upgrade||product33))handlers["providerFixture"]=a=>{
       var decision=Str(a,"decision");
       if(decision=="yes"||decision=="cancel"||decision=="unknown")providerFixtureDecision=decision;
       return Task.FromResult<object>(new{approvals=providerFixtureApprovals,submits=providerFixtureSubmits,exact=providerFixtureExact});

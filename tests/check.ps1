@@ -4,7 +4,7 @@ Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     $app=(Resolve-Path -LiteralPath 'app\MuseHub.exe').Path
     & .\tests\fixtures.ps1
-    foreach ($mode in 'smoke','ui','recovery','isolation','batch','verify','upgrade','storage301','runtime31','product32') {
+    foreach ($mode in 'smoke','ui','recovery','isolation','batch','verify','upgrade','storage301','runtime31','product32','product33') {
         $log=Join-Path (Get-Location) "build\$mode.log"
         $p=Start-Process -FilePath $app -ArgumentList "--$mode" -PassThru
         if(!$p.WaitForExit(145000)){throw "Timeout in $mode"}
