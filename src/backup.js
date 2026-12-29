@@ -35,19 +35,68 @@ async function listBackups(){
  div.innerHTML=keys.map(k=>'<div class="row"><span class="fill">'+esc(backupLabel(k))+'<br><small>'+(k.endsWith('-m1')?'含完整性清单':'旧版备份')+'</small></span>'+btn('r'+k,'预览与恢复',null,'border')+'</div>').join('')||'<small>还没有备份</small>';
  keys.forEach(k=>act('r'+k,()=>previewBackup(k)))
 }
+// Independent private sessions remain separate even when restoring older backups.
+// Compare records canonically; divergent records of the same identity are never guessed/overwritten.
+function backupPrivateCanonical(x){
+ if(Array.isArray(x))return '['+x.map(backupPrivateCanonical).join(',')+']';
+ if(x&&typeof x==='object')return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+backupPrivateCanonical(x[k])).join(',')+'}';
+ return JSON.stringify(x)??'null'
+}
+function backupPrivateMap(state){
+ const out=new Map();
+ const add=c=>{
+  if(!c||c.privateSession!==true)return;
+  if(c.group||!Array.isArray(c.ids)||c.ids.length!==1||typeof c.id!=='string'||out.has(c.id))
+    throw Error('独立私聊备份编号异常，已保留原数据。');
+  out.set(c.id,structuredClone(c))
+ };
+ for(const c of state.chats||[])add(c);
+ for(const r of state.removed||[])for(const c of r.privateSessions||[]){
+  if(c?.ids?.[0]!==r.account?.id)throw Error('已删除账号的独立私聊归属冲突，已保留原数据。');
+  add(c)
+ }
+ return out
+}
+function backupPrivateOtherIds(state){
+ const ids=new Set();
+ const add=c=>{
+  if(!c||c.privateSession===true)return;
+  if(c.id)ids.add(c.id);
+  for(const k of Object.values(c.slots||{}))if(typeof k==='string')ids.add(k);
+  for(const t of c.topics||[])for(const k of Object.values(t.slots||{}))if(typeof k==='string')ids.add(k)
+ };
+ for(const a of state.accounts||[])ids.add(a.id);
+ for(const c of state.chats||[])add(c);
+ for(const r of state.removed||[]){ids.add(r.account.id);add(r.dm)}
+ return ids
+}
+function backupPrivateMerge(incoming,current){
+ const out=backupPrivateMap(incoming);
+ for(const [id,c] of backupPrivateMap(current)){
+  const prior=out.get(id);
+  if(prior&&(prior.ids[0]!==c.ids[0]||backupPrivateCanonical(prior)!==backupPrivateCanonical(c)))
+    throw Error('同一独立私聊的内容或归属发生冲突，已取消恢复并保留原数据。');
+  out.set(id,c)
+ }
+ const occupied=new Set([...backupPrivateOtherIds(incoming),...backupPrivateOtherIds(current)]);
+ for(const id of out.keys())if(occupied.has(id))throw Error('备份独立私聊编号与其他会话或网页冲突，已保留原数据。');
+ return out
+}
 // Build the normal restore model without changing the live database. Runtime
 // records are retained as read-only audit history, never re-queued by restore.
 function prepareBackupRestore(data,current){
  const next=migrate(data);
  // Once privacy-aware state has been used, an older backup cannot downgrade
  // the format marker and reopen automatic history with an older executable.
- if(current.v===3)next.v=3;
+ const extraPrivate=backupPrivateMerge(next,current);
+ next.v=Math.max(next.v||2,current.v||2,extraPrivate.size?4:2);
+ next.chats=next.chats.filter(c=>c.privateSession!==true);
  // Preserve original persisted timestamps for the audit merge. A preview may
  // normalize an interrupted run, but must not manufacture newer evidence.
  if(Object.prototype.hasOwnProperty.call(data,'taskRuntime31'))next.taskRuntime31=structuredClone(data.taskRuntime31);
  for(const m of current.accounts.filter(a=>!next.accounts.some(x=>x.id===a.id))){
    next.accounts.push(structuredClone(m));
-   const dm=current.chats.find(c=>!c.group&&c.ids[0]===m.id);
+   const dm=typeof privateMain==='function'?privateMain(current,m.id):current.chats.find(c=>!c.group&&c.privateSession!==true&&c.ids[0]===m.id);
    if(dm){
      if(next.chats.some(c=>c.id===dm.id))throw Error('恢复后的会话编号冲突，已保留原数据。');
      next.chats.push(structuredClone(dm));
@@ -56,6 +105,21 @@ function prepareBackupRestore(data,current){
  }
  const active=new Set(next.accounts.map(x=>x.id));
  const bins=new Map([...next.removed,...current.removed].filter(x=>!active.has(x.account.id)).map(x=>[x.account.id,structuredClone(x)]));
+ for(const r of bins.values())delete r.privateSessions;
+ // Preserve children whether their owner's account is active or in the recovery bin.
+ // Never attach a child to another owner's main/group or silently reuse its ID.
+ const occupied=new Set([...next.chats.map(c=>c.id),...[...bins.values()].map(r=>r.dm?.id)]);
+ for(const [id,c] of extraPrivate){
+  if(occupied.has(id))throw Error('独立私聊与其他会话编号冲突，已保留原数据。');
+  occupied.add(id);
+  const owner=c.ids[0];
+  if(active.has(owner))next.chats.push(c);
+  else{
+   const bin=bins.get(owner);
+   if(!bin)throw Error('独立私聊的所属账号不在备份中，已保留原数据。');
+   (bin.privateSessions??=[]).push(c)
+  }
+ }
  next.removed=[...bins.values()];ensureDirect(next);
  if(typeof runtime31MergeHistory==='function')runtime31MergeHistory(next,current);
  else if(current.taskRuntime31||data.taskRuntime31)throw Error('任务历史恢复模块未加载，已保留原数据。');
@@ -72,7 +136,7 @@ function prepareBackupRestore(data,current){
  return migrate(next)
 }
 function restoreBusy(){
- return !!(jobs.size||batch||closingPages||(typeof preparing!=='undefined'&&preparing.size)||(typeof checking!=='undefined'&&checking.size)||(typeof dispatch31Busy==='function'&&dispatch31Busy()))
+ return !!((typeof privateSessionBusy==='function'&&privateSessionBusy())||jobs.size||batch||closingPages||(typeof preparing!=='undefined'&&preparing.size)||(typeof checking!=='undefined'&&checking.size)||(typeof dispatch31Busy==='function'&&dispatch31Busy()))
 }
 async function previewBackup(key){
  if(restoreBusy())return notice('请等任务、接入、核对和网页批量操作结束，再恢复。');
@@ -81,7 +145,7 @@ async function previewBackup(key){
  const incoming=JSON.parse(preview.json),data=migrate(incoming);
  const added=db.accounts.filter(a=>!data.accounts.some(m=>m.id===a.id));
  modal('恢复本机备份','<div class="box">'+esc(backupLabel(key))+'</div>'+backupSummary(data,preview)+
- '<p>将会话、设置、群内角色分配和旧会话资料还原到此时。现有内容会先自动备份，之后添加的 '+added.length+' 个联系人及其私聊会保留。现有任务运行历史、项目空间、可复用角色模板、协作模板及明确保存的成果会按身份和版本合并保留。若发现内容冲突，将阻止恢复并保留原数据。临时项目引用会清空；恢复不会安排任务、重发消息或自动导出成果。已打开的网页需重新接入，登录目录不变。</p>',btn('restoreNow','先备份再恢复',null,'primary'));
+ '<p>将会话、设置、群内角色分配和旧会话资料还原到此时。现有内容会先自动备份，之后添加的 '+added.length+' 个联系人及其私聊会保留。独立私聊按账号与会话编号核对保留（含已删除账号）；旧备份缺少的新会话不会被移除，同一会话内容冲突时取消恢复，不覆盖现有草稿或记录。现有任务运行历史、项目空间、可复用角色模板、协作模板及明确保存的成果会按身份和版本合并保留。若发现内容冲突，将阻止恢复并保留原数据。临时项目引用会清空；恢复不会安排任务、重发消息或自动导出成果。已打开的网页需重新接入，登录目录不变。</p>',btn('restoreNow','先备份再恢复',null,'primary'));
  act('restoreNow',async()=>{
    if(restoreBusy())throw Error('请先停止所有任务、接入、核对及网页批量操作。');
    const b=$('#restoreNow');b.disabled=true;$('#dismiss').disabled=true;

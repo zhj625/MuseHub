@@ -116,7 +116,11 @@ function quota343Schedule(delay=350){
 }
 function quota343Bind(k,automatic=true){
  if(!quota343Enabled()||quota343Stopped||typeof linked==='undefined'||!linked.has(k))return;
- const id=slots.get(k)?.account,a=id?find(id):null;
+ const selected=slots.get(k),id=selected?.account,a=id?find(id):null;
+ const related=typeof byId==='function'&&selected?.chat?byId(selected.chat):null;
+ // An explicit newly created private side is only another view of the same
+ // account quota. It must not schedule an additional automatic lookup.
+ if(selected?.privateSession===true||related?.privateSession===true||selected?.chat===k&&k!==id)return;
  if(!a||a.provider||quota343Seen.has(id)||quota343Queued.has(id)||quota344InFlight===id||!quota343Link(a,k))return;
  if(quota344Rejected.has(id)&&automatic)return;
  if(!automatic)quota344Rejected.delete(id);
@@ -138,7 +142,7 @@ function quota344Unbind(k){
 function quota343ScanLinked(){if(quota343Enabled()&&typeof linked!=='undefined')for(const k of linked)quota343Bind(k,true);}
 async function quota343Drain(){
  if(!quota343Enabled()||quota343Stopped||quota343Running||!quota343Queued.size)return;
- if(quota342Pending||quota342QueueRunning||jobs.size||batch||closingPages||$('#popup')?.open){quota343Schedule(1200);return;}
+ if((typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342Pending||quota342QueueRunning||jobs.size||batch||closingPages||$('#popup')?.open){quota343Schedule(1200);return;}
  const [id,job]=quota343Queued.entries().next().value,a=find(id),k=quota343Link(a,job.slot),cache=quota342Record(a);
  if(!a||!k||a.provider||quota343Seen.has(id)||cache&&quota342Expiry(cache)>Date.now()){
   quota343Queued.delete(id);quota343Live.delete(id);if(a){if(cache&&quota342Expiry(cache)>Date.now())quota343Seen.add(id);quota342UpdateVisible(a);}
@@ -260,7 +264,7 @@ function quota342UpdateVisible(a){
  quota3411ChatQueryDisplay();
 }
 function quota342Busy(a,k){
- return !!(jobs.size||batch||closingPages||(typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,k))||$('#popup')?.open);
+ return !!((typeof privateSessionBusy==='function'&&privateSessionBusy())||jobs.size||batch||closingPages||(typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,k))||$('#popup')?.open);
 }
 async function quota342Save(a,next){
  const field=next.source==='official-subscription'?'quota347':'quota342',previous=a[field];a[field]=next;
@@ -341,12 +345,12 @@ async function quota342ReadButton(a){
 }
 function quota342QueueDisplay(){
  const start=$('#quota342Selected'),stop=$('#quota342Stop');
- if(start)start.disabled=quota342QueueRunning||quota343Running;
+ if(start)start.disabled=!!(typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota343Running;
  if(stop)stop.hidden=!quota342QueueRunning&&!quota343Running&&!quota343Queued.size;
  quota3411ChatQueryDisplay();
 }
 async function quota342RefreshSelected(){
- if(quota342QueueRunning||quota342Pending||jobs.size||batch||closingPages)return notice('请等待当前操作结束。');
+ if((typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota342Pending||jobs.size||batch||closingPages)return notice('请等待当前会话创建或操作结束。');
  const ids=$$('[data-batch]:checked').filter(x=>!x.disabled&&!x.closest('.record')?.hidden).map(x=>x.dataset.batch);
  const accounts=[...new Set(ids)].map(find).filter(a=>a&&!a.provider);
  if(!accounts.length)return notice('请先选择要读取额度的账号。');
@@ -373,7 +377,9 @@ function quota3411ChatSame(c,ids){
 }
 function quota3411ChatEntries(c,ids){
  return ids.map(id=>{const a=find(id);if(!a||a.provider)return null;
-  const slot=quota343Link(a,c.group?c.slots?.[id]:id);
+  const preferred=c.group?c.slots?.[id]:typeof privateSlot==='function'?privateSlot(c,id):c.privateSession===true?null:id;
+  if(c.privateSession===true&&!preferred)return null;
+  const slot=quota343Link(a,preferred);
   return slot?{a,slot}:null;
  }).filter(Boolean);
 }
@@ -383,7 +389,7 @@ function quota3411ChatModal(c){
 }
 function quota3411ChatQueryView(c){
  const ids=quota3411ChatIds(c),same=quota3411ChatSame(c,ids),own=quota3411ChatRun?.c===c;
- const busy=quota342QueueRunning||quota342Pending||quota343Running||jobs.size||batch||closingPages||!!docked;
+ const busy=(typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota342Pending||quota343Running||jobs.size||batch||closingPages||!!docked;
  const last=quota3411ChatLast?.c===c&&quota3411ChatSame(c,quota3411ChatLast.ids)?quota3411ChatLast.status:'';
  const count=same?quota3411ChatEntries(c,ids).length:0;
  const title=own?'正在查询当前会话中已接入的账号':busy?'请结束任务或收起官网网页后查询':count?'只查询当前会话已接入的 '+count+' 个账号，保留已有额度记录':'当前会话没有已接入的可查询账号';
@@ -403,7 +409,7 @@ function quota3411ChatQueryDisplay(){
 async function quota3411ChatQuery(c,fromModal=false){
  const ids=quota3411ChatIds(c);
  if(!quota3411ChatSame(c,ids)||fromModal&&!quota3411ChatModal(c))return notice('当前会话已变化，请重新查询。');
- if(quota342QueueRunning||quota342Pending||quota343Running||jobs.size||batch||closingPages||docked||$('#popup')?.open&&!fromModal)return notice('请结束任务或收起官网网页后查询额度。');
+ if((typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota342Pending||quota343Running||jobs.size||batch||closingPages||docked||$('#popup')?.open&&!fromModal)return notice('请结束任务或收起官网网页后查询额度。');
  const entries=quota3411ChatEntries(c,ids),skipped=ids.length-entries.length;
  if(!entries.length){quota3411ChatLast={c,ids,status:'当前会话没有已接入的可查询账号。'};quota3411ChatQueryDisplay();return notice(quota3411ChatLast.status);}
  if(fromModal)closePop(); // only the verified read-only quota modal of this chat

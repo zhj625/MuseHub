@@ -5,11 +5,12 @@ using Obj=System.Collections.Generic.Dictionary<string,object>;
 partial class Hub {
   void BatchHandlers(){
     handlers["prepare"]=async a=>{
+      if(Private3415Busy())throw new Exception("正在新建独立对话，请等待或取消。");
       var id=Key(a);
       var owner=Str(a,"profile");
       for(int i=0;loading.Contains(id)&&i<300;i++)await Task.Delay(50);
       bool existing=tabs.ContainsKey(id);
-      var v=await OpenTab(id,owner,true);
+      var v=await OpenTab(id,owner,true,Private3415RequestedKind(a,id,owner));
       var st=visits[id];
       try{
         bool retry=existing&&Str(a,"retry")=="1"&&st.Area=="failed"&&!st.Locked&&!tokens.ContainsKey(id);

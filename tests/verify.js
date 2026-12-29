@@ -357,7 +357,9 @@ async function testBatch(){
 async function batchExtras(all,a,u){
  await call('hide');await releaseAll(false);db.prefs.parallel=3;db.prefs.autoOpen=true;db.prefs.autoLink=true;
  await startupPages();
- assert(linked.size===5,'auto attach '+linked.size+' / '+[...slots.values()].map(s=>s.status+' '+(s.issue||'')).join(','));
+ assert(opens.size===5&&!linked.size,'startup opens five main pages without automatically binding');
+ for(const {k} of all)await call('testFixtureBind',{id:k});
+ assert(linked.size===5,'five main pages explicitly fixture-bound for legacy group tests');
  const g=thread(true,[a,u],'批量组');db.chats.push(g);
  const targets=batchTargets(g.ids,g);await startBatch(targets,{auto:true});
  assert(!linked.has(slot(g,a))&&linked.has(a),'blocked duplicate DM and group');
@@ -366,16 +368,17 @@ async function batchExtras(all,a,u){
  assert(linked.has(k)&&linked.has(a),'bind unique group');
  await sleepSlot(u);await startBatch([all[1]]);
  const simulate=scene=>call('batchFixture',{id:u,scene});
+ const rejectLegacyFixture=async(label)=>{let rejected=false;try{await call('testFixtureBind',{id:u,automatic:'1'})}catch{rejected=true}assert(rejected&&!linked.has(u),label)};
  await simulate('form');await startBatch([all[1]],{auto:true});
- assert(!linked.has(u)&&slots.get(u).status==='待登录或验证','form not connected');
+ await rejectLegacyFixture('login form cannot be bound');
  await simulate('clear');await simulate('draft');await startBatch([all[1]],{auto:true});
- assert(!linked.has(u)&&slots.get(u).issue.includes('草稿'),'preserve draft');
- await simulate('fail');
- await retryFailures();
- assert(!linked.has(u)&&slots.get(u).issue.includes('草稿'),'retry preserves recovered draft');
+ await rejectLegacyFixture('website draft prevents fixture automatic proof');
+ await simulate('fail');await retryFailures();
+ await rejectLegacyFixture('retry still preserves website draft and main remains unbound');
  await simulate('clear');await simulate('fail');
  assert(failedPages().length===1,'failure detected');await retryFailures();
- assert(linked.has(u)&&!failedPages().length&&lastBatch.total===1,'retry only failures');
+ assert(!linked.has(u)&&!failedPages().length&&lastBatch.total===1,'retry only failed main page; no implicit binding');
+ await call('testFixtureBind',{id:u});assert(linked.has(u),'explicit manual main binding after retry');
  for(const t of all)assert(await call('batchFixture',{id:t.k,scene:'check'})==='"0"','no sends');
  await releaseAll(false);assert(!opens.size&&!linked.size&&db.accounts.length===5,'close all');
  await groupSendChecks(a,u);
@@ -391,6 +394,8 @@ async function groupSendChecks(a,b){
    for(const x of list)await scene(x.k,'home')
  };
  await homeTabs(dm);await startBatch(dm,{auto:true});
+ assert(dm.every(x=>!linked.has(x.k)),'main pages stay unbound despite auto option');
+ for(const x of dm)await call('testFixtureBind',{id:x.k});
  await homeTabs(t);
  assert(dm.every(x=>linked.has(x.k))&&t.every(x=>!linked.has(x.k)),'DM ready, group not ready');
  await scene(t[1].k,'form');
@@ -426,11 +431,15 @@ async function testBatchUI(){
  assert($$('[data-batch]').length===5&&$('#openPicks').disabled,'account management');
  $$('[data-batch]')[1].click();$$('[data-batch]')[3].click();await $('#openPicks').onclick();
  assert(opens.size===2&&!linked.size&&lastBatch.done===2,'selected open only');
- await $('#linkDirect').onclick();assert(linked.size===5&&statsNow().linked===5,'one click link');
+ assert($('#linkDirect').textContent.includes('手动接入'),'main batch entry accurately says manual binding');
+ await $('#linkDirect').onclick();assert(opens.size===5&&!linked.size&&statsNow().linked===0,'batch main entry opens without binding');
+ for(const x of allDirect())await call('testFixtureBind',{id:x.k});
+ assert(linked.size===5&&statsNow().linked===5,'legacy count uses explicit manually fixture-bound main pages');
  const u=db.accounts[2].id;
  await sleepSlot(u);await startBatch(batchTargets([u]));
  await call('batchFixture',{id:u,scene:'form'});await startBatch(batchTargets([u]),{auto:true});
- assert(statsNow().verify===1&&statsNow().linked===4,'counts');
+ let rejected=false;try{await call('testFixtureBind',{id:u,automatic:'1'})}catch{rejected=true}
+ assert(rejected&&!linked.has(u)&&statsNow().linked===4,'form cannot be attached, other four remain bound');
  await sleep(180);await call('capture',{screen:'batch'});
  assert(document.documentElement.scrollWidth<=innerWidth&&$('.cnt').scrollWidth<=$('.cnt').clientWidth+1,'fit');
  const g=db.chats.find(c=>c.group);enter(g);connectGroup(g);await $('#connectAllGroup').onclick();

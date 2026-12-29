@@ -1,11 +1,11 @@
 // 3.4.7 direct exact local mock WebView subscription action. No real account/network.
 async function quota347UiChecks(){
- const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.14','3.4.8 direct isolated mode');
+ const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.15','3.4.8 direct isolated mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;a.name=b.name='同名隔离账号';
  const native=call,seen=[];
  const shot=async screen=>{await sleep(100);await native('quota347Capture',{screen})};
- const open=async x=>{await openMember(direct(x.id),x.id);await native('testTab',{id:x.id,path:'1'});const p=await native('prepare',{id:x.id,profile:x.id});assert(p.area==='editor','actual synthetic editor ready');await native('autoBind',{id:x.id})};
+ const open=async x=>{await openMember(direct(x.id),x.id);await native('testTab',{id:x.id,path:'1'});const p=await native('prepare',{id:x.id,profile:x.id});assert(p.area==='editor','actual synthetic editor ready');await native('testFixtureBind',{id:x.id,automatic:'1'})};
  const fixture=(x,scene)=>native('quota347ObserveFixture',{id:x.id,scene});
  const read=x=>native('quota343Auto',{id:x.id,slot:x.id,trigger:'bind'});
  const waitPost=async()=>{for(let i=0;i<100;i++){const h=await native('quota343HealthFixture');if(h.attempts.some(x=>x.result==='pending'&&x.requestAttempted))return;await sleep(70)}throw Error('direct request not started');};

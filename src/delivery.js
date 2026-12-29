@@ -71,6 +71,7 @@ function recoveredAnswer31(c,p,id,q,text){
  return message(c,id,text,{name:who.name,role:who.role,batch:p.id,turn,status:manual.length?'已找回 · 与手工正文不同':'已找回',...(typeof project32ReplyMeta==='function'?project32ReplyMeta(c,p,q.code):{})})
 }
 async function findReplies(c,p,only=null,silent=false){
+ if(typeof privateSessionBusy==='function'&&privateSessionBusy()&&c.ids.includes(privateSessionPending.accountId)){if(!silent)notice('该账号正在新建独立会话，请稍候再核对原回复。');return 0}
  if(!p||checking.has(c.id)||preparing.has(c.id)||!c.msgs.includes(p))return 0;
  const j=jobs.get(c.id);
  if(j&&!(j.waiting&&!j.busy&&j.origin===p&&j.plan[j.pos]===only))return 0;

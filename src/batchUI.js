@@ -19,20 +19,20 @@ function statsNow(){
 function batchControls(){
  return `<section class="record batchBox"><div class="row"><h3 class="fill">批量管理</h3>${btn('openPrefs','加载设置','cog','plain')}</div>
  ${resourceControls()}<div id="counts" class="flex"></div><div id="batchProgress"></div>
- <div class="flex bulkButtons">${btn('openEvery','全部打开','login','primary')}${btn('openPicks','打开选中',null,'border')}${btn('linkDirect','一键接入私聊',null,'border')}${btn('retryBad','重试失败',null,'border')}${btn('closeEvery','关闭全部网页',null,'plain')}</div>
+ <div class="flex bulkButtons">${btn('openEvery','全部打开','login','primary')}${btn('openPicks','打开选中',null,'border')}${btn('linkDirect','打开待手动接入的主聊天',null,'border')}${btn('retryBad','重试失败',null,'border')}${btn('closeEvery','关闭全部网页',null,'plain')}</div>
  <div class="flex" id="batchOps" hidden>${btn('pauseBatch','暂停',null,'pale')}${btn('cancelBatch','取消后续加载',null,'border')}</div>
- <small>只在打开 MuseHub 后加载。接入代表识别到聊天框，请核对官网身份。</small></section>
+ <small>只在打开 MuseHub 后加载。主聊天需在官网手动选择并接入；群聊保留原自动接入规则。</small></section>
  <label class="member pickAll"><input id="pickAll" type="checkbox">全选账号</label>`
 }
 function bindBatchControls(){
  bindResources();
  act('openPrefs',()=>navigate('settings'));
- act('openEvery',()=>startBatch(allDirect(),{auto:db.prefs.autoLink,name:'全部打开'}));
- act('openPicks',()=>startBatch(batchTargets($$('[data-batch]:checked').map(x=>x.dataset.batch)),{auto:db.prefs.autoLink,name:'打开选中'}));
- act('linkDirect',()=>startBatch(allDirect(),{name:'私聊接入',auto:true}));
+ act('openEvery',()=>startBatch(allDirect(),{auto:false,name:'全部打开'}));
+ act('openPicks',()=>startBatch(batchTargets($$('[data-batch]:checked').map(x=>x.dataset.batch)),{auto:false,name:'打开选中'}));
+ act('linkDirect',()=>startBatch(allDirect().filter(t=>!linked.has(t.k)),{name:'打开主聊天（手动接入）',auto:false}));
  act('retryBad',retryFailures);act('closeEvery',()=>releaseAll());
  act('pauseBatch',pauseBatch);act('cancelBatch',cancelBatch);
- $('#pickAll').onchange=e=>{$$('[data-batch]').forEach(x=>x.checked=e.target.checked&&!x.disabled&&!x.closest('.record').hidden);updateBatchUI()};
+ $('#pickAll').onchange=e=>{if(typeof privateSessionBusy==='function'&&privateSessionBusy()){updateBatchUI();return;}$$('[data-batch]').forEach(x=>x.checked=e.target.checked&&!x.disabled&&!x.closest('.record').hidden);updateBatchUI()};
  $$('[data-batch]').forEach(x=>x.onchange=updateBatchUI);
  updateBatchUI()
 }
@@ -43,7 +43,7 @@ function progressLabel(b){
 }
 function updateBatchUI(){
  if(!db)return;
- const stats=statsNow(),b=batch||lastBatch;
+ const stats=statsNow(),b=batch||lastBatch,privateBusy=typeof privateSessionBusy==='function'&&privateSessionBusy();
  const quick=$('#quickBatch');
  if(quick){
    quick.innerHTML=`<span class="row"><b class="fill">${batch?esc(progressLabel(batch)):'账号概览'}</b>${icon('right')}</span><small>${stats.total} 个账号 · 私聊已接入 ${stats.linked}${stats.verify?' · '+stats.verify+' 待登录':''}${stats.fail?' · '+stats.fail+' 异常':''}</small>`;
@@ -54,21 +54,26 @@ function updateBatchUI(){
  $('#counts').innerHTML=[['全部',stats.total],['加载中',stats.loading],['已接入',stats.linked],['待登录',stats.verify],['待确认',stats.check],['异常',stats.fail],['未打开',stats.closed]].map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('');
  $('#batchProgress').innerHTML=b?`<div class="row"><span class="fill cut">${esc(progressLabel(b))}</span><small>${b.skipped} 跳过 · ${b.failed} 异常</small></div><progress max="${b.total}" value="${b.done}"></progress>`:'';
  filterResources();
+ for(const el of $$('[data-batch]')){
+   if(privateBusy&&!el.disabled){el.dataset.privateBusyDisabled='1';el.disabled=true;}
+   else if(!privateBusy&&el.dataset.privateBusyDisabled==='1'){delete el.dataset.privateBusyDisabled;el.disabled=false;}
+ }
  const picks=$$('[data-batch]:checked').length;
- $('#pickAll').checked=picks>0&&picks===$$('[data-batch]:enabled').length;$('#pickAll').indeterminate=picks>0&&picks<$$('[data-batch]:enabled').length;
+ $('#pickAll').disabled=!!privateBusy;$('#pickAll').checked=picks>0&&picks===$$('[data-batch]:enabled').length;$('#pickAll').indeterminate=picks>0&&picks<$$('[data-batch]:enabled').length;
  $('#openPicks').textContent='打开选中'+(picks?' ('+picks+')':'');
- for(const k of ['openEvery','openPicks','linkDirect','retryBad','closeEvery'])$('#'+k).disabled=!!batch||closingPages;
+ for(const k of ['openEvery','openPicks','linkDirect','retryBad','closeEvery'])$('#'+k).disabled=!!privateBusy||!!batch||closingPages;
+ for(const id of ['scopeFilter','freeIdle','resource33']){const el=$('#'+id);if(el)el.disabled=!!privateBusy;}
  $('#retryBad').disabled||=!failedPages().length;$('#openPicks').disabled||=!picks;$('#closeEvery').disabled||=!opens.size;
  $('#batchOps').hidden=!batch;$('#pauseBatch').textContent=batch?.paused?'继续':'暂停';
- $('#pauseBatch').disabled=$('#cancelBatch').disabled=!!batch?.cancelled;
+ $('#pauseBatch').disabled=$('#cancelBatch').disabled=!!privateBusy||!!batch?.cancelled;
  for(const el of $$('[data-login]')){
-   el.textContent=directState(el.dataset.login)==='待登录或验证'?'去登录':opens.has(el.dataset.login)?'查看网页':'打开网页'
+   el.disabled=!!privateBusy;el.textContent=directState(el.dataset.login)==='待登录或验证'?'去登录':opens.has(el.dataset.login)?'查看网页':'打开网页'
  }
 }
 function startupSettings(){
  return `<div class="record"><h3>应用启动</h3>
  <label class="member"><input type="checkbox" id="autoOpen" ${db.prefs.autoOpen?'checked':''}>打开 MuseHub 时自动加载全部账号</label>
- <label class="member"><input type="checkbox" id="autoLink" ${db.prefs.autoLink?'checked':''}>自动接入空白聊天页（启动时接入私聊，群聊发送前接入发言成员）</label>
+ <label class="member"><input type="checkbox" id="autoLink" ${db.prefs.autoLink?'checked':''}>群聊发送前自动接入可核实的空白发言成员（主聊天与已有独立私聊需手动接入）</label>
  <label class="member"><input type="checkbox" id="light" ${db.prefs.light?'checked':''}>轻量启动，优先打开当前会话和置顶账号</label>
  <div class="row"><span class="fill">网页保留目标</span><select id="pageCap">${[0,2,3,5,8,12,16,24].map(n=>opt(n,n?n+' 页':'不限',db.prefs.pageCap||0)).join('')}</select></div>
  <small>轻量启动未设目标时先开 3 个账号。每分钟检查空闲网页，当前会话、任务和草稿可能使页数超过目标。</small>

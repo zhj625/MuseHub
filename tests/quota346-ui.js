@@ -1,12 +1,12 @@
 // --quota346 only; actual native synthetic bound webpages, no official navigation.
 async function quota346UiChecks(){
- const init=await call('init');assert(mode==='--quota346'&&init.version==='3.4.14','3.4.7 bound lease isolated mode');
+ const init=await call('init');assert(mode==='--quota346'&&init.version==='3.4.15','3.4.7 bound lease isolated mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;a.name=b.name='同名隔离账号';
  const native=call,seen=[];
  const card=x=>$('#main [data-quota341-key="'+x.id+'"]');
  const shot=async screen=>{await sleep(100);await native('quota346Capture',{screen})};
- const open=async x=>{await openMember(direct(x.id),x.id);await native('testTab',{id:x.id,path:'1'});const p=await native('prepare',{id:x.id,profile:x.id});assert(p.area==='editor','fixture editor prepared');await native('autoBind',{id:x.id})};
+ const open=async x=>{await openMember(direct(x.id),x.id);await native('testTab',{id:x.id,path:'1'});const p=await native('prepare',{id:x.id,profile:x.id});assert(p.area==='editor','fixture editor prepared');await native('testFixtureBind',{id:x.id,automatic:'1'})};
  const configure=(x,scene)=>native('quota346BoundFixture',{id:x.id,scene});
  const perturb=(scene,x=c)=>native('quota346PerturbFixture',{scene,id:x.id});
  const read=(x,slot=x)=>native('quota343Auto',{id:x.id,slot:slot.id,trigger:'bind'});

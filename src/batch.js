@@ -1,22 +1,23 @@
 let batch=null,lastBatch=null,closingPages=false;
+const batchPrivateBusy=()=>typeof privateSessionBusy==='function'&&privateSessionBusy();
 const statuses={waiting:'连接中',page:'待确认',editor:'待接入',form:'待登录或验证',failed:'网页异常'};
-const batchTargets=(ids,group=null)=>[...new Set(ids)].map(id=>{
+const batchTargets=(ids,group=null)=>batchPrivateBusy()?[]:[...new Set(ids)].map(id=>{
  const c=group||direct(id);
  return c&&find(id)&&!find(id).provider&&c.ids.includes(id)?{id,c,k:slot(c,id)}:null
 }).filter(Boolean);
 function startupPages(){
  if(!db.prefs.autoOpen||!db.accounts.length)return;
- return startBatch(batchTargets(favoriteIds()),{name:db.prefs.light?'轻量加载':'启动加载',auto:db.prefs.autoLink})
+ return startBatch(batchTargets(favoriteIds()),{name:db.prefs.light?'轻量加载':'启动加载',auto:false})
 }
 function renderBatch(){
  if(typeof updateBatchUI==='function')updateBatchUI()
 }
 function pauseBatch(){
- if(!batch||batch.cancelled)return;
+ if(batchPrivateBusy()||!batch||batch.cancelled)return;
  batch.paused=!batch.paused;renderBatch()
 }
 function cancelBatch(){
- if(!batch)return;
+ if(batchPrivateBusy()||!batch)return;
  batch.cancelled=true;batch.paused=false;batch.queue.length=0;renderBatch()
 }
 function prioritize(k){
@@ -25,30 +26,31 @@ function prioritize(k){
  if(i>0)batch.queue.unshift(...batch.queue.splice(i,1))
 }
 async function prepareMember(t,b){
- const {c,id,k}=t;
- if(byId(c.id)!==c||!find(id)||!c.ids.includes(id)||jobs.has(c.id)||linked.has(k)||(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))return 'skipped';
- if(opens.has(k)&&!b.retry&&!b.auto)return 'skipped';
+ const {c,id,k}=t,auto=!!(b.auto&&c.group);
+ if(!c.group&&slots.has(k))slots.get(k).pendingAuto=false;
+ if(batchPrivateBusy()||byId(c.id)!==c||!find(id)||!c.ids.includes(id)||jobs.has(c.id)||linked.has(k)||(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))return 'skipped';
+ if(opens.has(k)&&!b.retry&&!auto)return 'skipped';
  if(opens.has(k)&&slots.get(k)?.status==='网页异常')b.recover.add(k);
  const s=slots.get(k)||{chat:c.id,account:id,status:'连接中'};
  slots.set(k,s);s.used=Date.now();s.loading=true;s.issue='';
  if(!opens.has(k)||b.retry)s.status='连接中';
  try{
   renderBatch();
-  const result=await call('prepare',{id:k,profile:id,retry:b.retry||b.recover.has(k)?'1':'0'});
+  const result=await call('prepare',{id:k,profile:id,retry:b.retry||b.recover.has(k)?'1':'0',group:c.group?'1':'0',privateSession:c.privateSession===true?'1':'0'});
   if(slots.get(k)!==s)return 'skipped';
   opens.add(k);s.status=statuses[result.area]||'待确认';s.retries=result.attempt;
-  if(result.area==='failed'){s.issue=pageFailure(result.reason);s.pendingAuto=!!(b.auto&&!b.cancelled);return 'failed'}
-  s.pendingAuto=!!(!b.cancelled&&b.auto&&['page','form'].includes(result.area));
-  if(!b.cancelled&&b.auto&&typeof autoAttach==='function'&&result.area==='editor'&&!jobs.has(c.id)&&!linked.has(k))
+  if(result.area==='failed'){s.issue=pageFailure(result.reason);s.pendingAuto=!!(auto&&!b.cancelled);return 'failed'}
+  s.pendingAuto=!!(!b.cancelled&&auto&&['page','form'].includes(result.area));
+  if(!b.cancelled&&auto&&typeof autoAttach==='function'&&result.area==='editor'&&!jobs.has(c.id)&&!linked.has(k))
     await autoAttach(t,s);
-  return result.existing&&!b.auto&&!b.retry?'skipped':'ready'
+  return result.existing&&!auto&&!b.retry?'skipped':'ready'
  }catch(e){
    if(slots.get(k)!==s)return 'skipped';
    s.status='网页异常';s.issue=e.message;return 'failed'
  }finally{s.loading=false}
 }
 async function startBatch(targets,opts={}){
- if(batch||closingPages)return notice('已有批量操作进行中。');
+ if(batchPrivateBusy()||batch||closingPages)return notice('请等待当前会话创建或批量操作完成。');
  if(!targets.length)return notice('没有需要处理的账号。');
  const b=batch={forChat:opts.forChat,queue:targets.slice(),recover:new Set(),errors:new Set(),total:targets.length,name:opts.name||'批量打开',auto:!!opts.auto,retry:!!opts.retry,
    paused:false,cancelled:false,done:0,ready:0,skipped:0,failed:0,active:0,peak:0,first:targets[0].id};
@@ -78,7 +80,10 @@ async function startBatch(targets,opts={}){
  }
 }
 async function autoAttach({c,id,k},s){
- if(s.binding||s.status!=='待接入'||!opens.has(k)||linked.has(k)||jobs.has(c.id)||byId(c.id)!==c||closingPages||(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))return;
+ // Main chat and existing independent private chats must be chosen and bound manually.
+ // Only the original group workflow may use the generic automatic attach path.
+ if(!c?.group||!c.ids.includes(id)||c.slots?.[id]!==k){s.pendingAuto=false;return;}
+ if(batchPrivateBusy()||s.binding||s.status!=='待接入'||!opens.has(k)||linked.has(k)||jobs.has(c.id)||byId(c.id)!==c||closingPages||(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))return;
  s.pendingAuto=false;s.binding=true;
  try{
    await call('autoBind',{id:k});
@@ -95,18 +100,21 @@ function inspectStatus(m,s){
    else if(!s.loading&&['待登录或验证','待接入','待确认'].includes(m.status))s.issue='';
    if(m.status!=='网页异常'&&m.status!=='连接中'&&lastBatch?.errors?.delete(m.id))lastBatch.failed=lastBatch.errors.size;
    if(m.status==='待登录或验证'&&linked.has(m.id))linked.delete(m.id);
-   if(s.pendingAuto&&m.status==='待接入'&&!s.loading&&db.prefs.autoLink){
-     setTimeout(()=>{const c=byId(s.chat);if(c&&slots.get(m.id)===s&&s.pendingAuto&&!s.loading)autoAttach({c,id:s.account,k:m.id},s)},400)
+   const c=byId(s.chat);
+   if(!c?.group)s.pendingAuto=false;
+   if(!batchPrivateBusy()&&c?.group&&s.pendingAuto&&m.status==='待接入'&&!s.loading&&db.prefs.autoLink){
+     setTimeout(()=>{const currentChat=byId(s.chat);if(!batchPrivateBusy()&&currentChat===c&&currentChat.group&&slots.get(m.id)===s&&s.pendingAuto&&!s.loading)autoAttach({c:currentChat,id:s.account,k:m.id},s)},400)
    }
  }
  renderBatch()
 }
 function allDirect(){return batchTargets(db.accounts.map(a=>a.id))}
 function failedPages(){
+ if(batchPrivateBusy())return [];
  const list=[];
  for(const [k,s] of slots){
    const c=byId(s.chat);
-   if(c&&s.status==='网页异常'&&!linked.has(k)&&!jobs.has(c.id)&&c.ids.includes(s.account)&&slot(c,s.account)===k&&!(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))
+   if(c&&!c.privateSession&&s.status==='网页异常'&&!linked.has(k)&&!jobs.has(c.id)&&c.ids.includes(s.account)&&slot(c,s.account)===k&&!(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k)))
      list.push({c,id:s.account,k})
  }
  return list
@@ -116,8 +124,8 @@ function retryFailures(){
  return startBatch(failedPages(),{retry:true,auto:db.prefs.autoLink,name:'重试失败页'})
 }
 function afterBatch(){
- if(needsReconnect&&navigator.onLine&&failedPages().length&&!closingPages){
-   needsReconnect=false;setTimeout(()=>{if(!batch&&!closingPages&&failedPages().length)retryFailures()},600)
+ if(!batchPrivateBusy()&&needsReconnect&&navigator.onLine&&failedPages().length&&!closingPages){
+   needsReconnect=false;setTimeout(()=>{if(!batchPrivateBusy()&&!batch&&!closingPages&&failedPages().length)retryFailures()},600)
  }
 }
 function observeNetwork(){
@@ -128,7 +136,7 @@ function observeNetwork(){
  })
 }
 async function releaseAll(ask=true){
- if(closingPages||batch)return notice('请等待当前批次结束，或先取消。');
+ if(batchPrivateBusy()||closingPages||batch)return notice('请等待当前会话创建或批次结束。');
  if(jobs.size)return notice('请先停止发送、接力或预约。');
  if(typeof dispatch31Busy==='function'&&dispatch31Busy())return notice('上一轮发送仍在结束，请稍后关闭网页。');
  if(!opens.size)return notice('当前没有打开的网页。');

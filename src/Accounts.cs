@@ -59,9 +59,10 @@ partial class Hub {
     if(v.Parent!=parent){v.Visible=false;parent.Controls.Add(v);}
     v.TabStop=tabStop;v.Visible=true;v.BringToFront();
   }
-  async Task<WebView2> OpenTab(string id,string account=null,bool background=false){
+  async Task<WebView2> OpenTab(string id,string account=null,bool background=false,string kind=null,bool preserveIdle=false){
     if(tabs.ContainsKey(id)){
       if(account!=null&&owners[id]!=account)throw new Exception("会话账号不匹配。");
+      if(kind!=null)Private3415RegisterKind(id,owners[id],kind,false);
       return tabs[id];
     }
     if(account==null)account=id;
@@ -94,14 +95,14 @@ partial class Hub {
           e.NewWindow=auth;
         }catch{popup.Close();}finally{hold.Complete();}
       };
-      owners[id]=account;tabs[id]=view;
+      Private3415RegisterKind(id,account,kind,true);owners[id]=account;tabs[id]=view;
       WatchLogin(id,view);
       WebView2 idle;
-      if(idleProfiles.TryGetValue(account,out idle)){
+      if(!preserveIdle&&idleProfiles.TryGetValue(account,out idle)){
         idleProfiles.Remove(account);idle.Dispose();
       }
       return view;
-    }catch{tabs.Remove(id);visits.Remove(id);view.Dispose();throw;}finally{loading.Remove(id);}
+    }catch{tabs.Remove(id);visits.Remove(id);owners.Remove(id);view.Dispose();throw;}finally{loading.Remove(id);}
   }
   void FitBrowser(){pane.Width=wide?ClientSize.Width:Math.Max(470,(int)(ClientSize.Width*.55));}
   void ClosePane(){
@@ -125,10 +126,11 @@ partial class Hub {
     AddButton(nav,"刷新",()=>{if(visits.ContainsKey(shown)){var st=visits[shown];if(st.Area=="failed"||st.Initial)RestartSelected();else st.Tab.Reload();}});
     AddButton(nav,"重开登录页",RestartSelected);
     AddButton(nav,"接入对话",async ()=>{
-      var id=shown;if(!handlers.ContainsKey("bind")||id=="")return;
-      try{await handlers["bind"](new Obj{{"id",id}});if(shown==id)ClosePane();}
+      var id=shown;if(id=="")return;
+      try{await Private3415ManualBind(id);if(shown==id)ClosePane();}
       catch(Exception ex){MessageBox.Show(this,ex.Message,"接入提示");}
     },true);
+    InstallPrivateSessions3415();
     handlers["quota342Read"]=Quota342Read;
     handlers["quota342Refresh"]=Quota342Refresh;handlers["quota342Cancel"]=Quota342Cancel;
     if(!test||quota343||quota344||quota345||quota346||quota347){handlers["quota343Auto"]=Quota343Auto;handlers["quota343Commit"]=Quota343Commit;Quota343InitHealth();}
@@ -144,7 +146,8 @@ partial class Hub {
       var id=Key(a);long seq=++openVersion;quota347PendingOpenSlot=id;
       for(int i=0;loading.Contains(id)&&i<300;i++)await Task.Delay(50);
       if(seq!=openVersion)return false;
-      var v=await OpenTab(id,a.ContainsKey("profile")?Str(a,"profile"):id);
+      var owner=a.ContainsKey("profile")?Str(a,"profile"):id;
+      var v=await OpenTab(id,owner,false,Private3415RequestedKind(a,id,owner));
       if(seq!=openVersion)return false;
       shown=id;alias=Str(a,"name");wide=false;
       FitBrowser();pane.Visible=true;
@@ -156,6 +159,7 @@ partial class Hub {
     };
     handlers["hide"]=a=>{ClosePane();return Task.FromResult<object>(true);};
     handlers["release"]=a=>{
+      if(Private3415Busy())throw new Exception("正在新建独立对话，请等待或取消。");
       string id=Key(a);
       if(shown==id)ClosePane(); InvalidateBinding(id);awaitingReply.Remove(id);
       if(tabs.ContainsKey(id)){

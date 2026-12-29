@@ -9,6 +9,25 @@ using System.Windows.Forms;
 partial class Hub {
   static readonly UTF8Encoding StrictUtf8=new UTF8Encoding(false,true);
   static bool stateLoaded=false, stateLoadFailed=false, failCommit301=false;
+  static int stateFormatFloor=2;
+  // Native validation prevents a stale/corrupt renderer from downgrading newer persisted state.
+  static int StateFormatVersion(string json){
+    var obj=js.DeserializeObject(json) as IDictionary<string,object>; object accounts,v;
+    if(obj==null||!obj.TryGetValue("accounts",out accounts)||!(accounts is IList))
+      throw new Exception("本地状态结构无效，禁止初始化覆盖。");
+    if(!obj.TryGetValue("v",out v)||v==null)return 2;
+    if(!(v is int||v is long||v is decimal||v is double||v is float))
+      throw new Exception("本地数据版本异常，已保留原文件。");
+    decimal number=Convert.ToDecimal(v,System.Globalization.CultureInfo.InvariantCulture);
+    if(number<0||number>Int32.MaxValue||number!=Decimal.Truncate(number))
+      throw new Exception("本地数据版本异常，已保留原文件。");
+    return Math.Max(2,(int)number);
+  }
+  static int SupportedStateVersion(string json){
+    int v=StateFormatVersion(json);
+    if(v>4)throw new Exception("本地数据版本不兼容，请使用支持该版本的 MuseHub；已保留原文件。");
+    return v;
+  }
   static byte[] ProtectState(string json){
     var raw=StrictUtf8.GetBytes(json);
     if(raw.Length==0||raw.Length>30*1024*1024)throw new Exception("本地记录为空或超过 30 MB，请备份后清理早期记录。");
@@ -45,7 +64,9 @@ partial class Hub {
     Backup(state);
     handlers["save"]=a=>{
       if((!test&&!stateLoaded)||stateLoadFailed)throw new Exception("本地状态尚未成功加载，禁止覆盖。");
-      CommitState(state,ProtectState(Str(a,"json")));
+      string json=Str(a,"json");int v=SupportedStateVersion(json);
+      if(v<stateFormatFloor)throw new Exception("不能将已升级的本地数据降为旧格式，已保留原文件。");
+      CommitState(state,ProtectState(json));stateFormatFloor=Math.Max(stateFormatFloor,v);
       return Task.FromResult<object>(true);
     };
     handlers["load"]=a=>{
@@ -59,10 +80,9 @@ partial class Hub {
         else if(priorDataPresent||Directory.Exists(Path.Combine(data,"backups")))throw new Exception("已有本地数据但状态文件缺失，禁止初始化覆盖。");
         else raw="";
         if(raw.Length!=0){
-          var obj=js.DeserializeObject(raw) as IDictionary<string,object>;
-          object accounts;
-          if(obj==null||!obj.TryGetValue("accounts",out accounts)||!(accounts is IList))
-            throw new Exception("本地状态结构无效，禁止初始化覆盖。");
+          int version=StateFormatVersion(raw);
+          stateFormatFloor=Math.Max(stateFormatFloor,version);
+          if(version>4)throw new Exception("本地数据版本不兼容，请使用支持该版本的 MuseHub；已保留原文件。");
         }
         stateLoaded=true;stateLoadFailed=false;
         return Task.FromResult<object>(raw);

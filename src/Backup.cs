@@ -189,14 +189,26 @@ partial class Hub {
       // Startup recovery must restore the exact verified snapshot, never a guessed merge.
       if(recovery)json=snap.Json;
       else if(!stateLoaded||stateLoadFailed)throw new Exception("当前状态未加载，请在启动恢复中操作。");
+      int restoredVersion=SupportedStateVersion(json);
+      int floor=stateFormatFloor;
+      // If recovery was entered after a renderer/schema error, the readable original
+      // still establishes a version floor. A truly corrupt original is archived by
+      // RestoreVerified; this must remain an explicit recovery, never a normal downgrade.
+      if(recovery&&File.Exists(state)){
+        try{floor=Math.Max(floor,StateFormatVersion(ReadProtectedState(state)));}
+        catch{/* Unreadable original is separately archived before any explicit recovery. */}
+      }
+      if((!recovery&&restoredVersion<floor)||(recovery&&floor>=4&&restoredVersion<floor))
+        throw new Exception("不能以旧备份覆盖新版独立私聊数据。请保留原记录，使用兼容版本恢复。");
       RestoreVerified(state,files,snap,json,recovery);
+      stateFormatFloor=recovery&&floor<4?restoredVersion:Math.Max(floor,restoredVersion);
       tokens.Clear();stateLoaded=true;stateLoadFailed=false;
       return Task.FromResult<object>(true);
     };
     // Legacy RPC remains available but never bypasses verified atomic restore.
     handlers["backupFiles"]=a=>{throw new Exception("请使用完整备份恢复流程。");};
     handlers["detach"]=a=>{tokens.Clear();return Task.FromResult<object>(true);};
-    if(mode=="--storage301")Storage301Fixtures(state,files);
+    if(mode=="--storage301"||mode=="--private3415-storage")Storage301Fixtures(state,files);
   }
   void Storage301Fixtures(string state,string files){
     handlers["storageFixture"]=a=>{

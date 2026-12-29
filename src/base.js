@@ -19,7 +19,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.event==='unbind')linked.delete(m.id);
   if(m.event==='dock')docked=m.id;
   if(typeof onHost==='function')onHost(m);
-  if(m.event==='bind'&&typeof quota343Bind==='function')quota343Bind(m.id,!!m.automatic);
+  if(m.event==='bind'&&m.privateSessionCreated!==true&&typeof quota343Bind==='function')quota343Bind(m.id,!!m.automatic);
   if(m.event==='unbind'&&typeof quota344Unbind==='function')quota344Unbind(m.id);
 });
 function endTest(result){window.chrome.webview.postMessage({op:'done',result})}
@@ -39,6 +39,8 @@ async function launch(){
  if(mode==='--quota345')return await quota345UiChecks();
  if(mode==='--quota346')return await quota346UiChecks();
  if(mode==='--quota347')return await quota347UiChecks();
+ if(mode==='--private3415')return await private3415UiChecks();
+ if(mode==='--private3415-storage')return await private3415StorageChecks();
     if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');
     if(mode && mode!=='--ui')return await verify(mode);
     await home();

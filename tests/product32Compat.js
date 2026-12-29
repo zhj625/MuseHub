@@ -18,7 +18,7 @@ async function product32CompatChecks(){
    blocked(()=>migrate({...old,[name]:{...old[name],schema:99}}),'future product schema refused '+name);
    blocked(()=>migrate({...old,[name]:null}),'malformed product schema refused '+name);
  }
- blocked(()=>migrate({...old,v:4}),'future base schema refused');
+ blocked(()=>migrate({...old,v:5}),'future base schema refused');
  assert(old.v===2&&migrate({...old,v:3}).v===3,'old state remains v2, privacy-aware v3 remains v3');
  assert(prepareBackupRestore(old,{...old,v:3}).v===3,'normal restore cannot downgrade privacy-aware state marker');
  blocked(()=>decodeStartupState('null'),'invalid state cannot become first launch');

@@ -206,7 +206,10 @@ function project32Allowed(c,j,id){
 }
 function project32AllowedSlot(j,key){
  const s=j.project32Scope;if(!s)return true;
- const c=s.chat,id=s.recipients.find(id=>(c.group?c.slots?.[id]:id)===key);
+ const c=s.chat,id=s.recipients.find(id=>{
+  const selected=c.group?c.slots?.[id]:typeof privateSlot==='function'?privateSlot(c,id):c.privateSession===true?null:id;
+  return !!selected&&selected===key;
+ });
  return !!id&&project32Allowed(c,j,id);
 }
 function project32Prompt(c,j,id){

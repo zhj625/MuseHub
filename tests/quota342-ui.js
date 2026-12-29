@@ -1,6 +1,6 @@
 // Only called by --quota342. All accounts and page readings come from the isolated fixture.
 async function quota342UiChecks(){
- const init=await call('init');assert(mode==='--quota342'&&init.version==='3.4.14','quota342 isolated fixture version');
+ const init=await call('init');assert(mode==='--quota342'&&init.version==='3.4.15','quota342 isolated fixture version');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b]=db.accounts,aid=a.id,bid=b.id;
  const setup=async(account,which)=>{const id=account.id;await call('quota342Fixture',{id,profile:id,case:which});slots.set(id,{account:id,chat:direct(id).id,status:'fixture',used:Date.now()});opens.add(id);quota342Last.delete(id);assert(docked===id,'fixture is same visible account');};

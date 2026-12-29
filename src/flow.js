@@ -78,12 +78,13 @@ function handleEvent(m){
 }
 async function openMember(c,id){
   const k=slot(c,id),a=find(id);
+  if(typeof privateSessionBusy==='function'&&privateSessionBusy())await cancelPrivateSessionCreate();
   if(closingPages)return notice('正在关闭网页。');
   if(a.provider)return providerDialog(a);
   prioritize(k);
   const old=slots.get(k)||{chat:c.id,account:id,status:'加载中'};old.used=Date.now();slots.set(k,old);
   await write();
-  try{await call('open',{id:k,profile:id,name:c.group?c.title+' / '+a.name:a.name});opens.add(k)}
+  try{await call('open',{id:k,profile:id,name:c.group?c.title+' / '+a.name:nameOf(c),group:c.group?'1':'0',privateSession:isPrivateSession(c)?'1':'0'});opens.add(k)}
   catch(e){slots.get(k).status='网页异常';error(e.message)}
 }
 async function connect(c){
@@ -281,6 +282,7 @@ async function sendDraft(c){
 }
 async function sendText(c,text,opts={}){
   if(closingPages)return false;
+  if(typeof privateSessionBusy==='function'&&privateSessionBusy()&&c.ids.includes(privateSessionPending.accountId)){notice('该账号正在新建独立会话，请稍候或取消。草稿仍保留。');return false}
   if(jobs.has(c.id)||preparing.has(c.id)||checking.has(c.id)){notice('该会话有任务进行中');return false}
   if(lockedGroup(c)){notice('请先添加群成员。');return false}
   const plan=opts.plan||(c.group?route(c,text,opts):[c.ids[0]]);

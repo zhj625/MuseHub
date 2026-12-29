@@ -29,44 +29,55 @@ partial class Hub {
       string t,peer;
       tokens.TryGetValue(id,out t);tokens.TryGetValue(other,out peer);
       var a=await PageAction(id,"fresh",new{token=t,sending=sending});
-      var b=await PageAction(other,"fresh",new{token=peer,sending=false,joining=t==null});
+      bool separatePrivateRoots=(Private3415IsSide(id)||Private3415IsSide(other))&&
+        (Private3415IsSide(id)||id==owners[id])&&(Private3415IsSide(other)||other==owners[other])&&Private3415Root(url.AbsoluteUri)&&Private3415Root(existing.AbsoluteUri);
+      var b=separatePrivateRoots?await PageAction(other,"private3415Peer",new{token=peer}):await PageAction(other,"fresh",new{token=peer,sending=false,joining=t==null});
       if(view==sibling||!a.ContainsKey("ok")||!true.Equals(a["ok"])||!b.ContainsKey("ok")||!true.Equals(b["ok"])||
          !tabs.ContainsKey(id)||!tabs.ContainsKey(other)||tabs[id]!=view||tabs[other]!=sibling||
          view.CoreWebView2.Source!=url.AbsoluteUri||sibling.CoreWebView2.Source!=existing.AbsoluteUri)
         throw new Exception("此网页与另一个会话冲突。请为本群打开独立的新聊天，点击输入框后接入。");
     }
   }
+  async Task<object> Private3415AutoBind(string id,bool fixtureSetup=false){
+    if(Private3415Busy())throw new Exception("正在新建独立对话，请等待或取消。");
+    if(fixtureSetup&&(!test||!fixture))throw new Exception("测试专用入口。");
+    if(tokens.ContainsKey(id)){
+      // A previously confirmed live token may only be checked, never replaced by
+      // selecting a different conversation. Existing behavior for groups remains.
+      try{await CheckDestination(id);await PageAction(id,"check",new{token=tokens[id]});Emit(new{@event="bind",id=id,automatic=true});return true;}
+      catch{InvalidateBinding(id);throw;}
+    }
+    if(!fixtureSetup&&!Private3415IsGroup(id))throw new Exception("主聊天及已有独立私聊需自行选择官网会话，再手动接入。");
+    LoginState st;
+    if(!visits.TryGetValue(id,out st)||!Current(st)||st.Area!="editor")throw new Exception("请核对网页是否已登录。");
+    await CheckDestination(id);
+    string token=Guid.NewGuid().ToString("N");int step=st.Step;
+    await PageAction(id,"auto",new{token=token});
+    if(!Current(st)||st.Step!=step||st.Area!="editor")throw new Exception("页面已经变化，请手动接入。");
+    await CheckDestination(id);
+    if(!Current(st)||st.Step!=step||st.Area!="editor")throw new Exception("接入期间页面发生变化。");
+    if(!tokens.ContainsKey(id)){tokens[id]=token;Private3415RecordBinding(id);Emit(new{@event="bind",id=id,automatic=true});}
+    return true;
+  }
+  async Task<object> Private3415ManualBind(string id,bool fixtureSetup=false){
+    if(Private3415Busy())throw new Exception("正在新建独立对话，请等待或取消。");
+    if(fixtureSetup&&(!test||!fixture))throw new Exception("测试专用入口。");
+    Microsoft.Web.WebView2.WinForms.WebView2 view;LoginState st;string owner;
+    if(!tabs.TryGetValue(id,out view)||view==null||view.IsDisposed||!owners.TryGetValue(id,out owner)||!visits.TryGetValue(id,out st)||!Current(st)||!IsChat(view.CoreWebView2.Source)||st.Area=="form"||st.Area=="failed"||(!fixtureSetup&&(shown!=id||!pane.Visible||!view.Visible)))
+      throw new Exception("请先手动打开并选择该账号的官网聊天页。");
+    if(!fixtureSetup&&(active||awaitingReply.ContainsKey(id)))throw new Exception("请等待正在进行的任务结束。");
+    long version=openVersion;int step=st.Step;string source=view.CoreWebView2.Source;
+    Func<bool> same=()=>Current(st)&&tabs.ContainsKey(id)&&tabs[id]==view&&owners.ContainsKey(id)&&owners[id]==owner&&
+      st.Step==step&&view.CoreWebView2.Source==source&&(fixtureSetup||openVersion==version&&shown==id&&pane.Visible&&view.Visible);
+    await CheckDestination(id);if(!same())throw new Exception("页面已变化，请重新手动确认。");
+    string token=Guid.NewGuid().ToString("N");
+    await PageAction(id,"bind",new{token=token});
+    if(!same()){InvalidateBinding(id);throw new Exception("页面已变化，请重新手动确认。");}
+    tokens[id]=token;Private3415RecordBinding(id);Emit(new{@event="bind",id=id});return true;
+  }
   partial void Relay(){
-    handlers["autoBind"]=async a=>{
-      var id=Key(a);
-      if(tokens.ContainsKey(id)){
-        try{
-          await CheckDestination(id);
-          await PageAction(id,"check",new{token=tokens[id]});
-          Emit(new{@event="bind",id=id,automatic=true});return true;
-        }catch{InvalidateBinding(id);throw;}
-      }
-      LoginState st;
-      if(!visits.TryGetValue(id,out st)||!Current(st)||st.Area!="editor")throw new Exception("请核对网页是否已登录。");
-      await CheckDestination(id);
-      string token=Guid.NewGuid().ToString("N");
-      int step=st.Step;
-      await PageAction(id,"auto",new{token=token});
-      if(!Current(st)||st.Step!=step||st.Area!="editor")throw new Exception("页面已经变化，请手动接入。");
-      await CheckDestination(id);
-      if(!Current(st)||st.Step!=step||st.Area!="editor")throw new Exception("接入期间页面发生变化。");
-      if(!tokens.ContainsKey(id)){
-        tokens[id]=token;
-        Emit(new{@event="bind",id=id,automatic=true});
-      }
-      return true;
-    };
-    handlers["bind"]=async a=>{
-      string id=Key(a),token=Guid.NewGuid().ToString("N");
-      await CheckDestination(id);InvalidateBinding(id);
-      await PageAction(id,"bind",new{token=token});tokens[id]=token;
-      Emit(new{@event="bind",id=id});return true;
-    };
+    handlers["autoBind"]=a=>Private3415AutoBind(Key(a));
+    if(test&&fixture)handlers["bind"]=a=>Private3415ManualBind(Key(a),true);
     handlers["checkReply"]=async a=>{
       string id=Key(a),code=Str(a,"code");
       if(!Regex.IsMatch(code,@"\A[A-F0-9]{12}\z")||!owners.ContainsKey(id)||owners[id]!=Str(a,"profile"))

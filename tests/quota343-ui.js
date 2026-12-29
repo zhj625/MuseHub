@@ -1,6 +1,6 @@
 // --quota343 only: exercise real native bind events, not direct JS queue injection.
 async function quota343UiChecks(){
- const init=await call('init');assert(mode==='--quota343'&&init.version==='3.4.14','3.4.3 isolated automatic reader mode');
+ const init=await call('init');assert(mode==='--quota343'&&init.version==='3.4.15','3.4.3 isolated automatic reader mode');
  await home();await call('ui340Resize',{preset:'wide'});navigate('accounts');
  const [a,b,c]=db.accounts,card=x=>$('#main [data-quota341-key="'+x.id+'"]');
  assert(card(c).textContent.includes('待确认接入后自动读取'),'not connected account explains missing allowance without numeric claim');
@@ -18,7 +18,7 @@ async function quota343UiChecks(){
  try{
    // Hold the local quota worker busy while native auto-bind events arrive. No fake linked flag or queue call.
    quota342Pending=true;
-   for(const x of [a,b,c]){await open(x);await call('autoBind',{id:x.id});}
+   for(const x of [a,b,c]){await open(x);await call('testFixtureBind',{id:x.id,automatic:'1'});}
    await call('batchFixture',{id:a.id,scene:'draft'});
    await call('hide');navigate('accounts');
    assert(linked.has(a.id)&&linked.has(b.id)&&linked.has(c.id),'actual host binding applied');
@@ -41,7 +41,7 @@ async function quota343UiChecks(){
    assert(health.attempts.every(x=>Object.keys(x).every(k=>['ordinal','timestamp','trigger','attempted','phase','result','reason','metricKind','validated','cacheCommitted','cacheResult'].includes(k))),'health contains only safe enums/timestamps');
    await shot('official');manageAccount(b);assert($('#quota343Status').textContent.includes('最近尝试'),'account failure detail includes actual last try');await shot('failed');
    const before=ops.length,failedAt=b.quota343Attempt.at;
-   await call('autoBind',{id:b.id});await sleep(450);
+   await call('testFixtureBind',{id:b.id,automatic:'1'});await sleep(450);
    assert(ops.length===before&&b.quota343Attempt.at===failedAt,'bind duplicate does not retry failure');
    const capped=await native('quota343Auto',{id:c.id,slot:c.id,trigger:'startup'});
    assert(capped.status==='limit','native independently enforces two startup attempts for genuinely bound third slot');

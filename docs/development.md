@@ -1,4 +1,4 @@
-# MuseHub 3.4.14 开发与测试
+# MuseHub 3.4.15 开发与测试
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 
@@ -46,6 +46,8 @@ Windows x64、.NET Framework 4.8、PowerShell 5.1，安装 Microsoft Edge WebVie
 .\app\MuseHub.exe --quota345
 .\app\MuseHub.exe --quota346
 .\app\MuseHub.exe --quota347
+.\app\MuseHub.exe --private3415
+.\app\MuseHub.exe --private3415-storage
 ```
 
 所有上述模式均在 build/sandbox 独立本机数据目录。不要同时执行同一个模式。模式保留历史名称，以回归既有行为；--quota347 包含当前实际本地同源合成订阅读取、账号/队列与按钮、周额度与额外字段隔离、日期-only、取消及旧权限。模拟成功不代表真实官网保证可用。真实服务读、发送和订阅必须仅在用户合法授权范围内，不能以真实账号作为常规开发测试。
@@ -71,6 +73,9 @@ node tests/quota345-node.js
 node tests/quota346-node.js
 node tests/quota347-node.js
 node tests/history33-node.js
+node tests/privateSessions-model-node.js
+node tests/privateSessions-recovery-node.js
+node tests/private3415-bridge-node.js
 ```
 
 差分测试需要另建未修改的公开 v3.3.0 基线源码，指定实际可用路径，不需要旧 EXE、浏览器资料或任何真实数据。
@@ -95,3 +100,14 @@ node tests/lean33-perf-contracts.js
 ### 3.4.14 定向回归
 
 resource33-node.js 与 --product33 验证共享只读探针超时、再次显式查询、旧迟到结果和窗口关闭；quota347-node.js 与 --quota347 验证同页短租约的已加载公开静态资源集合不变条件、未发请求时的精确预约撤销、已发或未确定时不撤销及不写错误缓存。所有这些都是隔离合成测试；不改变既有官网订阅读取协议、Windows启动设置或其他业务。
+
+### 3.4.15 独立私聊安全门
+
+--private3415 使用本地模拟官网控件，验证主聊天不自动新建或接入、新会话独立网页槽、新空白页面（允许尚无服务端 ID）、身份及重复保护、取消、异常、保存失败、接入未确认、群聊和原主草稿/历史保护。--private3415-storage 验证本地 v4 密文持久化、拒绝旧保存/旧恢复/高版本覆盖、兼容恢复。Node 专项验证独立会话模型、旧备份保留新增子会话和跨账号权限。要同时复现旧版迁移明确拒绝 v4，请使用独立的 v3.4.14 源码工作树并将其 src 路径传给恢复专项：
+
+```powershell
+git worktree add --detach ..\MuseHub-baseline-v3.4.14 v3.4.14
+node tests/privateSessions-recovery-node.js ..\MuseHub-baseline-v3.4.14\src
+```
+
+该可选旧版源码对照无需真实数据或旧 EXE。只使用合成数据，不访问真实账号或发送真实消息。

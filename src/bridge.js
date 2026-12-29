@@ -32,6 +32,104 @@ function musePage(action, arg) {
     return {ok:true,reason:'verified'};
   }
 
+
+  // Independent private-session action. Only the new controller is inspected or clicked.
+  // No history text, credentials, URL, editor content or action identifiers leave the page.
+  if(action.startsWith('private3415')){
+    const leaseKey='__musehubPrivateSession3415';
+    const oldLease=window[leaseKey];
+    const strictBoxes=()=>[...document.querySelectorAll('textarea,[contenteditable=true],[contenteditable=plaintext-only],[contenteditable=""]')].filter(el=>editable(el)&&!el.parentElement?.isContentEditable);
+    const uniqueEditor=()=>{const b=strictBoxes(),s=b.filter(x=>/muse|message|prompt|chat|composer|ask|消息|询问|发言|输入|聊天|提问/i.test(label(x)));return b.length===1&&s.length===1?s[0]:null};
+    const historyPresent=()=>!!document.querySelector('article,[data-message-id],[data-message-author-role],[role=log] > *,[data-testid*=message-row],[data-testid*=conversation-turn],main [class*=message-row],main > p');
+    const blocked=()=>[...document.querySelectorAll('input[type=password],input[type=email],input[type=tel],input[autocomplete~="username"],input[autocomplete=one-time-code],input[aria-label="Mobile number or email" i],input[placeholder="Mobile number or email" i],iframe[src*="challenge"],iframe[src*="captcha"],[role=dialog],dialog[open],[aria-modal=true],[aria-busy=true],[role=progressbar],progress')].some(x=>visible(x));
+    const noDraft=el=>!!el&&!(el.isContentEditable?el.innerText:el.value).trim()&&![...document.querySelectorAll('input[type=file]')].some(x=>x.files?.length);
+    const rootPath=()=>/^\/(?:chat\/?|new\/?|chat\/new\/?)?$/.test(location.pathname)&&!location.search&&!location.hash;
+    const permanentPath=()=>/^\/chat\/[A-Za-z0-9_-]{1,128}\/?$/.test(location.pathname)&&!rootPath()&&!location.search&&!location.hash;
+    const fresh=()=>{const e=uniqueEditor();return !!(e&&noDraft(e)&&!historyPresent()&&!blocked()&&(rootPath()||permanentPath())&&document.readyState!=='loading')};
+    const nonce=String(arg?.lease||'');
+    const validNonce=/^[a-f0-9]{32}$/.test(nonce);
+    const cleanup=l=>{if(!l)return;for(const event of ['pointerdown','keydown','beforeinput','input','compositionstart','wheel','touchstart'])document.removeEventListener(event,l.onInput,true);if(window[leaseKey]===l)delete window[leaseKey];};
+    const createLease=(oldEditor,source)=>{
+      const l={nonce,oldEditor,source,clicked:false,menu:false,interrupted:false,until:Date.now()+28000,readyTarget:null,readyHref:null};
+      l.onInput=e=>{if(e.isTrusted)l.interrupted=true};
+      for(const event of ['pointerdown','keydown','beforeinput','input','compositionstart','wheel','touchstart'])document.addEventListener(event,l.onInput,true);
+      window[leaseKey]=l;return l;
+    };
+    const current=l=>!!(l&&l.nonce===nonce&&!l.interrupted&&Date.now()<=l.until);
+    const named=(node,names)=>{
+      const declared=[node.getAttribute('aria-label'),node.getAttribute('title')].filter(Boolean).map(x=>x.trim().replace(/\s+/g,' ').toLowerCase());
+      const visibleText=(node.textContent||'').trim().replace(/\s+/g,' ').toLowerCase();
+      return declared.length>0&&declared.every(x=>names.includes(x))&&(!visibleText||names.includes(visibleText));
+    };
+    const controls=names=>[...document.querySelectorAll('button,[role=button]')].filter(el=>{
+      if(!visible(el)||el.disabled||el.getAttribute('aria-disabled')==='true'||el.closest('article,[data-message-id],[data-message-author-role],[role=log],form,dialog,[aria-modal=true],li,[role=listitem],[role=treeitem],[data-conversation-id],[data-chat-id],[data-testid*=conversation-row],[data-testid*=conversation-item],[data-testid*=chat-item],[data-testid*=history-item]'))return false;
+      if(!el.closest('nav,aside,header,[role=navigation],[role=menu]'))return false;
+      if(el.matches('a,[href],[target],[formaction],[type=submit],[data-url],[data-href],[data-route],[data-path]')||!named(el,names))return false;
+      for(let n=el;n&&n!==document.body;n=n.parentElement){const st=getComputedStyle(n);if(st.visibility==='hidden'||st.display==='none'||Number(st.opacity)===0)return false;}
+      const r=el.getBoundingClientRect(),x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)),hit=document.elementFromPoint(x,y);
+      return !!(hit&&(hit===el||el.contains(hit)));
+    });
+    const newNames=['new chat','new conversation','new side chat','start a new chat','新建对话','新建聊天','新对话','新开对话','新建侧边对话','新建侧聊','新聊天'];
+    const menuNames=['menu','conversation menu','chat menu','chat history','菜单','聊天菜单','对话菜单','聊天历史','对话历史'];
+    const clickNew=l=>{
+      if(!current(l)||l.clicked||blocked()||!noDraft(uniqueEditor()))return {status:'blocked'};
+      const controlsFound=controls(newNames);
+      if(controlsFound.length!==1)return {status:controlsFound.length?'ambiguous':'missing'};
+      l.clicked=true;controlsFound[0].click();return {status:'clicked'};
+    };
+    if(action==='private3415Peer'){
+      // Same URL peers are safe only when the existing independently bound landing
+      // is still fresh and never used for a send. Do not read peer input values.
+      return {ok:!!(bound&&arg.token&&bound.token===arg.token&&bound.href===location.href&&bound.target===uniqueEditor()&&bound.fresh&&!bound.turn&&!bound.owned&&rootPath()&&!historyPresent()&&!blocked())};
+    }
+    if(!validNonce)return {status:'invalid'};
+    if(action==='private3415Release'){
+      if(oldLease&&oldLease.nonce===nonce)cleanup(oldLease);
+      return {status:'released'};
+    }
+    if(action==='private3415Begin'){
+      if(oldLease)return {status:'busy'};
+      const editor=uniqueEditor();
+      if(!editor||blocked()||!noDraft(editor)||document.readyState==='loading')return {status:'blocked'};
+      const direct=controls(newNames);
+      if(direct.length>1)return {status:'ambiguous'};
+      const l=createLease(editor,location.href);
+      if(direct.length===1)return clickNew(l);
+      const menus=controls(menuNames).filter(x=>x.getAttribute('aria-expanded')==='false'||(x.getAttribute('aria-haspopup')==='menu'&&x.getAttribute('aria-expanded')!=='true'));
+      if(menus.length!==1){cleanup(l);return {status:menus.length?'ambiguous':'missing'};}
+      l.menu=true;menus[0].click();return {status:'menu'};
+    }
+    if(action==='private3415NewDocument'){
+      // Native alone admits this path after an acknowledged click, distinct
+      // NavigationId/source, and complete document in the isolated controller.
+      if(oldLease||!fresh())return {status:'blocked'};
+      const l=createLease(null,'');l.clicked=true;l.readyTarget=uniqueEditor();l.readyHref=location.href;
+      return {status:'ready',hasServerIdentity:permanentPath()};
+    }
+    if(!current(oldLease))return {status:oldLease&&oldLease.interrupted?'cancelled':'missing'};
+    if(action==='private3415Choose'){
+      if(!oldLease.menu||oldLease.clicked||location.href!==oldLease.source||uniqueEditor()!==oldLease.oldEditor)return {status:'blocked'};
+      return clickNew(oldLease);
+    }
+    if(action==='private3415Check'){
+      if(!oldLease.clicked)return {status:'waiting'};
+      if(blocked())return {status:'blocked'};
+      const e=uniqueEditor();
+      if(e&&e!==oldLease.oldEditor&&!oldLease.oldEditor?.isConnected&&location.href!==oldLease.source&&fresh()){
+        if(oldLease.readyTarget&&(oldLease.readyTarget!==e||oldLease.readyHref!==location.href))return {status:'changed'};
+        oldLease.readyTarget=e;oldLease.readyHref=location.href;
+        return {status:'ready',hasServerIdentity:permanentPath()};
+      }
+      if(oldLease.readyTarget&&oldLease.readyTarget===e&&oldLease.readyHref===location.href&&fresh())return {status:'ready',hasServerIdentity:permanentPath()};
+      return {status:'waiting'};
+    }
+    if(action==='private3415Bind'){
+      if(!oldLease.clicked||!oldLease.readyTarget||oldLease.readyTarget!==uniqueEditor()||oldLease.readyHref!==location.href||!fresh()||!arg.token)return {status:'changed'};
+      window[key]={target:oldLease.readyTarget,href:location.href,token:arg.token,fresh:rootPath()};
+      cleanup(oldLease);return {status:'bound',hasServerIdentity:permanentPath()};
+    }
+    return {status:'invalid'};
+  }
   if (action==='read') {
     if(!/^[A-F0-9]{12}$/.test(arg.code))return {error:'回合标记无效。'};
     // No untagged discussion, previous chat or surrounding page text is returned.

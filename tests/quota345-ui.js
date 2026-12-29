@@ -1,12 +1,12 @@
 // --quota345 only: anonymous comparison of real fixture controllers and normal synthetic website UI.
 async function quota345UiChecks(){
- const init=await call('init');assert(mode==='--quota345'&&init.version==='3.4.14','3.4.7 isolated reader mode');
+ const init=await call('init');assert(mode==='--quota345'&&init.version==='3.4.15','3.4.7 isolated reader mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;
  a.name=b.name='同名隔离账号';
  const native=call,seen=[];const card=x=>$('#main [data-quota341-key="'+x.id+'"]');
  const shot=async screen=>{await sleep(100);await native('quota345Capture',{screen})};
- const open=async x=>{await openMember(direct(x.id),x.id);await native('testTab',{id:x.id,path:'1'});const p=await native('prepare',{id:x.id,profile:x.id});assert(p.area==='editor','fixture editor ready');await native('autoBind',{id:x.id})};
+ const open=async x=>{await openMember(direct(x.id),x.id);await native('testTab',{id:x.id,path:'1'});const p=await native('prepare',{id:x.id,profile:x.id});assert(p.area==='editor','fixture editor ready');await native('testFixtureBind',{id:x.id,automatic:'1'})};
  const override=scene=>native('quota345PerturbFixture',{id:cid,scene});
  call=async(op,args={})=>{
   if(op==='quota343Auto'){seen.push(args.id);return native(op,{...args,case:args.id===bid?'public-login':'direct-settings-expand'});}

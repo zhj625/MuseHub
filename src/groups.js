@@ -42,6 +42,7 @@ function groupEditor(existing=null){
  })
 }
 async function sleepSlot(k){
+ if(typeof privateSessionBusy==='function'&&privateSessionBusy()&&slots.get(k)?.account===privateSessionPending.accountId)throw Error('该账号正在新建独立会话，请稍候或取消。');
  if(typeof dispatch31Holding==='function'&&dispatch31Holding(null,k))throw Error('该网页仍在结束上一轮发送，请稍后再试。');
  // Prevent new dispatch while the host asynchronously closes this page.
  const wasLinked=linked.delete(k);
