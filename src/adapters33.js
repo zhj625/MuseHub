@@ -1,9 +1,10 @@
 // 3.3 transport contracts. These describe the existing routes, not a service health probe.
+function adapter33Contract(kind,label,overrides={}){return Object.freeze({kind,label,send:'none',receipt:'none',readBack:'none',attachments:'none',scheduled:false,preview:'none',model:'unknown',identity:'unknown',...overrides})}
 const adapter33Contracts=Object.freeze({
- 'browser-muse':Object.freeze({kind:'browser-muse',label:'Muse 网页',send:'automatic',receipt:'turn-marker',readBack:'verified-marker',attachments:'existing-web-upload',scheduled:true,preview:'marked-local-preview',model:'unknown',identity:'not-independently-verified'}),
- 'openai-compatible':Object.freeze({kind:'openai-compatible',label:'OpenAI 兼容文字接口',send:'automatic',receipt:'response-body',readBack:'none',attachments:'none',scheduled:false,preview:'none',model:'configured-unverified',identity:'not-applicable'}),
- 'manual':Object.freeze({kind:'manual',label:'手动接力',send:'manual',receipt:'human-evidence',readBack:'none',attachments:'none',scheduled:false,preview:'none',model:'unknown',identity:'not-independently-verified'}),
- 'unsupported':Object.freeze({kind:'unsupported',label:'不可用',send:'none',receipt:'none',readBack:'none',attachments:'none',scheduled:false,preview:'none',model:'unknown',identity:'unknown'})
+ 'browser-muse':adapter33Contract('browser-muse','Muse 网页',{send:'automatic',receipt:'turn-marker',readBack:'verified-marker',attachments:'existing-web-upload',scheduled:true,preview:'marked-local-preview',identity:'not-independently-verified'}),
+ 'openai-compatible':adapter33Contract('openai-compatible','OpenAI 兼容文字接口',{send:'automatic',receipt:'response-body',model:'configured-unverified',identity:'not-applicable'}),
+ 'manual':adapter33Contract('manual','手动接力',{send:'manual',receipt:'human-evidence',identity:'not-independently-verified'}),
+ 'unsupported':adapter33Contract('unsupported','不可用')
 });
 const adapter33Grants=new WeakMap();
 function adapter33Capabilities(kind){return adapter33Contracts[kind]||adapter33Contracts.unsupported}

@@ -18,12 +18,13 @@ function roles32Migrate(o){
  if(!Object.prototype.hasOwnProperty.call(o,'roles32'))o.roles32={schema:1,templates:[]};
  roles32Validate(o.roles32);return o
 }
-function roles32Merge(next,current){
- const a=roles32Migrate(structuredClone(next)).roles32,b=roles32Migrate(structuredClone(current)).roles32;
+function mergeLocalTemplates(next,current,key,migrate,validate){
+ const a=migrate(structuredClone(next))[key],b=migrate(structuredClone(current))[key];
  const map=new Map(a.templates.map(t=>[t.id,t]));
  for(const t of b.templates){const p=map.get(t.id);if(!p||t.updatedAt>=p.updatedAt)map.set(t.id,t)}
- next.roles32=roles32Validate({schema:1,templates:[...map.values()]});return next
+ next[key]=validate({schema:1,templates:[...map.values()]});return next
 }
+function roles32Merge(next,current){return mergeLocalTemplates(next,current,'roles32',roles32Migrate,roles32Validate)}
 function roles32GroupReady(c){
  if(!c?.group||byId(c.id)!==c||c.ids.length<2||!c.ids.every(id=>find(id)))return false;
  if(jobs.has(c.id)||preparing.has(c.id)||checking.has(c.id))return false;

@@ -108,23 +108,18 @@ function dispatch31(accountId,slotId,run,canStart,action,onQueued){
     }
   })
 }
-function cancelDispatch31(run){
-  if(!dispatch31RunObject(run))return 0;
-  const s=dispatch31State;s.cancelled.add(run);
+function dropDispatch31Run(run,reason,cancel){
+  if(!dispatch31RunObject(run)||(!cancel&&!run.paused))return 0;
+  const s=dispatch31State;if(cancel)s.cancelled.add(run);
   let count=0;
-  for(const e of [...s.queue])if(e.run===run&&dispatch31Drop(e,'本轮已停止，未开始发送。'))count++;
+  for(const e of [...s.queue])if(e.run===run&&dispatch31Drop(e,reason))count++;
   dispatch31Drain();
   return count
 }
+function cancelDispatch31(run){return dropDispatch31Run(run,'本轮已停止，未开始发送。',true)}
 // Pause rejects only the current queued work; later explicit resume may enqueue
 // fresh work on the same run. Caller must set run.paused first.
-function pauseDispatch31(run){
-  if(!dispatch31RunObject(run)||!run.paused)return 0;
-  let count=0;
-  for(const e of [...dispatch31State.queue])if(e.run===run&&dispatch31Drop(e,'本轮已暂停，未开始发送。'))count++;
-  dispatch31Drain();
-  return count
-}
+function pauseDispatch31(run){return dropDispatch31Run(run,'本轮已暂停，未开始发送。',false)}
 function dispatch31Stats(){
   const s=dispatch31State;
   return {queued:s.queue.length,active:s.active,peak:s.peak}

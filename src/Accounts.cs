@@ -55,13 +55,9 @@ partial class Hub {
   // Keep this session's last controller alive on about:blank. Never read or copy real cookies.
   readonly Dictionary<string,WebView2> idleProfiles=new Dictionary<string,WebView2>();
   readonly Dictionary<string,string> owners=new Dictionary<string,string>();
-  void WarmView(WebView2 v){
-    if(v.Parent!=renderArea){v.Visible=false;renderArea.Controls.Add(v);}
-    v.TabStop=false;v.Visible=true;v.BringToFront();
-  }
-  void PresentView(WebView2 v){
-    if(v.Parent!=browserArea){v.Visible=false;browserArea.Controls.Add(v);}
-    v.TabStop=true;v.Visible=true;v.BringToFront();
+  void DisplayView(WebView2 v,Panel parent,bool tabStop){
+    if(v.Parent!=parent){v.Visible=false;parent.Controls.Add(v);}
+    v.TabStop=tabStop;v.Visible=true;v.BringToFront();
   }
   async Task<WebView2> OpenTab(string id,string account=null,bool background=false){
     if(tabs.ContainsKey(id)){
@@ -73,7 +69,7 @@ partial class Hub {
     if(!loading.Add(id))throw new Exception("账号正在打开，请稍候。");
     WebView2 view=new WebView2{Dock=DockStyle.Fill,Visible=false};
     if(!pane.Visible)FitBrowser();
-    if(background)WarmView(view);else browserArea.Controls.Add(view);
+    if(background)DisplayView(view,renderArea,false);else browserArea.Controls.Add(view);
     if(!background&&!pane.Visible)view.Size=new Size(Math.Max(480,pane.Width-8),Math.Max(340,ClientSize.Height-150));
     try{
       var opts=env.CreateCoreWebView2ControllerOptions();opts.ProfileName="Muse_"+account;
@@ -141,7 +137,7 @@ partial class Hub {
       shown=id;alias=Str(a,"name");wide=false;
       FitBrowser();pane.Visible=true;
       foreach(var item in tabs)if(item.Value.Parent==browserArea&&item.Key!=id)item.Value.Visible=false;
-      PresentView(v);
+      DisplayView(v,browserArea,true);
       var shownState=visits[id];
       if(shownState.Area=="failed")shownState.NextCheck=true;
       RepaintPage(shownState);Emit(new{@event="dock",id=id});return true;

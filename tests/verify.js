@@ -83,7 +83,7 @@ async function checkFeatures(which){
     hasMuse('.face');
     $('[data-delaccount]').click();await sleep(150);await call('capture',{screen:'remove'});
     assert(document.activeElement===$('#dismiss')&&$('#popup').textContent.includes('产品讨论群'),'focus on cancel and show impact');
-    return endTest('PASS project artwork, inbox, six destinations, switching private drafts and group view');
+    return endTest('PASS project artwork artwork, inbox, six destinations, switching private drafts and group view');
   }
   await home();await conversationTests();
 }

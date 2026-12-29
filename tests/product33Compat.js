@@ -70,8 +70,20 @@ async function product33CompatChecks(){
    for(const chat of [c])for(const m of chat.msgs)if(m.author==='me'&&m.targets?.length&&m.epoch===chat.epoch){const j=mockJobs.get(chat.id);rows.push({c:chat,p:m,j:j?.origin===m?j:null})}
    rows.sort((x,y)=>Number(!!y.j)-Number(!!x.j)||y.p.at-x.p.at);
    const optimized=history33TopTasks([c],mockJobs,50);
-   assert(optimized?.length===50&&optimized.every((v,i)=>v.c===rows[i].c&&v.p===rows[i].p&&v.j===rows[i].j),'top50 identical order, active and ties stable');
-   history33Performance.enabled=false;assert(history33TopTasks([c],mockJobs,50)===null,'disabled board uses legacy sort');history33Performance.enabled=true;
+   // The original near-ordered fixture stays intact: the baseline heap must
+   // match its full stable ordering, while the new natural-run detector must
+   // defer to that exact legacy sort (actual taskBoard equivalence is tested separately).
+   if(typeof history33NaturalOrder==='function')assert(optimized===null,'near ordered board uses legacy stable sort');
+   else assert(optimized?.length===50&&optimized.every((v,i)=>v.c===rows[i].c&&v.p===rows[i].p&&v.j===rows[i].j),'top50 identical order, active and ties stable');
+   // Keep the heap equality assertion on a genuinely shuffled data shape
+   // with stable ties and a real active item; do not mutate original history.
+   const randomChat={...c,msgs:c.msgs.map((m,i)=>({...m,at:i%8===0?42:(i*617)%997}))};
+   const randomJobs=new Map([[randomChat.id,{origin:randomChat.msgs[c.msgs.indexOf(scopedOrigin)]}]]),randomRows=[];
+   for(const m of randomChat.msgs)if(m.author==='me'&&m.targets?.length&&m.epoch===randomChat.epoch){const j=randomJobs.get(randomChat.id);randomRows.push({c:randomChat,p:m,j:j?.origin===m?j:null})}
+   randomRows.sort((x,y)=>Number(!!y.j)-Number(!!x.j)||y.p.at-x.p.at);
+   const randomOptimized=history33TopTasks([randomChat],randomJobs,50);
+   assert(randomOptimized?.length===50&&randomOptimized.every((v,i)=>v.c===randomRows[i].c&&v.p===randomRows[i].p&&v.j===randomRows[i].j),'shuffled top50 identical order, active and ties stable');
+   history33Performance.enabled=false;assert(history33TopTasks([c],mockJobs,50)===null&&history33TopTasks([randomChat],randomJobs,50)===null,'disabled board uses legacy sort');history33Performance.enabled=true;
 
    // 16/32 synthetic local scheduler actions (not pages and not network).
    // Suppress only the normal idle Host notification during this pure model

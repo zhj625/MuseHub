@@ -1,4 +1,4 @@
-# MuseHub 3.3.0 使用说明
+# MuseHub 3.3.1 使用说明
 
 完成[源码构建](../README.md#从源码运行)后，双击 `app\MuseHub.exe`；便携包请解压到新目录后运行 `Start-MuseHub.cmd`。已有安装升级仅替换 app 内对应的程序文件，保留原 data 及旧 app 副本。缺少 WebView2 Runtime 时按官方指引安装。首次启动后，在账号页逐个登录并完成网站要求的验证。账号、会话和网页版登录配置保存在此项目的本机数据目录。
 

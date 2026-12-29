@@ -26,12 +26,7 @@ function workflows32Migrate(o){
  if(!Object.prototype.hasOwnProperty.call(o,'workflows32'))o.workflows32={schema:1,templates:[]};
  workflows32Validate(o.workflows32);return o
 }
-function workflows32Merge(next,current){
- const a=workflows32Migrate(structuredClone(next)).workflows32,b=workflows32Migrate(structuredClone(current)).workflows32;
- const map=new Map(a.templates.map(t=>[t.id,t]));
- for(const t of b.templates){const p=map.get(t.id);if(!p||t.updatedAt>=p.updatedAt)map.set(t.id,t)}
- next.workflows32=workflows32Validate({schema:1,templates:[...map.values()]});return next
-}
+function workflows32Merge(next,current){return mergeLocalTemplates(next,current,'workflows32',workflows32Migrate,workflows32Validate)}
 function workflows32Capture(c,name){
  if(!roles32GroupReady(c))throw Error('群已变化或当前任务尚未结束。');
  const t={id:uid(),name:String(name??'').trim(),mode:c.kind,rounds:c.rounds,host:c.host||'',members:c.ids.slice(),

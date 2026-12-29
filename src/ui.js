@@ -55,13 +55,15 @@ function renderList(){
     const preview=screen==='people'||screen==='accounts'?`${a.group} · ${a.role}`:c.draft?'[草稿] '+c.draft:p?(p.author==='me'?'我：':p.author==='sys'?'':p.name+'：')+p.text:stateOf(c);
     return `<button class="item ${activeId===c.id&&screen==='inbox'?'active':''}" data-thread="${c.id}">${av(c)}<span class="mid"><span class="row"><b class="cut fill">${esc(nameOf(c))}</b>${c.pinned?icon('pin'):''}<small>${stamp(c.when)}</small></span><span class="row"><small class="cut fill">${screen==='accounts'?`<span data-state="${a.id}">${stateBadge(a.id)}</span>`:esc(preview)}</small>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span></span></button>`
   }).join('')||'<div class="blank">暂无匹配内容</div>';
-  $$('[data-thread]').forEach(b=>b.oncontextmenu=e=>{e.preventDefault();threadMenu(byId(b.dataset.thread))});
-  $$('[data-thread]').forEach(b=>b.onclick=()=>{
-    const c=byId(b.dataset.thread);
-    if(screen==='accounts')return manageAccount(find(c.ids[0]));
-    const hit=filter&&screen==='inbox'?c.msgs.findLast(p=>match(p.text)):null;
-    enter(c,hit?.id);
-    if(!c.group&&!hit&&!mode&&['待登录或验证','待确认','待接入','网页异常'].includes(directState(c.ids[0])))openMember(c,c.ids[0])
+  $$('[data-thread]').forEach(b=>{
+    b.oncontextmenu=e=>{e.preventDefault();threadMenu(byId(b.dataset.thread))};
+    b.onclick=()=>{
+      const c=byId(b.dataset.thread);
+      if(screen==='accounts')return manageAccount(find(c.ids[0]));
+      const hit=filter&&screen==='inbox'?c.msgs.findLast(p=>match(p.text)):null;
+      enter(c,hit?.id);
+      if(!c.group&&!hit&&!mode&&['待登录或验证','待确认','待接入','网页异常'].includes(directState(c.ids[0])))openMember(c,c.ids[0])
+    }
   })
 }
 function enter(c,hit){

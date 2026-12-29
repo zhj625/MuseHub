@@ -63,7 +63,7 @@ let resource33Probe=null,resource33Generation=0;
 function resource33ReadHost(){
  if(!resource33Probe){
    const probe=Promise.resolve().then(()=>call('resource33'));resource33Probe=probe;
-   probe.then(()=>{if(resource33Probe===probe)resource33Probe=null},()=>{if(resource33Probe===probe)resource33Probe=null});
+   const clear=()=>{if(resource33Probe===probe)resource33Probe=null};probe.then(clear,clear);
  }
  return resource33Probe;
 }
@@ -72,11 +72,12 @@ async function resource33Panel(){
  modal('本地资源诊断',resource33LocalHtml(snap)+'<div class="record"><h3>本机进程资源</h3><div id="resource33Host" role="status">读取中…</div></div>',btn('resource33Refresh','刷新',null,'primary'));
  act('resource33Refresh',resource33Panel);
  const box=$('#resource33Host');
+ const isCurrent=()=>generation===resource33Generation&&$('#popup')?.open&&$('#resource33Host')===box;
  let timer;
  try{
    const result=await Promise.race([resource33ReadHost(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),3500)})]);
-   if(generation===resource33Generation&&$('#popup')?.open&&$('#resource33Host')===box)box.innerHTML=resource33HostHtml(result);
+   if(isCurrent())box.innerHTML=resource33HostHtml(result);
  }catch{
-   if(generation===resource33Generation&&$('#popup')?.open&&$('#resource33Host')===box)box.innerHTML=resource33HostHtml(null)+'<p class="hint">本次未能取得主机采样，未估算未知资源值。</p>';
+   if(isCurrent())box.innerHTML=resource33HostHtml(null)+'<p class="hint">本次未能取得主机采样，未估算未知资源值。</p>';
  }finally{clearTimeout(timer)}
 }

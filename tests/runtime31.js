@@ -131,8 +131,25 @@ async function runtime31Checks(){
  }finally{call=nativeCall;unblock()}
  await until(()=>dispatch31Stats().active===0,'stopped local action settles');
  assert(!dispatch31Busy()&&!restoreBusy(),'actual settlement clears busy gate');
- await sleep(1000);
- assert(await findReplies(dm,late)===1,'late reply recovered once');
+ // Wait for this exact native fixture receipt, not an assumed timer order.
+ const lateReceipt=late.receipts[a];
+ assert(lateReceipt?.slot===dmSlot&&/^[A-F0-9]{12}$/.test(lateReceipt.code),'late fixture receipt identity');
+ const markerDeadline=Date.now()+8000;let markerTimer;
+ try{
+   const markerReady=await Promise.race([
+     (async()=>{
+       while(Date.now()<markerDeadline){
+         const r=await call('checkReply',{id:lateReceipt.slot,profile:a,code:lateReceipt.code});
+         if(r?.text)return true;
+         await sleep(35);
+       }
+       return false
+     })(),
+     new Promise(resolve=>{markerTimer=setTimeout(()=>resolve(false),8000)})
+   ]);
+   assert(markerReady,'late fixture complete marker not observed within 8s (before recovery)');
+ }finally{clearTimeout(markerTimer)}
+ assert(await findReplies(dm,late)===1,'late reply recovery failed after complete fixture marker');
  assert(await findReplies(dm,late)===0&&await count(dmSlot)===before+1,'read-only recovery does not resend');
  assert(dm.msgs.filter(m=>m.batch===late.id).length===1,'late reply deduplicated');
  const lateRun=ledger(db,dm,late);

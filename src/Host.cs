@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
@@ -14,15 +14,15 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("3.3.0.0")]
-[assembly: AssemblyFileVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.3.1.0")]
+[assembly: AssemblyFileVersion("3.3.1.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   static readonly string root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
   static string mode, data, report;
   static bool upgrade, runtime31, product32, product33, priorDataPresent;
-  const string AppVersion="3.3.0";
+  const string AppVersion="3.3.1";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}

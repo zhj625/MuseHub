@@ -14,7 +14,7 @@ partial class Hub {
       try{
         bool retry=existing&&Str(a,"retry")=="1"&&st.Area=="failed"&&!st.Locked&&!tokens.ContainsKey(id);
         if(retry&&shown!=id){
-          WarmView(v);
+          DisplayView(v,renderArea,false);
           await Task.Delay(test?150:750);
         }
         if(existing&&Current(st)&&!st.Initial&&!tokens.ContainsKey(id)&&IsChat(v.CoreWebView2.Source)){

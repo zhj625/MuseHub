@@ -49,3 +49,19 @@
 ## 贡献
 
 提交前检查 `git diff --cached` 中是否包含与改动无关的资料。只附模拟数据或经核对的最小复现。涉及发送逻辑时，应验证收件范围、停止、未确认送达和重复回复。涉及存储时，应验证原配置保留，且不会将网页登录信息或密钥导出。
+
+## 3.3.1 维护差分
+
+准备独立的、未修改的公开 3.3.0 源码目录，不需要旧 EXE、浏览器资料或真实数据。下列命令只运行合成 Node 源码契约。将 BASELINE 替换为该目录的实际路径。
+
+```powershell
+$baseline = 'BASELINE'
+node tests/lean33-contracts-node.js "$baseline/src" src
+node tests/lean33-dispatch-adapter-equivalence.js "$baseline"
+node tests/lean33-template-merge-equivalence.js "$baseline/src"
+$env:MUSEHUB_LEAN33_BASELINE_SRC = "$baseline/src"
+node tests/lean33-ui-resource-equivalence.js
+node tests/lean33-perf-contracts.js
+```
+
+模板/路径/秘密拒绝样例均是刻意构造的合成负例，不是用户记录或有效凭据。原 3.3 固定等待时序存在一次未确定原因的波动，3.3.1 改为只读精准回执最长 8 秒，保留一次恢复、再次 0、提交数和唯一性检查。原安全边界不变。纯重构净减 439 B；有序看板回退防退化 +925 B，总体 +486 B（按规范化生产源码统计），并非 50% 减码。不可把本机模拟速度解释为实际模型或网络性能。
