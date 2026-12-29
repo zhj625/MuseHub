@@ -1,12 +1,15 @@
 # MuseHub
 
+> 版本 3.0.1：已验收历史源码补发。GitHub Release 仅源码，不附带 EXE、私人图标、数据或私用便携包。文档所述便携包可从本目录公开源码自行构建。
+
+
 **在一个 Windows 窗口里管理多个 Muse 账号，随时从私聊切换到自选成员的群聊。**
 
 A Windows desktop client for separate Muse sign-ins, private chats and multi-agent group discussions. Built with C#, WebView2 and JavaScript. The interface is in Simplified Chinese.
 
 [使用说明](docs/usage.md) · [开发与测试](docs/development.md) · [版本记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-![MuseHub 私聊和群聊界面，使用本地模拟数据](docs/chat.png)
+当前版本：3.0.1。包含本地存储恢复保护与长聊天记录投递状态渲染优化。
 
 ## 试试两个人的讨论
 
@@ -26,16 +29,16 @@ A Windows desktop client for separate Muse sign-ins, private chats and multi-age
 
 ## 从源码运行
 
-需要 Windows x64、.NET Framework 4.8、64 位 Windows PowerShell 5.1 和 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。首次编译会从 NuGet 下载固定版本的 WebView2 SDK 并核验 SHA-256。请把项目放在当前用户可写的目录中。
+需要 Windows x64、.NET Framework 4.8、64 位 Windows PowerShell 5.1 和 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。默认离线构建，复用已有 app SDK 依赖或已缓存且校验 SHA-256 的固定版本 SDK。空白源码环境首次需要有意识地使用 `-FetchSdk` 获取固定版本；未指定此选项不会联网。请把项目放在当前用户可写的目录中。
 
 ```powershell
 git clone https://github.com/zhj625/MuseHub.git
 Set-Location MuseHub
-.\build.ps1
+.\build.ps1 -FetchSdk # 首次需要下载时；已有依赖用 -Offline
 .\app\MuseHub.exe
 ```
 
-也可以从 [Releases](https://github.com/zhj625/MuseHub/releases) 下载源码并解压。应用依赖 `app` 中的 DLL，启动时在项目根目录的 `data` 下创建本地数据。请保留目录结构。
+也可以从 [Releases](https://github.com/zhj625/MuseHub/releases) 获取已有版本。如果取得 3.0.1 Windows 便携 ZIP，请解压到全新目录，运行 `Start-MuseHub.cmd`。已有安装升级时先结束任务、正常退出并保留旧 `app` 副本，仅替换 `app` 中发布的六项文件，不覆盖 `data`。应用依赖 `app` 中的 DLL，启动时在项目根目录的 `data` 下创建本地数据。请保留目录结构。缺少 WebView2 Runtime 时应用给出官方安装指引，不会自动下载安装。
 
 ## 使用边界
 

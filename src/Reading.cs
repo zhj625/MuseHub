@@ -43,7 +43,7 @@ partial class Hub {
       if(f.Init(0x5F,0,IntPtr.Zero,out flags)<0)throw new Exception("无法初始化 PDF 文本筛选器。");
       for(int i=0;i<5000&&text.Length<24000&&f.GetChunk(chunk)==0;i++){
         if((Marshal.ReadInt32(chunk,8)&1)==0)continue;
-
+        
         while(text.Length<24000){
           uint n=4096;int r=f.GetText(ref n,buf);if(r<0||n==0||n>4096)break;
           text.Append(Marshal.PtrToStringUni(buf,(int)n));if(r!=0)break;

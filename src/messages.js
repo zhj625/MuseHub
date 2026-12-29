@@ -24,6 +24,14 @@ function ensureDirect(state){
     if(!state.chats.some(c=>!c.group&&c.ids[0]===a.id))state.chats.push(thread(false,[a.id]));
   }
 }
+// Only the host's exact missing-state sentinel may initialize a fresh profile.
+function decodeStartupState(raw){
+  if(raw==='')return null;
+  if(typeof raw!=='string')throw Error('本地数据读取异常，未初始化新账号，已保留原文件。');
+  let parsed;try{parsed=JSON.parse(raw)}catch{throw Error('本地数据格式异常，未初始化新账号，已保留原文件。');}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('本地账号配置异常，未初始化新账号，已保留原文件。');
+  return parsed;
+}
 function migrate(data){
   const original=data||{accounts:[0,1,2].map(makeAccount),library:[],history:[]};
   if(!Array.isArray(original.accounts)||original.accounts.some(x=>!/^[A-F0-9]{12}$/.test(x.id))||new Set(original.accounts.map(a=>a.id)).size!==original.accounts.length)throw Error('账号配置异常，已保留原文件。');

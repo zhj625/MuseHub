@@ -4,12 +4,30 @@ function reportTurn(c,j,id,code,stage,preview){
  const p=j.origin;
  p.delivery??={};p.delivery[id]=stage;
  if(stage==='正在发送'){
-   p.receipts??={};p.receipts[id]={code,slot:slot(c,id),at:Date.now()};
+   p.receipts??={};
+   // A deliberate retry must not erase the previous attempt's receipt.
+   if(p.receipts[id]){
+     p.receiptHistory??={};(p.receiptHistory[id]??=[]).push({...p.receipts[id]})
+   }
+   p.receipts[id]={code,slot:slot(c,id),at:Date.now(),outcome:'unknown'};
    p.status='发送中';j.attempt=true
  }
  if(stage==='等待回复')p.status='等待回复';
  if(preview)previews.set(code,preview);
  if(isLive(c,j))setPhase(c,j,stage)
+}
+// A legacy receipt without an explicit outcome is conservatively unknown.
+function deliveryUnknown(p,id){
+ const receipts=[p.receipts?.[id],...(p.receiptHistory?.[id]||[])].filter(Boolean);
+ return receipts.some(q=>!q.done&&q.outcome!=='not_sent')||/送达.{0,4}(未知|待核对|不确定)/.test(p.delivery?.[id]||'')
+}
+function deliveryFailure(p,id,code,error){
+ const q=p.receipts?.[id],detail=String(error?.message||error||'');
+ const notSent=detail.startsWith('[PROVIDER_NOT_SENT]');
+ const clean=detail.replace(/^\[PROVIDER_(?:NOT_SENT|DELIVERY_UNKNOWN)\]\s*/, '');
+ const attempted=q?.code===code;
+ if(attempted)q.outcome=notSent?'not_sent':'unknown';
+ return {label:(notSent?'未发送':attempted?'送达未知 · 待核对':'未发送')+' · '+clean.slice(0,128),detail:clean,unknown:attempted&&!notSent}
 }
 function activeDelivery(c,j){
  return [...new Set(j.plan)].map(id=>{
@@ -19,19 +37,19 @@ function activeDelivery(c,j){
       (v?'<div class="liveText">'+esc(v)+'</div>':'')
  }).join('')
 }
-function canRead(c,p,id){
+function canRead(c,p,id,index){
  const q=p.receipts?.[id];
- return !!(!find(id)?.provider&&q&&p.epoch===c.epoch&&c.ids.includes(id)&&slot(c,id)===q.slot&&!q.done&&
-   !c.msgs.some(m=>m.turn===q.code))
+ return !!(!find(id)?.provider&&q&&q.outcome!=='not_sent'&&p.epoch===c.epoch&&c.ids.includes(id)&&slot(c,id)===q.slot&&!q.done&&
+   !((index?deliveryRenderTurnSeen(c,q.code,index):null)??c.msgs.some(m=>m.turn===q.code)))
 }
 function markReceived(p,id){
- const q=p.receipts?.[id];if(q){q.done=true;previews.delete(q.code)}
+ const q=p.receipts?.[id];if(q){q.done=true;q.outcome='received';previews.delete(q.code)}
  p.delivery??={};p.delivery[id]='已回复';
  return q?.code
 }
-function readControls(c,p){
+function readControls(c,p,index){
  if(p.author!=='me'||jobs.has(c.id)||preparing.has(c.id))return '';
- const ids=c.ids.filter(id=>canRead(c,p,id));
+ const ids=c.ids.filter(id=>canRead(c,p,id,index));
  if(!ids.length)return '';
  return '<button class="pale findReply" data-find-reply="'+esc(p.id)+'">找回已有回复</button>'
 }

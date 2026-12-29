@@ -99,6 +99,28 @@ async function checkProviders(g,a,b,d){
  const k=slot(mixed,d);await openMember(mixed,d);await call('testTab',{id:k,path:'1',write:'1'});await call('bind',{id:k});await call('hide');
  await sendText(mixed,'独立答复');await idle(mixed);
  assert(mixed.msgs.length===3&&mixed.msgs.some(p=>p.author===m.id&&p.text==='模拟接口回复')&&mixed.msgs.some(p=>p.author===d),'mixed group');
+ // Same isolated provider gate: cancellation and uncertain delivery must never
+ // silently trigger another simulated submission.
+ const before=await call('providerFixture',{decision:'cancel'});
+ await sendText(mixed,'合成审批取消',{plan:[m.id,d],kind:'parallel'});await idle(mixed);
+ const cancelled=mixed.msgs.findLast(p=>p.author==='me');
+ const after=await call('providerFixture',{});
+ assert(after.approvals===before.approvals+1&&after.submits===before.submits&&after.exact,'exact preview, cancel zero provider submissions');
+ assert(cancelled.receipts[m.id].outcome==='not_sent'&&!deliveryUnknown(cancelled,m.id),'cancel explicitly not sent');
+ await call('providerFixture',{decision:'unknown'});
+ await sendText(mixed,'合成接口送达未知',{plan:[m.id,d],kind:'parallel'});await idle(mixed);
+ const uncertain=mixed.msgs.findLast(p=>p.author==='me'),unknown=await call('providerFixture',{});
+ assert(unknown.submits===after.submits+1&&unknown.exact&&uncertain.receipts[m.id].outcome==='unknown'&&deliveryUnknown(uncertain,m.id),'unknown receipt preserved; exactly one attempted submit');
+ retryMissing(mixed,uncertain);
+ assert(!$('[data-retry-id="'+m.id+'"]').checked&&!!$('#retryUnknownAck'),'unknown unchecked');
+ $('[data-retry-id="'+m.id+'"]').click();await $('#confirmRetry').onclick();
+ assert($('#err').textContent.includes('核对')&&(await call('providerFixture',{})).submits===unknown.submits,'unchecked acknowledgement prevents duplicate');
+ closePop();
+ const receiptCode=uncertain.receipts[m.id].code;
+ retryMissing(mixed,uncertain);$('[data-retry-id="'+m.id+'"]').click();$('#retryUnknownAck').click();
+ await $('#confirmRetry').onclick();await idle(mixed);
+ assert(uncertain.receiptHistory[m.id].some(q=>q.code===receiptCode&&q.outcome==='unknown')&&uncertain.receipts[m.id].outcome==='received','explicit retry retains previous unknown receipt');
+
 }
 async function checkTransfer(){
  const c=current(),n=db.library.length;

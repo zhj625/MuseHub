@@ -17,11 +17,11 @@
 在 Windows 桌面会话中执行下列命令。编译时请先退出当前项目目录里的运行实例，避免输出文件被锁定。
 
 ```powershell
-.\build.ps1
+.\build.ps1 -Offline # 已有依赖；空白环境首次需显式 -FetchSdk
 .\tests\check.ps1
 ```
 
-测试脚本会生成小型文档样例，依次启动 7 次隔离测试。每次通过独立的 `build\sandbox-*` 数据目录执行，日志和模拟截图写入 `build\`。不需要真实账号、Cookie 或接口密钥。PDF 测试需要本机的 Windows PDF 文本筛选器。
+测试脚本会生成小型文档样例，依次启动 8 次隔离测试。每次通过独立的 `build\sandbox-*` 数据目录执行，日志和模拟截图写入 `build\`。不需要真实账号、Cookie 或接口密钥。PDF 测试需要本机的 Windows PDF 文本筛选器。
 
 | 标志 | 验证范围 |
 | --- | --- |
@@ -32,8 +32,9 @@
 | `--batch` | 启动加载、私聊隔离、群聊发送、取消、部分重试和无回复处理 |
 | `--verify` | 预约、删除、恢复、群成员变更与本地资料 |
 | `--upgrade` | 实时预览、找回、并行、指挥官、话题、文档、模拟外部成员和离线交接 |
+| `--storage301` | 备份完整性、缺失和损坏状态保护、提交中断、文件冲突与恢复；不打开账号页面 |
 
-可另用 Node.js 22 或更高版本运行 `node tests/model.js`，检查数据迁移与账号 ID 稳定性。自动回归不访问真实 Muse 网页或外部模型。未列入回归的 `--login` 和 `--probe` 涉及联网，常规贡献无需运行。
+可另用 Node.js 22 或更高版本运行 `node tests/model.js`、`node tests/startup301-node.js` 和 `node tests/performance-benchmark.js`，检查数据迁移、启动保护与合成渲染输出一致性。自动回归不访问真实 Muse 网页或外部模型。未列入回归的 `--login` 和 `--probe` 涉及联网，常规贡献无需运行。
 
 ## 贡献
 

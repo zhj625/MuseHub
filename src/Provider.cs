@@ -1,4 +1,3 @@
-// External text providers are configured independently from website profiles.
 using System;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -37,29 +36,85 @@ partial class Hub {
     }catch{}
     throw new Exception("接口未返回可用的文字回复，未自动重发。");
   }
-  async Task<object> AskProvider(Obj a){
-    var config=ReadProvider(Key(a));
-    var uri=Endpoint(Str(config,"url"));string model=Str(config,"model"),prompt=Str(a,"prompt");
-    if(prompt.Length<1||prompt.Length>80000)throw new Exception("发送内容过长或为空。");
+  // Preview and submit use the same immutable local request values. The fixture
+  // exercises this boundary without opening a network client or storing prompts.
+  int providerFixtureApprovals=0,providerFixtureSubmits=0;
+  string providerFixtureDecision="yes";
+  bool providerFixtureExact=false;
+  string providerFixtureApprovalFingerprint="";
+  static string ProviderRequestFingerprint(Uri uri,string body){
+    using(var hash=SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(uri.AbsoluteUri+"\n"+body)));
+  }
+  bool ConfirmProvider(Uri uri,string model,string prompt,string body){
     if(test){
-      if(!upgrade||uri.Host!="example.invalid"||prompt.Contains("为客户端解析回复"))throw new Exception("离线测试不允许外部请求。");
+      providerFixtureApprovals++;
+      var request=js.Deserialize<Obj>(body);
+      var messages=(System.Collections.ArrayList)request["messages"];
+      providerFixtureExact=Str(request,"model")==model&&messages.Count==1&&
+        Str((Obj)messages[0],"role")=="user"&&Str((Obj)messages[0],"content")==prompt&&
+        uri.AbsoluteUri.EndsWith("/chat/completions",StringComparison.Ordinal);
+      providerFixtureApprovalFingerprint=ProviderRequestFingerprint(uri,body);
+      if(providerFixtureDecision=="cancel"){providerFixtureDecision="yes";providerFixtureApprovalFingerprint="";return false;}
+      return true;
+    }
+    using(var dialog=new Form()){
+      dialog.Text="外部接口发送确认";
+      dialog.StartPosition=FormStartPosition.CenterParent;
+      dialog.Width=760;dialog.Height=650;dialog.MinimizeBox=false;dialog.MaximizeBox=true;
+      var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(12)};
+      layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+      layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+      var info=new TextBox{ReadOnly=true,Multiline=true,WordWrap=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Height=118,
+        Text="目标 HTTPS 地址："+uri.AbsoluteUri+"\r\n模型："+model+" · "+prompt.Length+" 字符\r\n下方为本次完整发送内容。服务可能计费；已提交的请求无法撤回。"};
+      var tabs=new TabControl{Dock=DockStyle.Fill};
+      var readable=new TabPage("完整发送文字");
+      readable.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Both,WordWrap=true,Dock=DockStyle.Fill,MaxLength=0,Text=prompt});
+      var raw=new TabPage("实际 JSON 请求");
+      raw.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Both,WordWrap=false,Dock=DockStyle.Fill,MaxLength=0,Text=body});
+      tabs.TabPages.Add(readable);tabs.TabPages.Add(raw);
+      var controls=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,FlowDirection=FlowDirection.RightToLeft};
+      var cancel=new Button{Text="取消",DialogResult=DialogResult.Cancel,AutoSize=true};
+      var accept=new Button{Text="确认向该服务发送",DialogResult=DialogResult.Yes,AutoSize=true};
+      controls.Controls.Add(cancel);controls.Controls.Add(accept);
+      layout.Controls.Add(info,0,0);layout.Controls.Add(tabs,0,1);layout.Controls.Add(controls,0,2);
+      dialog.Controls.Add(layout);dialog.CancelButton=cancel;dialog.Shown+=(s,e)=>cancel.Focus();
+      return dialog.ShowDialog(this)==DialogResult.Yes;
+    }
+  }
+  async Task<object> AskProvider(Obj a){
+    Obj config;Uri uri;string model,prompt,body;
+    try{
+      config=ReadProvider(Key(a));uri=Endpoint(Str(config,"url"));
+      model=Str(config,"model");prompt=Str(a,"prompt");
+      if(prompt.Length<1||prompt.Length>80000)throw new Exception("发送内容过长或为空。");
+      if(test&&(!upgrade||uri.Host!="example.invalid"||prompt.Contains("为客户端解析回复")))throw new Exception("离线测试不允许外部请求。");
+      body=js.Serialize(new{model=model,stream=false,messages=new[]{new{role="user",content=prompt}}});
+    }catch(Exception ex){throw new Exception("[PROVIDER_NOT_SENT] "+ex.Message);}
+    if(!ConfirmProvider(uri,model,prompt,body))
+      throw new Exception("[PROVIDER_NOT_SENT] 已取消，本次接口请求未发送。");
+    if(test){
+      providerFixtureSubmits++;
+      providerFixtureExact=providerFixtureExact&&providerFixtureApprovalFingerprint==ProviderRequestFingerprint(uri,body);
+      providerFixtureApprovalFingerprint="";
+      // Reset simulated decision per request. No fixture pathway can perform HTTP.
+      var decision=providerFixtureDecision;providerFixtureDecision="yes";
+      if(decision=="unknown")throw new Exception("[PROVIDER_DELIVERY_UNKNOWN] 模拟超时，送达情况未知，未自动重发。");
       return ParseAnswer("{\"choices\":[{\"message\":{\"content\":\"模拟接口回复\"}}]}");
     }
-    if(MessageBox.Show(this,"将向 "+uri.IdnHost+" 的 "+model+" 发送本次请求（"+prompt.Length+" 字符）。可能含本话题近期消息、角色、群成员名、共享资料、知识条目和引用。该服务可能计费。确认发送？","外部接口确认",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
-      throw new Exception("已取消，本次接口请求未发送。");
-    using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false})){
-      client.Timeout=TimeSpan.FromSeconds(110);client.MaxResponseContentBufferSize=2097152;
-      client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",Str(config,"token"));
-      var body=js.Serialize(new{model=model,stream=false,messages=new[]{new{role="user",content=prompt}}});
-      try{
+    try{
+      using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false})){
+        client.Timeout=TimeSpan.FromSeconds(110);client.MaxResponseContentBufferSize=2097152;
+        client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",Str(config,"token"));
         using(var post=new StringContent(body,Encoding.UTF8,"application/json"))
         using(var response=await client.PostAsync(uri,post)){
           if(!response.IsSuccessStatusCode)throw new Exception("接口返回 HTTP "+(int)response.StatusCode+"。未重试，未跟随重定向。");
           return ParseAnswer(await response.Content.ReadAsStringAsync());
         }
-      }catch(TaskCanceledException){throw new Exception("接口超时，送达情况未知，请核对后再试。");}
-       catch(HttpRequestException){throw new Exception("接口请求未完成，请检查网络或返回大小。");}
-    }
+      }
+    }catch(TaskCanceledException){throw new Exception("[PROVIDER_DELIVERY_UNKNOWN] 接口超时，送达情况未知，请核对后再试。");}
+     catch(HttpRequestException){throw new Exception("[PROVIDER_DELIVERY_UNKNOWN] 接口请求未完成，请核对送达情况。未自动重发。");}
+     catch(Exception ex){throw new Exception("[PROVIDER_DELIVERY_UNKNOWN] "+ex.Message);}
   }
   void Providers(){
     handlers["providerSave"]=a=>{
@@ -80,5 +135,11 @@ partial class Hub {
       }catch{return Task.FromResult<object>(null);}
     };
     handlers["providerChat"]=AskProvider;
+    if(test&&upgrade)handlers["providerFixture"]=a=>{
+      var decision=Str(a,"decision");
+      if(decision=="yes"||decision=="cancel"||decision=="unknown")providerFixtureDecision=decision;
+      return Task.FromResult<object>(new{approvals=providerFixtureApprovals,submits=providerFixtureSubmits,exact=providerFixtureExact});
+    };
   }
 }
+

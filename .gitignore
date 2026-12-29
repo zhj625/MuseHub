@@ -52,3 +52,11 @@ node_modules/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Local archive, build receipts and publication staging
+/archive/
+/history-src/
+/public-pre340/
+/public-candidates/
+/final-qa/
+/artifacts/

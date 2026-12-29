@@ -24,7 +24,7 @@ async function branchWork(c,j,ids){
     if(slots.has(k))slots.get(k).used=Date.now()
    }catch(e){
     if(!isLive(c,j))return;
-    j.skipped=true;j.origin.delivery[id]=(j.origin.receipts?.[id]?.code===code?'待核对':'未发送')+' · '+e.message.slice(0,128)
+    j.skipped=true;j.origin.delivery[id]=deliveryFailure(j.origin,id,code,e).label
    }
    j.pos++;refresh(c);await write()
   }

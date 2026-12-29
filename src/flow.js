@@ -9,7 +9,7 @@ async function transmit(run,id,prompt,code,phase){
     phase('正在发送');await write();ensure();
     if(run.paused)throw Error('请求已暂停。');
     const answer=call('providerChat',{id:account,prompt});
-    phase('等待回复');const text=await answer;ensure();return text
+    phase('等待外发确认或回执');const text=await answer;ensure();return text
   }
   phase('检查输入框');
   await page(id,'check');ensure();
@@ -62,19 +62,19 @@ async function connect(c){
   if(!c.group)return openMember(c,c.ids[0]);
   return connectGroup(c)
 }
-function absentReplies(c,p){
+function absentReplies(c,p,index){
   if(!c.group||p.author!=='me'||p.epoch!==c.epoch||lockedGroup(c)||p.pending||p.needsTarget||
      !Array.isArray(p.targets)||!p.targets.length||!p.targets.every(id=>c.ids.includes(id))||
      !(p.status==='0 条回复'||p.failed||p.partial))return [];
-  const answered=new Set(c.msgs.filter(x=>x.batch===p.id&&!x.replaced).map(x=>x.author));
+  const answered=(index?deliveryRenderAuthors(c,p,index):null)??new Set(c.msgs.filter(x=>x.batch===p.id&&!x.replaced).map(x=>x.author));
   return [...new Set(p.targets)].filter(id=>!answered.has(id));
 }
 function messageState(p){
   return p.status==='0 条回复'?'未收到回复 · 请核对网页后重试':p.status
 }
-function deliveryUI(c,p){
+function deliveryUI(c,p,index){
   if(!c.group||p.author!=='me'||jobs.has(c.id)||preparing.has(c.id))return '';
-  const missing=absentReplies(c,p);
+  const missing=absentReplies(c,p,index);
   if(!missing.length)return '';
   const rows=missing.map(id=>esc(find(id).name)+' · '+esc(p.delivery?.[id]||'送达情况待核对')).join('<br>');
   return '<div class="missingReplies">'+rows+'<br><button type="button" class="pale" data-retry="'+esc(p.id)+'">重试未回复成员</button></div>'
@@ -84,12 +84,15 @@ function retryMissing(c,p){
   const missing=absentReplies(c,p);
   if(!missing.length)return notice('没有可重试的成员。');
   if(c.manual)return notice('本群处于手动接力模式，请在会话设置中关闭后重试。');
-  const labels=missing.map(id=>'<label class="member"><input type="checkbox" data-retry-id="'+esc(id)+'" checked>'+esc(find(id).name)+' · '+esc(connectionNote(c,id))+'</label>').join('');
+  const labels=missing.map(id=>'<label class="member"><input type="checkbox" data-retry-id="'+esc(id)+'" '+(deliveryUnknown(p,id)?'':'checked')+'>'+esc(find(id).name)+' · '+esc(connectionNote(c,id))+(deliveryUnknown(p,id)?' · 送达未知（需核对）':'')+'</label>').join('');
   modal('重试未回复成员','<p class="box">'+esc(p.text.slice(0,200))+'</p>'+labels+
-    '<p class="hint">没有收到回复的消息可能已送达。请先核对网页，避免重复发送。确认后只向勾选的成员发送这条消息，保留原记录和已收到的回答。</p>',btn('confirmRetry','确认重试',null,'primary'));
+    '<p class="hint">没有收到回复的消息可能已送达。已提交的请求无法撤回。确认后只向勾选成员发送，保留原记录和已收到的回答。</p>'+
+    (missing.some(id=>deliveryUnknown(p,id))?'<label class="member"><input type="checkbox" id="retryUnknownAck">已核对所选未知送达的成员，理解可能重复发送或计费</label>':''),
+    btn('confirmRetry','确认重试',null,'primary'));
   act('confirmRetry',async()=>{
     const ids=$$('[data-retry-id]:checked').map(x=>x.dataset.retryId);
     if(!ids.length)return error('请勾选成员。');
+    if(ids.some(id=>deliveryUnknown(p,id))&&!$('#retryUnknownAck')?.checked)return error('请先确认已核对送达未知的成员。');
     if(current()!==c||!c.msgs.includes(p)||ids.some(id=>!absentReplies(c,p).includes(id)))return error('会话已变化，请关闭后重试。');
     closePop();
     if(ids.some(id=>canRead(c,p,id))){
@@ -101,6 +104,7 @@ function retryMissing(c,p){
   })
 }
 function renderPosts(c,box){
+  const deliveryIndex=jobs.has(c.id)||preparing.has(c.id)?null:buildDeliveryRenderIndex(c);
   box.innerHTML=c.msgs.map((p,i)=>{
     const me=p.author==='me',user=find(p.author),prior=c.msgs[i-1];
     if(p.author==='sys')return `<div class="sys">${esc(p.text)}</div>`;
@@ -110,7 +114,7 @@ function renderPosts(c,box){
     <div class="content"><div class="row who"><b>${esc(me?'我':p.name||user?.name)}</b>${p.role&&c.group?`<small>${esc(p.role)}</small>`:''}<small>${time(p.at)}</small>
     <button class="ico" title="更多操作" data-actions="${p.id}">${icon('dots')}</button></div>
     <div class="bubble">${p.addressed?'<small class="mention">'+esc(p.addressed.map(n=>'@'+n).join(' '))+'</small>':''}${p.quote?`<div class="quote">${esc(p.quote)}</div>`:''}${p.attachment?`<div class="attachment">${icon('clip')} ${esc(p.attachment.name)}</div>`:''}${me?esc(p.text):richText(p.text)}</div>
-    <div class="smallstatus">${esc([p.edited?'已编辑':'',p.replaced?'已重新生成':'',p.stage,p.summary?'讨论总结':'',messageState(p)].filter(Boolean).join(' · '))}</div>${readControls(c,p)}${deliveryUI(c,p)}</div></article>`
+    <div class="smallstatus">${esc([p.edited?'已编辑':'',p.replaced?'已重新生成':'',p.stage,p.summary?'讨论总结':'',messageState(p)].filter(Boolean).join(' · '))}</div>${readControls(c,p,deliveryIndex)}${deliveryUI(c,p,deliveryIndex)}</div></article>`
   }).join('');
   $$('[data-msg]').forEach(b=>b.oncontextmenu=e=>{e.preventDefault();messageOptions(c,c.msgs.find(p=>p.id===b.dataset.msg))});
   $$('[data-actions]').forEach(b=>b.onclick=()=>messageOptions(c,c.msgs.find(p=>p.id===b.dataset.actions)));
@@ -270,7 +274,7 @@ async function pump(c,j){
     while(isLive(c,j)&&j.pos<j.plan.length&&!j.paused){
       if(Date.now()-j.start>1800000)return endRun(c,'到达时间上限');
       const id=j.plan[j.pos],k=slot(c,id),code=uid();j.prompt=promptFor(c,j,code);
-      j.attempt=false;
+      j.attempt=false;j.deliveryError='';
       if(j.manual||!linked.has(k)){j.waiting=true;j.error=j.manual?'手动接力':'需接入 '+find(id).name;break}
       try{
         if(j.origin.attachment&&typeof attachToPage==='function')await attachToPage(c,j,k);
@@ -279,7 +283,7 @@ async function pump(c,j){
         if(!isLive(c,j))return;
         if(c.group&&j.pos>0&&j.kind!=='vote'&&c.msgs.some(p=>p.author===id&&p.batch===j.origin.id&&p.text.trim()===text.trim()))throw Error('检测到重复回答，已暂停。');
         await recordAnswer(c,j,text)
-      }catch(e){if(!isLive(c,j))return;j.error=e.message;j.waiting=true;break}
+      }catch(e){if(!isLive(c,j))return;const failure=deliveryFailure(j.origin,id,code,e);j.error=failure.detail;j.deliveryError=failure.label;j.waiting=true;break}
       if(j.approval)break;
       if(j.pos<j.plan.length){setPhase(c,j,'准备下一位');await sleep(mode?20:900)}
     }
@@ -289,8 +293,8 @@ async function pump(c,j){
   if(j.pos>=j.plan.length)return endRun(c,'已完成');
   if(j.waiting){
     const id=j.plan[j.pos];
-    if(c.group)j.origin.delivery[id]=(j.attempt?'送达待核对':'未自动发送')+' · '+j.error.slice(0,160);
-    j.phase='待核对';j.origin.status=find(id).name+' · 待核对';await write()
+    if(j.deliveryError)j.origin.delivery[id]=j.deliveryError;else if(c.group)j.origin.delivery[id]=(j.attempt?'送达待核对':'未自动发送')+' · '+j.error.slice(0,160);
+    j.phase=j.deliveryError?.startsWith('未发送')?'未发送 · 待处理':'待核对';j.origin.status=find(id).name+' · '+j.phase;await write()
   }
   refresh(c)
 }

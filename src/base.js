@@ -23,9 +23,10 @@ function endTest(result){window.chrome.webview.postMessage({op:'done',result})}
 async function launch(){
   try{
     mode=(await call('init')).mode;
+    if(mode==='--storage301')return await storage301Checks();
     if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');
     if(mode && mode!=='--ui')return await verify(mode);
     await home();
     if(mode==='--ui')await verify(mode);
-  }catch(e){if(mode)endTest('FAIL '+(e.stack||e));else document.body.innerText='启动失败，已保留原数据。'+e.message;}
+  }catch(e){if(mode)endTest('FAIL '+(e.stack||e));else if(e.storageRecovery){await call('storageLoadRejected').catch(()=>{});await showStartupRecovery(e);}else document.body.innerText='启动失败，已保留原数据。请退出并重试，不要删除数据目录。'+e.message;}
 }
