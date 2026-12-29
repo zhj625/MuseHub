@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>MuseHub · 离线阅读</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.75 system-ui,'Microsoft YaHei',sans-serif;background:#f7f7fb;color:#24243b;margin:0;padding:6vh 16px}
+main{max-width:820px;margin:0 auto;padding:clamp(18px,5vw,42px);background:white;border:1px solid #e6e4f4;border-radius:20px}
+strong{color:#5941d6}h1{font-size:24px;margin:.35em 0}p{color:#65677a}input,button{font:inherit;border-radius:10px;padding:10px 14px}
+input{border:1px solid #ccc;width:100%}button{background:#5646cf;border:0;color:white;cursor:pointer;margin-top:16px}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:24px}#error{color:#b3362c}
+</style>
+<main><strong>MuseHub</strong><h1>离线阅读</h1>
+<section id="locked"><p>请在本机输入交接口令。请只打开自己导出或来源可信的文件。</p>
+<input type="password" id="password" autocomplete="off" maxlength="256" placeholder="文件口令" aria-label="文件口令">
+<button id="unlock">解锁阅读</button><span id="error" role="alert"></span></section>
+<section id="opened" hidden><button id="lock">重新锁定</button><pre id="body"></pre></section></main>
+<script type="application/octet-stream" id="mhdata">__PACKET__</script>
+<script>
+__SEAL__
+const el=id=>document.getElementById(id);
+function lockView(){el('body').textContent='';el('password').value='';el('opened').hidden=true;el('locked').hidden=false}
+el('unlock').onclick=async()=>{
+ el('unlock').disabled=true;el('error').textContent='';
+ try{
+   const text=await unpackText(el('mhdata').textContent,el('password').value);
+   el('body').textContent=text;el('locked').hidden=true;el('opened').hidden=false
+ }catch(e){el('error').textContent=' '+e.message}
+ finally{el('password').value='';el('unlock').disabled=false}
+};
+el('password').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)el('unlock').click()};
+el('lock').onclick=lockView;
+window.addEventListener('pagehide',lockView)
+</script></html>

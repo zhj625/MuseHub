@@ -1,0 +1,31 @@
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const pending=new Map();
+let sequence=0, mode='', linked=new Set(), docked='';
+const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+function call(op,args={}){
+  return new Promise((resolve,reject)=>{
+    const req=String(++sequence);
+    pending.set(req,{resolve,reject});
+    try{window.chrome.webview.postMessage({...args,req,op})}catch(e){pending.delete(req);reject(e)}
+  });
+}
+window.chrome.webview.addEventListener('message',({data:m})=>{
+  const p=pending.get(m.req);
+  if(p){pending.delete(m.req);if(m.error)p.reject(Error(m.error));else p.resolve(m.answer);return}
+  if(m.event==='bind')linked.add(m.id);
+  if(m.event==='unbind')linked.delete(m.id);
+  if(m.event==='dock')docked=m.id;
+  if(typeof onHost==='function')onHost(m);
+});
+function endTest(result){window.chrome.webview.postMessage({op:'done',result})}
+async function launch(){
+  try{
+    mode=(await call('init')).mode;
+    if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');
+    if(mode && mode!=='--ui')return await verify(mode);
+    await home();
+    if(mode==='--ui')await verify(mode);
+  }catch(e){if(mode)endTest('FAIL '+(e.stack||e));else document.body.innerText='启动失败，已保留原数据。'+e.message;}
+}

@@ -1,0 +1,54 @@
+# Runtime state, account profiles, keys, attachments, backups and test output
+/data/
+/app/
+/build/
+/build-*/
+/backups/
+/release/
+/dist/
+/assets/
+/open-source/
+**/WebView/
+**/EBWebView/
+**/profiles/
+**/providers/
+**/WV2Profile_*/
+**/[Cc]ookies*
+**/[Ll]ogin [Dd]ata*
+**/Local State
+**/Local Storage/
+**/Session Storage/
+*.dat
+*.bin
+*.key
+*.pem
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.db-*
+*.log
+*.dmp
+*.bak
+*.tmp
+*.old
+*.jsonl
+*.lnk
+*.exe
+*.dll
+*.zip
+*.7z
+*.nupkg
+*.pdb
+*.user
+*.suo
+.env
+.env.*
+/MuseHub-*.html
+.vs/
+.vscode/
+.idea/
+node_modules/
+Thumbs.db
+Desktop.ini
+.DS_Store

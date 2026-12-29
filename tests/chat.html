@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Local test</title>
+<main></main><input type="file" accept=".txt"><span id="attached"></span><textarea aria-label="Message Muse"></textarea><button aria-label="Send">发送</button>
+<script>
+// This fixture intentionally delays painting until the controller is visible.
+function visiblePaint(){
+  if(document.hidden)return;
+  window.__painted=true;document.body.style.display='';
+}
+if(location.hash==='#wait-visible'||location.search==='?wait=paint'){
+ document.body.style.display='none';
+ document.addEventListener('visibilitychange',visiblePaint);
+}
+visiblePaint();
+let box=document.querySelector('textarea'), board=document.querySelector('main');
+let count=0;
+document.querySelector('input[type=file]').onchange=e=>document.querySelector('#attached').textContent=e.target.files[0].name;
+function richText(){
+  const rich=document.createElement('div');
+  rich.setAttribute('contenteditable','true');rich.setAttribute('aria-label','Message Muse');
+  rich.style='width:360px;min-height:36px;max-height:100px;overflow:auto;border:1px solid';
+  box.replaceWith(rich);box=rich;
+}
+document.querySelector('button').onclick=()=>{
+  const p=box.isContentEditable?box.innerText:box.value, token=p.match(/第一行只写 RT([A-F0-9]{12})/);
+  const sent=document.createElement('p');sent.innerText=p;board.append(sent);box.value='';box.innerText='';
+  if(!token)return;
+  const code=token[1], who=localStorage.id||'X';
+  if(window.roomAfterSend)history.replaceState(null,'','/chat/'+code);
+  const answer=document.createElement('p');
+  let content='PRIVATE UNRELATED LINE\nRT'+code+'\n'+who+'-'+(++count)+' saw '+(p.match(/[A-F0-9]{12}-[0-9]+ saw/g)||[]).length+' messages\nEND'+code+'\nUNRELATED PRIVATE CONTENT';
+  if(window.sameAnswer)content='RT'+code+'\n同一个回答\nEND'+code;
+  if(who.startsWith('C'))content=content.replace(code+'\n',code+' ').replace('\nEND',' END');
+  if(window.liveAnswer){
+   answer.innerText='RT'+code+'\n正在生成';setTimeout(()=>{answer.innerText=content},850);window.liveAnswer=false
+  }else answer.innerText=content;
+  board.append(answer);
+  window.scrollTo(0,document.body.scrollHeight);
+};
+</script>
