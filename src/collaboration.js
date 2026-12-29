@@ -23,7 +23,7 @@ async function branchWork(c,j,ids){
       return transmit(j,k,prompt,code,(s,v)=>reportTurn(c,j,id,code,s,v))
     },()=>{if(isLive(c,j))setPhase(c,j,'排队等待全局许可')});
     if(!isLive(c,j))return;
-    const reply=message(c,id,text,{name:m.name,role:m.role,batch:j.origin.id,turn:markReceived(j.origin,id,code)});
+    const reply=message(c,id,text,{name:m.name,role:m.role,batch:j.origin.id,turn:markReceived(j.origin,id,code),...(typeof project32ReplyMeta==='function'?project32ReplyMeta(c,j.origin,code):{})});
     if(typeof runtime31Receive==='function')runtime31Receive(c,j,id,code,reply.id,false);
     db.stats[id]=(db.stats[id]||0)+1;results.push(reply);
     if(slots.has(k))slots.get(k).used=Date.now()

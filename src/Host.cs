@@ -14,15 +14,15 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("3.1.0.0")]
-[assembly: AssemblyFileVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   static readonly string root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
   static string mode, data, report;
-  static bool upgrade, runtime31, priorDataPresent;
-  const string AppVersion="3.1.0";
+  static bool upgrade, runtime31, product32, priorDataPresent;
+  const string AppVersion="3.2.0";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -31,15 +31,15 @@ partial class Hub : Form {
   static bool test {get{return mode!="";}}
   [STAThread] static void Main(string[] args){
     SetProcessDPIAware();
-    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31)$"))){
+    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31|product32)$"))){
       MessageBox.Show("无法识别启动参数。请使用正常启动方式，或核对隔离测试命令。","MuseHub");Environment.ExitCode=2;return;
     }
     mode=args.Length==1?args[0]:"";
     data=Path.Combine(root,test?"build\\sandbox-"+Guid.NewGuid().ToString("N"):"data");
     report=Path.Combine(root,"build",test?mode.Substring(2)+".log":"last-error.log");
-    upgrade=mode=="--upgrade";runtime31=mode=="--runtime31";if(upgrade||runtime31)mode="--batch";
+    upgrade=mode=="--upgrade";runtime31=mode=="--runtime31";product32=mode=="--product32";if(upgrade||runtime31||product32)mode="--batch";
     bool first;
-    using(var gate=new Mutex(true,@"Local\MuseHubDesktop_689A"+(test?(runtime31?"--runtime31":mode):""),out first)){
+    using(var gate=new Mutex(true,@"Local\MuseHubDesktop_689A"+(test?(product32?"--product32":runtime31?"--runtime31":mode):""),out first)){
       if(!first){if(!test)MessageBox.Show("MuseHub 已在运行，请从任务栏切换。");else Environment.ExitCode=2;return;}
       try{
         if(test)Directory.CreateDirectory(Path.GetDirectoryName(report));
@@ -98,7 +98,7 @@ partial class Hub : Form {
       object answer=true;
       if(op=="footprint"){answer=new{mb=Environment.WorkingSet/1048576,views=tabs.Count};}
       else if(op=="busy")active=Str(a,"value")=="1";
-      else if(op=="init"){answer=new{mode=runtime31?"--runtime31":upgrade?"--upgrade":mode,version=AppVersion};}
+      else if(op=="init"){answer=new{mode=product32?"--product32":runtime31?"--runtime31":upgrade?"--upgrade":mode,version=AppVersion};}
       else if(handlers.ContainsKey(op))answer=await handlers[op](a);
       else throw new Exception("该版本未启用此功能。");
       Emit(new{req=req,answer=answer});
@@ -116,7 +116,7 @@ partial class Hub : Form {
     Shown+=async delegate{
       try{
         if(test){
-          var watchdog=new System.Windows.Forms.Timer{Interval=mode=="--login"||runtime31?130000:65000};
+          var watchdog=new System.Windows.Forms.Timer{Interval=mode=="--login"||runtime31||product32?130000:65000};
           watchdog.Tick+=(s,e)=>{watchdog.Stop();Finish("FAIL timeout");};watchdog.Start();
         }
         env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView"));
@@ -136,9 +136,9 @@ partial class Hub : Form {
             await w.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
           return true;};
         string code="";
-        foreach(var fn in new[]{"base","messages","ui","flow","groups","actions","history","advanced","files","accounts","backup","removal","batch","batchUI","delivery","resources","collaboration","topics","reading","providers","seal","transfer","performance","taskRuntime","dispatch31"})
+        foreach(var fn in new[]{"base","messages","ui","flow","groups","actions","history","advanced","files","accounts","backup","removal","batch","batchUI","delivery","resources","collaboration","topics","reading","providers","seal","transfer","performance","taskRuntime","dispatch31","project32","artifact32","roles32","workflows32"})
           code+=Environment.NewLine+Asset(fn+".js");
-        if(test)code+=Environment.NewLine+Asset("verify.js")+Environment.NewLine+Asset("upgrade.js")+Environment.NewLine+Asset("recovery301.js")+Environment.NewLine+Asset("runtime31.js")+Environment.NewLine+Asset("recovery31Compat.js");
+        if(test)code+=Environment.NewLine+Asset("verify.js")+Environment.NewLine+Asset("upgrade.js")+Environment.NewLine+Asset("recovery301.js")+Environment.NewLine+Asset("runtime31.js")+Environment.NewLine+Asset("recovery31Compat.js")+Environment.NewLine+Asset("product32.js")+Environment.NewLine+Asset("product32Compat.js");
         string shell="<!doctype html><html lang='zh-CN'><meta charset='utf-8'><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\"><style>"+Asset("style.css")+MuseStyle()+"</style><body>"+Asset("body.html")+"<script>"+code+"</script></body></html>";
         // Only the desk view has this in-memory origin. Account pages use their own WebViews.
         w.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);

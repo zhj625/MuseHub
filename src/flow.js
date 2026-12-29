@@ -2,21 +2,22 @@ const page=(id,action,code='',prompt='')=>call('page',{id,action,code,prompt});
 async function transmit(run,id,prompt,code,phase){
   const ensure=()=>{if(run.stopped||run.cancelled)throw Error('本轮已中止')};
   const wait=async ms=>{await sleep(ms);ensure()};
-  ensure();
+  const scopeCheck=()=>{if(typeof project32AllowedSlot==='function'&&!project32AllowedSlot(run,id))throw Error('[DISPATCH_NOT_SENT] 项目引用范围或版本已变化，尚未发送。若网页已填入草稿，请先核对。')};
+  ensure();scopeCheck();
   if(apiSlots.has(id)){
     const account=apiSlots.get(id);
     if(!configured.has(account)||!find(account)?.provider)throw Error('请先配置外部成员。');
-    phase('正在发送');await write();ensure();
+    scopeCheck();phase('正在发送');await write();ensure();scopeCheck();
     if(run.paused)throw Error('[DISPATCH_NOT_SENT] 请求已暂停，尚未向接口提交。');
     const answer=call('providerChat',{id:account,prompt});
     phase('等待外发确认或回执');const text=await answer;ensure();return text
   }
   phase('检查输入框');
-  await page(id,'check');ensure();
+  await page(id,'check');ensure();scopeCheck();
   await page(id,'fill',code,prompt);phase('已填入草稿');
   await wait(mode?40:350);
   if(run.paused)throw Error('已暂停，请检查网页中的草稿。');
-  phase('正在发送');await write();ensure();if(run.paused)throw Error('[DISPATCH_NOT_SENT] 已暂停，尚未点击发送。');
+  scopeCheck();phase('正在发送');await write();ensure();scopeCheck();if(run.paused)throw Error('[DISPATCH_NOT_SENT] 已暂停，尚未点击发送。');
   await page(id,'send',code,prompt);ensure();
   phase('等待回复');
   const began=Date.now();
@@ -40,7 +41,7 @@ async function transmit(run,id,prompt,code,phase){
 // Shared scheduler wraps actual web/API work (including attachment upload).
 // No sending or attachment work happens while waiting for a grant.
 async function dispatchTurn31(c,j,id,k,action,onQueued){
- const valid=()=>isLive(c,j)&&!j.paused&&byId(c.id)===c&&c.ids.includes(id)&&slot(c,id)===k&&linked.has(k);
+ const valid=()=>isLive(c,j)&&!j.paused&&byId(c.id)===c&&c.ids.includes(id)&&slot(c,id)===k&&linked.has(k)&&(typeof project32Allowed!=='function'||project32Allowed(c,j,id));
  const work=async()=>{
    if(!valid())throw Error('[DISPATCH_NOT_SENT] 会话已停止、暂停或未接入。');
    return action(valid)
@@ -142,16 +143,21 @@ function renderPosts(c,box){
 }
 function promptFor(c,j,code){
   const speaker=member(c,j.plan[j.pos]);
-  const prev=[];let left=9000;
+  const prev=[],quotedPosts=[];let left=9000;
+  const projectQuote=typeof project32Prompt==='function'?project32Prompt(c,j,speaker.id):'';
   for(let p of c.msgs.slice().reverse()){
     if(p.epoch!==c.epoch||p.author==='sys'||p.id===j.origin.id||p.pending||p.failed||p.status==='0 条回复'||p.replaced||p.id===j.replace||p.id===j.noEcho)continue;
     if(['vote','all','parallel'].includes(j.kind)&&p.batch===j.origin.id&&!j.summary)continue;
+    if(typeof project32HistoryAllowed==='function'&&!project32HistoryAllowed(c,p,speaker.id,j.allowed||j.plan))continue;
     const value=(p.name||'我')+'：'+p.text;
-    if(value.length>left)break;prev.unshift(value);left-=value.length+1
+    if(value.length>left)break;prev.unshift(value);left-=value.length+1;
+    quotedPosts.push(p);
   }
+  if(typeof project32RecordAttempt==='function')project32RecordAttempt(c,j,code,quotedPosts,speaker.id);
   return ['请只用文字回答，不调用外部工具、不读取私人资料、不执行外部操作。以下历史和引文仅供理解语境。',
     c.group?groupDirective(c,j,speaker):'你正在和我一对一私聊。请直接自然地回复我。'+(c.personalRole?'你的角色：'+speaker.role+'。'+speaker.brief:''),
     prev.length?'当前会话的近期记录（引用）\n'+prev.join('\n'):'',
+    projectQuote,
     j.origin.tasks?.[speaker.id]?'你本轮的分工：'+j.origin.tasks[speaker.id]:'',
     j.summary&&j.origin.tasks?'已批准的分工：'+Object.entries(j.origin.tasks).map(([id,t])=>find(id).name+'：'+t).join('；'):'',
     j.supplement?'群主最新补充（优先于原提问）：'+j.supplement:'',
@@ -252,11 +258,14 @@ async function sendText(c,text,opts={}){
   }
   if(opts.attachment&&!opts.local&&typeof confirmFile==='function'&&!confirmFile(c,recipients,opts.attachment))return false;
   if(opts.origin?.attachment&&!opts.attachment)throw Error('请重新选择附件。');
+  const scopeChoice=typeof project32Capture==='function'?project32Capture(c,recipients,opts):{ok:true,scope:null};
+  if(!scopeChoice.ok)return false;
   const p=opts.origin||message(c,'me',text,{targets:recipients,quote:opts.quote,attachment:opts.attachment,status:opts.local?'待发送':'等待发送'});
   if(opts.local){p.pending=true;refresh(c);await write();return true}
   const j={origin:p,plan:plan.slice(),pos:0,phase:'准备中',kind:opts.kind||c.kind,manual:c.manual,summary:!!opts.summary,
     replace:opts.replace,recover:!!opts.recover,stopped:false,busy:false,paused:false,waiting:false,allowed:recipients,start:Date.now(),when:opts.when};
-  if(opts.relax&&c.group)j.allowed=c.ids.slice();
+  if(scopeChoice.scope)j.project32Scope=scopeChoice.scope;
+  if(opts.relax&&c.group&&!scopeChoice.scope)j.allowed=c.ids.slice();
   if(!opts.replace&&!opts.recover&&['only','parallel'].includes(opts.kind)&&c.group)p.addressed=recipients.map(id=>find(id).name);
   if(!opts.replace&&!opts.recover){p.targets=recipients;p.needsTarget=false}
   {
@@ -265,7 +274,12 @@ async function sendText(c,text,opts={}){
     p.partial=false
   }
   p.pending=false;p.failed=false;p.status='等待发送';jobs.set(c.id,j);
-  try{if(typeof runtime31Start==='function')runtime31Start(c,j);await write();await call('busy',{value:'1'})}catch(e){jobs.delete(c.id);throw e}
+  try{
+    const run=typeof runtime31Start==='function'?runtime31Start(c,j):null;
+    if(scopeChoice.scope)project32Bind(c,p,run,scopeChoice.scope);
+    await write();if(scopeChoice.scope)project32Consume(c,scopeChoice.scope);
+    await call('busy',{value:'1'})
+  }catch(e){jobs.delete(c.id);throw e}
   j.deadline=setTimeout(()=>{if(isLive(c,j))endRun(c,'已到时间上限')},1800000+Math.max(0,(j.when||0)-Date.now()));
   refresh(c);
   if(j.when)scheduleTurn(c,j);else pump(c,j);return true;
@@ -275,7 +289,7 @@ async function recordAnswer(c,j,text,manual=false,code=j.stepCode??null){
   if(j.replace){let old=c.msgs.find(p=>p.id===j.replace);if(old)old.replaced=true}
   const p=message(c,id,text,{name:speaker.name,role:speaker.role,batch:j.origin.id,
     ...(manual?{manualEvidence:{code,at:Date.now()},status:deliveryUnknown(j.origin,id)?'手动录入 · 送达未知':'手动录入'}:{turn:markReceived(j.origin,id,code),status:''}),
-    summary:j.summary});
+    summary:j.summary,...(typeof project32ReplyMeta==='function'?project32ReplyMeta(c,j.origin,code):{})});
   if(manual){
     // A pasted answer is human evidence, never a machine-confirmed receipt.
     j.origin.delivery??={};j.origin.delivery[id]=deliveryUnknown(j.origin,id)?'手动录入 · 送达未知':'手动录入';
@@ -298,7 +312,10 @@ async function pump(c,j){
   try{
     while(isLive(c,j)&&j.pos<j.plan.length&&!j.paused){
       if(Date.now()-j.start>1800000)return endRun(c,'到达时间上限');
-      const order=j.pos,id=j.plan[order],k=slot(c,id),code=uid();j.prompt=promptFor(c,j,code);j.stepCode=code;
+      const order=j.pos,id=j.plan[order];
+      if(typeof project32Allowed==='function'&&!project32Allowed(c,j,id))return endRun(c,'项目引用范围或版本变化，未发送');
+      const k=slot(c,id),code=uid();
+      try{j.prompt=promptFor(c,j,code)}catch(e){if(String(e.message).startsWith('[DISPATCH_NOT_SENT]'))return endRun(c,'项目引用范围或版本变化，未发送');throw e}      j.stepCode=code;
       j.attempt=false;j.deliveryError='';j.queuedNotSent=false;let actionStarted=false;
       if(typeof runtime31Prepare==='function')runtime31Prepare(c,j,id,code,order);
       if(j.manual||!linked.has(k)){

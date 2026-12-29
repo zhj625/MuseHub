@@ -8,8 +8,8 @@ function settings(){
  <div><label>空闲网页休眠</label><select id="idleTime">${[0,10,20,30,60,120].map(n=>opt(n,n?n+' 分钟':'不自动休眠',db.prefs.idle)).join('')}</select></div></div>
  <p class="hint">Shift + Enter 换行。仅休眠已接入、没有输入草稿的后台空闲网页。唤醒后请核对网页并重新接入。</p></div>
  <div class="record"><div class="row"><h3 class="fill">本机加密备份</h3>${btn('createBackup','立即备份',null,'primary')}</div>
- <p class="hint">保存在项目的 data\\backups，含会话、联系人、资料、附件副本和任务运行历史。仅当前 Windows 用户可在本机恢复。备份不会复制网页登录凭据，恢复不会删除账号。</p>
- <div id="snapshots"></div></div><div class="row"><small class="fill">MuseHub 3.1.0 · Windows</small>${btn('guide','使用说明','help','plain')}</div>`);
+ <p class="hint">保存在项目的 data\\backups，含会话、联系人、资料、附件副本、任务运行历史、项目空间、角色配置、协作模板和明确保存的成果。仅当前 Windows 用户可在本机恢复。备份不会复制网页登录凭据，恢复不会删除账号。</p>
+ <div id="snapshots"></div></div><div class="row"><small class="fill">MuseHub 3.2.0 · Windows</small>${btn('guide','使用说明','help','plain')}</div>`);
  bindStartupSettings();
  for(const k of ['dark','large','alerts'])$('#'+k).onchange=e=>{db.prefs[k]=e.target.checked;appearance();saveSoon()};
  $('#enterMode').onchange=e=>{db.prefs.enter=!!+e.target.value;saveSoon()};
@@ -26,7 +26,8 @@ const backupIntegrity=p=>p.manifest?'已通过加密清单与附件校验':'旧�
 function backupSummary(data,p){
  const count=data.chats.reduce((s,c)=>s+c.msgs.length,0);
  const runtimeCount=data.taskRuntime31?.tasks?.reduce((n,t)=>n+t.runs.length,0)||0;
- return '<p>'+data.accounts.length+' 个联系人 · '+data.chats.filter(c=>c.group).length+' 个群聊 · '+count+' 条记录 · '+p.attachments+' 个附件副本 · '+runtimeCount+' 次任务运行</p><p class="hint">'+esc(backupIntegrity(p))+'</p>';
+ const products=[['项目',(data.projects32?.projects||[]).length],['角色模板',(data.roles32?.templates||[]).filter(x=>!x.deleted).length],['协作模板',(data.workflows32?.templates||[]).filter(x=>!x.deleted).length],['已保存成果',(data.artifacts32?.items||[]).length]];
+ return '<p>'+data.accounts.length+' 个联系人 · '+data.chats.filter(c=>c.group).length+' 个群聊 · '+count+' 条记录 · '+p.attachments+' 个附件副本 · '+runtimeCount+' 次任务运行</p><p>'+products.map(([label,n])=>n+' 个'+label).join(' · ')+'</p><p class="hint">'+esc(backupIntegrity(p))+'</p>';
 }
 async function listBackups(){
  const div=$('#snapshots');if(!div)return;
@@ -38,6 +39,9 @@ async function listBackups(){
 // records are retained as read-only audit history, never re-queued by restore.
 function prepareBackupRestore(data,current){
  const next=migrate(data);
+ // Once privacy-aware state has been used, an older backup cannot downgrade
+ // the format marker and reopen automatic history with an older executable.
+ if(current.v===3)next.v=3;
  // Preserve original persisted timestamps for the audit merge. A preview may
  // normalize an interrupted run, but must not manufacture newer evidence.
  if(Object.prototype.hasOwnProperty.call(data,'taskRuntime31'))next.taskRuntime31=structuredClone(data.taskRuntime31);
@@ -55,6 +59,16 @@ function prepareBackupRestore(data,current){
  next.removed=[...bins.values()];ensureDirect(next);
  if(typeof runtime31MergeHistory==='function')runtime31MergeHistory(next,current);
  else if(current.taskRuntime31||data.taskRuntime31)throw Error('任务历史恢复模块未加载，已保留原数据。');
+ // Keep explicitly saved product records across backups; model validators
+ // enforce version and identity conflicts. Missing modules fail closed.
+ if(typeof project32Merge==='function')project32Merge(next,current);
+ else if(current.projects32||data.projects32||current.project32||data.project32)throw Error('项目空间恢复模块未加载，已保留原数据。');
+ if(typeof roles32Merge==='function')roles32Merge(next,current);
+ else if(current.roles32||data.roles32||current.roleTemplates32||data.roleTemplates32)throw Error('角色恢复模块未加载，已保留原数据。');
+ if(typeof workflows32Merge==='function')workflows32Merge(next,current);
+ else if(current.workflows32||data.workflows32||current.workflowTemplates32||data.workflowTemplates32)throw Error('协作模板恢复模块未加载，已保留原数据。');
+ if(typeof artifact32Merge==='function')artifact32Merge(next,current);
+ else if(current.artifacts32||data.artifacts32)throw Error('成果恢复模块未加载，已保留原数据。');
  return migrate(next)
 }
 function restoreBusy(){
@@ -67,7 +81,7 @@ async function previewBackup(key){
  const incoming=JSON.parse(preview.json),data=migrate(incoming);
  const added=db.accounts.filter(a=>!data.accounts.some(m=>m.id===a.id));
  modal('恢复本机备份','<div class="box">'+esc(backupLabel(key))+'</div>'+backupSummary(data,preview)+
- '<p>将会话、设置和资料还原到此时。现有内容会先自动备份，之后添加的 '+added.length+' 个联系人及其私聊会保留。现有任务运行历史会保留供核对；恢复不会安排任务或重发消息。已打开的网页需重新接入，登录目录不变。</p>',btn('restoreNow','先备份再恢复',null,'primary'));
+ '<p>将会话、设置、群内角色分配和旧会话资料还原到此时。现有内容会先自动备份，之后添加的 '+added.length+' 个联系人及其私聊会保留。现有任务运行历史、项目空间、可复用角色模板、协作模板及明确保存的成果会按身份和版本合并保留。若发现内容冲突，将阻止恢复并保留原数据。临时项目引用会清空；恢复不会安排任务、重发消息或自动导出成果。已打开的网页需重新接入，登录目录不变。</p>',btn('restoreNow','先备份再恢复',null,'primary'));
  act('restoreNow',async()=>{
    if(restoreBusy())throw Error('请先停止所有任务、接入、核对及网页批量操作。');
    const b=$('#restoreNow');b.disabled=true;$('#dismiss').disabled=true;
@@ -79,7 +93,8 @@ async function previewBackup(key){
      if(restoreBusy())throw Error('恢复前发现新的任务或网页操作，已取消恢复。');
      await call('backupRestore',{key,json:JSON.stringify(next),stamp:preview.stamp});
      linked.clear();for(const s of slots.values())s.status='需重新接入';
-     db=next;await loadProviders();appearance();activeId=firstVisible();
+     db=next;if(typeof project32ClearAll==='function')project32ClearAll();
+     await loadProviders();appearance();activeId=firstVisible();
      if(docked)await call('hide');
      closePop();navigate('inbox');notice('恢复完成 · 已自动保留恢复前的版本')
    }finally{b.disabled=false;if($('#dismiss'))$('#dismiss').disabled=false}
@@ -89,7 +104,7 @@ async function showStartupRecovery(failure){
  // No normal navigation, account loading, or automatic send occurs in this screen.
  $('nav').hidden=true;$('#left').hidden=true;
  const main=$('#main');
- main.innerHTML='<section class="cnt"><h1>本地记录暂时无法打开</h1><p class="hint">已阻止初始化覆盖，原记录和网页登录目录未被删除。请先核对错误，再选择恢复。不要手动删除 data 目录。</p><div class="record" id="startupError"></div><div class="record"><h2>从本机备份恢复</h2><p class="hint">恢复只还原会话、联系人显示资料、附件和备份内任务历史；登录目录保持原样。当前状态不可读时，备份之后新增的联系人、记录或任务运行历史可能无法自动合并。恢复不会自动安排任务或发送消息。原状态文件会单独归档，以便后续人工恢复。</p><div id="startupBackups">正在检查…</div></div></section>';
+ main.innerHTML='<section class="cnt"><h1>本地记录暂时无法打开</h1><p class="hint">已阻止初始化覆盖，原记录和网页登录目录未被删除。请先核对错误，再选择恢复。不要手动删除 data 目录。</p><div class="record" id="startupError"></div><div class="record"><h2>从本机备份恢复</h2><p class="hint">恢复只还原备份内的会话、联系人显示资料、附件、任务历史、项目、角色、协作模板及明确保存的成果；登录目录保持原样。当前状态不可读时，备份之后新增的联系人、记录、任务历史或产品资料可能无法自动合并。恢复不会自动安排任务或发送消息。原状态文件会单独归档，以便后续人工恢复。</p><div id="startupBackups">正在检查…</div></div></section>';
  $('#startupError').textContent=failure?.message||'无法读取本地记录';
  const list=$('#startupBackups');
  try{
@@ -100,7 +115,7 @@ async function showStartupRecovery(failure){
       const p=await call('backupPreview',{key}),data=migrate(JSON.parse(p.json));
       if(restoreBusy())throw Error('仍有未结束的任务或网页操作，不能恢复。');
      modal('恢复本机备份','<div class="box">'+esc(backupLabel(key))+'</div>'+backupSummary(data,p)+
-       '<p>确认后先归档原状态，再恢复已验证的备份。登录配置不会删除或重建。备份之后新增的记录及任务历史可能需人工恢复，不会自动重发；成功后请手动退出并重新启动。</p>',btn('recoverConfirm','归档原状态并恢复',null,'primary'));
+       '<p>确认后先归档原状态，再恢复已验证的备份。登录配置不会删除或重建。备份之后新增的记录、任务历史、项目、角色、模板及成果可能需人工恢复，不会自动重发或导出；成功后请手动退出并重新启动。</p>',btn('recoverConfirm','归档原状态并恢复',null,'primary'));
      act('recoverConfirm',async()=>{
        const b=$('#recoverConfirm'),cancel=$('#dismiss');b.disabled=cancel.disabled=true;
        const popup=$('#popup'),prevent=e=>e.preventDefault();popup.addEventListener('cancel',prevent);

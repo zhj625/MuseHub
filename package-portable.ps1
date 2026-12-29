@@ -13,7 +13,7 @@ foreach($name in $allow){
   if($item.PSIsContainer -or !$item.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Invalid application file: $name"}
 }
 $version=[Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PSScriptRoot 'app\MuseHub.exe')).FileVersion
-if($version -ne '3.1.0.0'){throw "Expected a newly compiled 3.1.0 application; found $version"}
+if($version -ne '3.2.0.0'){throw "Expected a newly compiled 3.2.0 application; found $version"}
 # Inspect only embedded resources; never execute the application.
 $assembly=[Reflection.Assembly]::ReflectionOnlyLoadFrom((Join-Path $PSScriptRoot 'app\MuseHub.exe'))
 $resources=@($assembly.GetManifestResourceNames())
@@ -29,7 +29,7 @@ foreach($directory in 'build','build\packages'){
   $item=Get-Item -LiteralPath $directory
   if(!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Refusing linked output directory: $directory"}
 }
-$stem='MuseHub-3.1.0-'+$Mode+'-win-x64'
+$stem='MuseHub-3.2.0-'+$Mode+'-win-x64'
 $dest=Join-Path 'build\packages' ($stem+'.zip')
 $hashDest=$dest+'.sha256'
 if((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $hashDest)){throw 'Output already exists; preserve it or move it manually before packaging again.'}
@@ -66,7 +66,7 @@ for %%F in (MuseHub.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.W
 start "" "%~dp0app\MuseHub.exe"
 '@ | Set-Content -LiteralPath (Join-Path $stage 'Start-MuseHub.cmd') -Encoding ASCII
     $guide=@'
-MuseHub 3.1.0 - New User package
+MuseHub 3.2.0 - New User package
 Independent third-party project under the MIT license. See LICENSE.
 WebView2 SDK license/notice are included in the app directory.
 Extract into a NEW empty writable directory, then run Start-MuseHub.cmd.
@@ -83,7 +83,7 @@ SHA256SUMS.txt lists hashes of the included files (except itself).
 '@
   }else{
     $guide=@'
-MuseHub 3.1.0 - Application-only upgrade package
+MuseHub 3.2.0 - Application-only upgrade package
 Independent third-party project under the MIT license. See LICENSE.
 WebView2 SDK license/notice are included in the app directory.
 This is NOT a standalone new-user package; there is no launcher.
@@ -94,11 +94,20 @@ This is NOT a standalone new-user package; there is no launcher.
    corresponding files under the existing MuseHub app directory.
    Do NOT copy, move, overwrite or remove its data directory or shortcut.
 5. Launch via the original shortcut after the replacement succeeds.
-   Check the 3.1.0 title, existing account list and local chat history.
+   Check the 3.2.0 title, existing account list and local chat history.
+Project context is explicitly scoped to approved recipients. Artifact
+acceptance and role/workflow template changes do not send messages.
 Task attempt records are retained; uncertain delivery is never
 automatically resent. Review the original conversation before retrying.
-If replacement fails, stop and retain the previous app copy. Never
-restore an old data folder over current data. Do not force-close tasks.
+If replacement fails, stop and retain the previous app copy. Do not
+force-close tasks. Once restricted project context or its provenance is
+saved, local state becomes version 3. Older 3.1 rejects this state to
+protect recipient boundaries. Do not run an old EXE against the same
+current data, remove scope metadata, or overwrite it with an old backup.
+Preserve the full data and login directories; use a 3.2-compatible version
+or a separately verified, semantically safe recovery. Keeping the old app
+copy is not permission to downgrade current data. This state protection
+does not migrate website login credentials or browser profiles.
 Requires Windows x64, .NET Framework 4.8 and WebView2 Runtime.
 https://developer.microsoft.com/microsoft-edge/webview2/
 Nothing is installed or downloaded automatically by this package.

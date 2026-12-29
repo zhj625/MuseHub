@@ -2,6 +2,7 @@ function chatOptions(c){
  const busy=jobs.has(c.id);
  modal(nameOf(c),`<div class="menu">
  ${btn('diagnose','连接诊断','help','border')}
+ ${typeof project32Center==='function'?btn('project32CenterMenu','项目空间','folder','border')+btn('project32ScopeMenu','本次项目引用','book','border'):''}
  ${btn('pinChat',c.pinned?'取消置顶':'置顶会话','pin','border')}
  ${btn('exportChat','导出记录','tray','border')}${btn('handoff','加密交接',null,'border')}
  ${c.group?btn('editGroup','群成员与角色','users','border')+btn('graph','通信与进度','stack','border'):btn('editPerson','编辑联系人','edit','border')}
@@ -11,6 +12,7 @@ function chatOptions(c){
  <label class="member"><input id="manual" type="checkbox" ${c.manual?'checked':''} ${busy?'disabled':''}>手动接力</label>
  <p class="hint">每场会话只引用自己的近期记录。网页端账号可能有跨对话的长期记忆。切换话题或群时请选用独立的 Muse 聊天页。</p>`);
  act('diagnose',()=>diagnostics(c));
+ act('project32CenterMenu',()=>project32Center());act('project32ScopeMenu',()=>project32Scope(c));
  act('clearChat',()=>deleteConversation(c,true));act('deleteChat',()=>deleteConversation(c));
  act('pinChat',()=>{c.pinned=!c.pinned;update();closePop();write()});
  act('persona',()=>{c.personalRole=$('#persona').checked;write()});
@@ -23,6 +25,7 @@ function chatOptions(c){
  act('silence',()=>{closePop();return call('speak',{text:''})});
 }
 function quoteMessage(c,p){
+ if(typeof project32BlockLegacy==='function'&&project32BlockLegacy(c,p))return;
  c.quote=(p.name||'我')+'：'+p.text.slice(0,1200);chips(c);write();$('#draft').focus()
 }
 function messageOptions(c,p){
@@ -30,13 +33,15 @@ function messageOptions(c,p){
  modal('消息操作',`<p class="box">${esc(p.text.slice(0,220))}</p>
  <div class="menu">
  ${c.group&&p.epoch===c.epoch?btn('remember','存入群知识库','book','border'):''}
+ ${typeof project32SaveMessage==='function'?btn('project32SaveMessage','保存到项目','folder','border'):''}
  ${btn('quote','引用回复','chat','border')}${btn('copy','复制',null,'border')}
  ${btn('forward','转发','arrow','border')}${btn('say','朗读',null,'border')}
  ${busy?'':mine?btn('edit','编辑消息','edit','border')+btn('resend',p.pending?'发送这条':'再次发送','send','border'):btn('redo','重新生成',null,'border')}
  ${p.attachment?btn('saveFile','保存附件','tray','border'):''}
  ${busy?'':btn('drop','删除消息','trash','warn border')}</div>
  <small>编辑和删除只影响本机。引用或转发只携带选中文字，附件需另行选择。</small>`);
- act('remember',()=>memoryPanel(c,-1,p));act('quote',()=>{closePop();quoteMessage(c,p)});
+ act('project32SaveMessage',()=>project32SaveMessage(c,p));
+ act('remember',()=>{if(typeof project32BlockLegacy==='function'&&project32BlockLegacy(c,p))return;memoryPanel(c,-1,p)});act('quote',()=>{closePop();quoteMessage(c,p)});
  act('copy',async()=>{await call('copy',{text:p.text});closePop();notice('已复制')});
  act('say',async()=>{closePop();await call('speak',{text:p.text})});
  act('saveFile',()=>saveAttachment(p.attachment));
@@ -67,6 +72,7 @@ function messageOptions(c,p){
  })
 }
 function forwardDialog(c,p){
+ if(typeof project32BlockLegacy==='function'&&project32BlockLegacy(c,p))return;
  modal('转发到',`<p class="box">${esc(p.text.slice(0,180))}</p><p class="hint">只转发这段文字。选中的群成员都可能看到它。未接入的目标将保留为待发送。</p>
  ${db.chats.filter(t=>t!==c&&!lockedGroup(t)).map(t=>`<label class="member personrow"><input type="checkbox" data-to="${t.id}">${av(t)}<span class="fill cut">${esc(nameOf(t))}</span><small>${t.group?'群 · '+(t.ids.length+1)+' 人':'私聊'}</small></label>`).join('')}
  <label>附言</label><textarea id="forwardNote" rows="2" maxlength="500"></textarea>`,btn('forwardSend','确认转发',null,'primary'));

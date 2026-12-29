@@ -25,6 +25,7 @@ async function launch(){
     mode=(await call('init')).mode;
     if(mode==='--storage301')return await storage301Checks();
     if(mode==='--runtime31')return await runtime31Checks();
+    if(mode==='--product32')return await product32Checks();
     if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');
     if(mode && mode!=='--ui')return await verify(mode);
     await home();

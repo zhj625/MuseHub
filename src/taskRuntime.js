@@ -292,16 +292,18 @@ function runtime31Board(){
  const pageSize=20;
  const paint=(page=0)=>{
   const first=page*pageSize,shown=rows.slice(first,first+pageSize);
-  modal('任务运行记录','<p class="hint">只查看本地运行元数据，不会发送、重试或调度任何消息。送达未知请先核对原对话。</p><div class="row"><b class="fill">全部 '+rows.length+' 次运行 · 第 '+(page+1)+' / '+Math.max(1,Math.ceil(rows.length/pageSize))+' 页</b></div>'+
+  modal('任务运行记录','<p class="hint">只查看本地运行元数据，不会发送、重试或调度任何消息。送达未知请先核对原对话。</p><div class="row"><b class="fill">全部 '+rows.length+' 次运行 · 第 '+(page+1)+' / '+Math.max(1,Math.ceil(rows.length/pageSize))+' 页</b><button class="border" id="artifact32Center">成果中心</button></div>'+
   (shown.map(({t,r},i)=>{
    const c=hasOrigin(t),status=fmt(r.state),countUnknown=run=>run.steps.reduce((n,s)=>n+s.attempts.filter(a=>a.delivery==='unknown'||['sending','waiting'].includes(a.state)).length,0),unknown=countUnknown(r),historyUnknown=t.runs.reduce((n,run)=>n+countUnknown(run),0);
    return '<div class="record taskCard"><div class="row"><b class="fill">'+esc(c?nameOf(c):'原会话不可核对')+'</b><small>'+esc(stamp(r.createdAt))+'</small></div><p>运行 '+esc(r.id)+' · '+status+' · 计划 v'+r.planVersion+'</p>'+(historyUnknown?'<p class="missingReplies"><b>待核对：此任务全部历史发送尝试 '+historyUnknown+' 次送达未知（本次运行 '+unknown+' 次）。</b> 即使本轮已记录回复，也不能确认这些发送结果。</p>':'')+
     r.steps.map(s=>'<details><summary>'+esc(find(s.accountId)?.name||'原成员 '+s.accountId)+' · 第 '+(s.order+1)+' 步 · v'+s.planVersion+' · '+fmt(s.state)+'</summary>'+
       (s.attempts.map(a=>'<small>'+esc(a.id)+' · '+fmt(a.state)+' · '+fmt(a.delivery)+(a.resultId?' · 回复 '+esc(a.resultId):'')+(a.manualResultId&&a.manualResultId!==a.resultId?' · 手工记录 '+esc(a.manualResultId):'')+'</small><br>').join('')||'<small>未创建发送尝试</small>')+'</details>').join('')+
-    (c?'<button class="pale" data-run-origin="'+i+'">查看原会话</button>':'')+'</div>'
+    (c?'<button class="pale" data-run-origin="'+i+'">查看原会话</button>':'')+'<button class="border" data-artifact32-run="'+i+'">创建成果</button></div>'
   }).join('')||'<p>暂无 3.1 运行记录。旧聊天记录未回填为已执行任务。</p>')+
   '<div class="flex">'+(page>0?btn('runtimePrev','上一页',null,'border'):'')+((page+1)*pageSize<rows.length?btn('runtimeNext','下一页',null,'border'):'')+btn('runtimeReload','刷新',null,'border')+'</div>');
   act('runtimePrev',()=>paint(page-1));act('runtimeNext',()=>paint(page+1));act('runtimeReload',runtime31Board);
+  act('artifact32Center',()=>typeof artifact32Center==='function'?artifact32Center():notice('成果中心暂不可用。'));
+  $$('[data-artifact32-run]').forEach(b=>b.onclick=()=>{const {t,r}=shown[+b.dataset.artifact32Run];if(typeof artifact32FromRun==='function')artifact32FromRun(t,r)});
   $$('[data-run-origin]').forEach(b=>b.onclick=()=>{const {t}=shown[+b.dataset.runOrigin],c=hasOrigin(t);if(c){closePop();enter(c,t.originId)}});
  };
  paint();

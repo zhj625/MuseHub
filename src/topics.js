@@ -17,6 +17,7 @@ async function switchTopic(c,next){
  await releaseChats([c]);
  apply(next,[prev,...oldList.filter(t=>t!==next)]);c.when=Date.now();
  try{await write()}catch(e){apply(prev,oldList);c.when=wasLast;throw e}
+ if(typeof project32Clear==='function')project32Clear(c);
  closePop();enter(c)
 }
 function topicsMenu(c){

@@ -63,11 +63,12 @@ function recoveredAnswer31(c,p,id,q,text){
  const turn=markReceived(p,id,q.code);
  if(same){
    same.turn=turn;same.manualEvidence.verified=true;same.status='手动录入 · 已找回核对';
+    if(typeof project32StampReply==='function')project32StampReply(c,same,p,q.code);
    return same
  }
  for(const m of manual){m.manualEvidence.different=true;m.status='手动录入 · 与找回正文不同'}
  const who=member(c,id);
- return message(c,id,text,{name:who.name,role:who.role,batch:p.id,turn,status:manual.length?'已找回 · 与手工正文不同':'已找回'})
+ return message(c,id,text,{name:who.name,role:who.role,batch:p.id,turn,status:manual.length?'已找回 · 与手工正文不同':'已找回',...(typeof project32ReplyMeta==='function'?project32ReplyMeta(c,p,q.code):{})})
 }
 async function findReplies(c,p,only=null,silent=false){
  if(!p||checking.has(c.id)||preparing.has(c.id)||!c.msgs.includes(p))return 0;

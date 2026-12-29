@@ -17,7 +17,7 @@ function stateOf(c){
 }
 function renderNav(){
   const n=db.chats.reduce((a,c)=>a+c.unread,0);
-  $('#nav').innerHTML=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub 3.1.0"></div>`+Object.entries(tabs).map(([k,[label,i]])=>
+  $('#nav').innerHTML=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub 3.2.0"></div>`+Object.entries(tabs).map(([k,[label,i]])=>
     (k==='settings'?'<div class="fill"></div>':'')+`<button title="${areaNames[k]||label}" data-nav="${k}" class="${k===screen?'on':''}">${icon(i)}${label}${k==='inbox'&&n?`<span class="badge" style="position:absolute;right:0;top:1px">${n}</span>`:''}</button>`).join('');
   $$('[data-nav]').forEach(b=>b.onclick=()=>{navigate(b.dataset.nav);if(innerWidth<=825)document.body.classList.add('drawer')});
 }
@@ -28,9 +28,11 @@ function navigate(to){
   if(to==='inbox')$('#listHead').insertAdjacentHTML('beforeend','<button id="quickBatch" title="账号管理与批量加载"></button>');
   if($('#query'))$('#query').oninput=e=>{filter=e.target.value.trim().toLowerCase();renderList()};
   act('add',()=>['accounts','people'].includes(to)?editAccount():to==='files'?editMaterial():to==='settings'?guide():groupEditor());
-  $('#bottom').innerHTML=to==='inbox'?btn('board','任务看板','stack','pale')+btn('archive','旧版讨论记录','clock','plain'):'';
+  $('#bottom').innerHTML=to==='inbox'?btn('board','任务看板','stack','pale')+(typeof project32Center==='function'?btn('project32Center','项目空间','folder','plain'):'')+(typeof artifact32Center==='function'?btn('artifact32Center','成果','book','plain'):'')+btn('archive','旧版讨论记录','clock','plain'):'';
   if(to==='accounts'||to==='people')$('#bottom').innerHTML=btn('removed','已删除账号（'+db.removed.length+'）','trash','plain');
   act('board',taskBoard);act('removed',removedAccounts);act('archive',()=>archive());
+  if(typeof project32Center==='function')act('project32Center',project32Center);
+  if(typeof artifact32Center==='function')act('artifact32Center',artifact32Center);
   renderList();updateBatchUI();
   if(to==='inbox'&&current())showChat();
   else if(typeof workspace==='function')workspace(to);
@@ -69,19 +71,28 @@ function enter(c,hit){
   if(hit){const b=$('[data-msg="'+hit+'"]');if(b){b.scrollIntoView({block:'center'});b.classList.add('mark')}}
   if(typeof wake==='function')wake(c)
 }
+// The indicator describes only a validated, explicit pending selection in
+// the actual conversation being rendered. Never insert project text as HTML.
+function refreshProject32Indicator(c){
+  const el=$('#project32Pending');if(!el)return;
+  const label=c&&screen==='inbox'&&current()===c&&typeof project32ContextIndicator==='function'?project32ContextIndicator(c):'';
+  el.textContent=typeof label==='string'?label:'';el.hidden=!el.textContent;
+}
 function update(){
   renderNav();renderList();updateBatchUI();
   if(screen==='inbox'&&current()&&$('#sub'))$('#sub').textContent=stateOf(current());
+  refreshProject32Indicator(current());
 }
 function showChat(){
   const c=current();
   $('#main').innerHTML=showHeader(nameOf(c)+(c.topicName?' · '+c.topicName:''),stateOf(c),`${c.group?btn('topics','话题',null,'plain')+btn('sum','总结',null,'optional plain'):''}${btn('connect',lockedGroup(c)?'添加群成员':c.group?'接入成员':find(c.ids[0]).provider?'接口配置':'登录 / 接入','login','pale')}${btn('more','会话设置','dots')}`,av(c))+
-  `<section id="timeline"></section><section class="composer"><div id="run" hidden></div><div class="writebox"><div id="chips"></div>
+  `<section id="timeline"></section><section class="composer"><div id="run" hidden></div><div class="writebox"><div id="chips"></div><div id="project32Pending" class="hint" role="status" hidden></div>
   <textarea id="draft" rows="2" maxlength="5000" placeholder="${c.group?'发送群消息，输入 @ 指定成员':'发消息给 '+esc(nameOf(c))}">${esc(c.draft)}</textarea>
-  <div id="tools">${btn('attach','发送文件','clip')}${btn('lib','选用资料','book')}${c.group?'<button class="ico" id="at" title="指定成员">@</button><button class="ico" id="mode">'+kinds[c.kind]+' ▾</button>':''}
+  <div id="tools">${btn('attach','发送文件','clip')}${btn('lib','选用资料','book')}${c.group?'<button class="ico" id="at" title="指定成员">@</button><button class="ico" id="mode">'+kinds[c.kind]+' ▾</button>'+(typeof workflow32Menu==='function'?btn('workflow32','协作模板',null,'plain'):''):''}
   <span class="fill"></span><span class="micro">${db.prefs.enter?'Enter 发送':'Ctrl + Enter 发送'}</span>${btn('send','发送','send','primary')}</div></div></section>`;
   act('back',()=>document.body.classList.toggle('drawer'));act('connect',()=>lockedGroup(c)?groupEditor(c):connect(c));act('more',()=>chatOptions(c));
   act('topics',()=>topicsMenu(c));act('sum',()=>summarize(c));act('mode',()=>groupEditor(c));act('at',()=>mentions(c));
+  if(typeof workflow32Menu==='function')act('workflow32',()=>workflow32Menu(c));
   act('attach',()=>chooseFile(c));act('lib',()=>chooseMaterial(c));act('send',()=>sendDraft(c));
   const area=$('#draft');
   if(lockedGroup(c)){
@@ -101,6 +112,7 @@ function draw(c){
     act('first',()=>lockedGroup(c)?groupEditor(c):!c.group&&linked.has(c.ids[0])?$('#draft').focus():connect(c))
   }else renderPosts(c,box);
   if(typeof runPanel==='function')runPanel(c);if(typeof chips==='function')chips(c);
+  refreshProject32Indicator(c);
 }
 function onHost(m){if(!db)return;if(typeof handleEvent==='function')handleEvent(m)}
 async function home(){
