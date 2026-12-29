@@ -427,6 +427,18 @@ body #studioLatest:hover{background:var(--studio-hover)}
 #studioInspector button svg{width:17px;height:17px}
 #studioQuotaSide .studio-section-title{margin-bottom:8px}
 #studioQuotaSide .studio-quota-source{margin:0 0 12px}
+/* Scoped quota query: quiet text action on the existing heading, never a new card/icon. */
+#studioQuotaSide .studio-quota-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;min-width:0}
+#studioQuotaSide .studio-quota-heading .studio-section-title{margin:0;min-width:0}
+#studioInspector .studio-quota-query,#popup .studio-quota-query{flex:none;margin:0;padding:5px 8px;min-height:30px;border-radius:7px;color:var(--studio-accent);font-size:13px;font-weight:600;line-height:1.45;white-space:nowrap}
+#studioInspector .studio-quota-query:hover:not(:disabled),#popup .studio-quota-query:hover:not(:disabled){padding:5px 8px;background:var(--studio-accent-soft)}
+#studioInspector .studio-quota-query:disabled,#popup .studio-quota-query:disabled{color:var(--studio-secondary);opacity:.7;cursor:default}
+.studio-quota-query-status{font-size:12.5px;line-height:1.55;color:var(--studio-secondary);margin:0 0 10px;overflow-wrap:anywhere}
+.studio-quota-query-status[hidden],.studio-quota-query-status:empty{display:none}
+#popup .studio-quota-modal-command{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
+#popup .studio-quota-modal-command .hint{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.6}
+#popup .studio-quota-query-status{font-size:13px;line-height:1.55;margin:0 0 9px}
+
 #studioQuotaSide .studioQuotaList{max-height:min(294px,35dvh);overflow-y:auto;scrollbar-width:thin;padding-right:3px}
 .studioQuotaList:focus-visible{outline:2px solid var(--studio-focus);outline-offset:1px;border-radius:4px}
 .studio-quota-row{padding:3px 0;min-width:0}

@@ -35,6 +35,7 @@ const quota344Rejected=new Map();let quota344InFlight='';
 // Only the production bound reader/new isolated test observes trusted local composer
 // input or selection gestures. No input value/event.data/message contents are consulted.
 let quota346ShellAccount='',quota346ShellInterrupted=false;
+let quota3411ChatRun=null,quota3411ChatLast=null;
 const quota346ShellEnabled=()=>typeof mode!=='undefined'&&mode==='--quota346';
 const quota347ShellEnabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota347');
 const quota346ShellSelection=()=>[typeof activeId==='undefined'?'':activeId,typeof docked==='undefined'?'':docked,typeof screen==='undefined'?'':screen].join('|');
@@ -44,7 +45,8 @@ function quota346ShellInput(e){
  return e.type==='click'&&!!e.target?.closest?.('#list .item,[data-nav]');
 }
 function quota346ShellInterrupt(e){
- if((!quota346ShellEnabled()&&!quota347ShellEnabled())||!quota346ShellAccount||quota346ShellInterrupted||!quota346ShellInput(e))return;
+ if(quota3411ChatRun&&quota346ShellInput(e))quota3411ChatRun.cancelled=true;
+ if((!quota346ShellEnabled()&&!quota347ShellEnabled()&&!quota3411ChatRun)||!quota346ShellAccount||quota346ShellInterrupted||!quota346ShellInput(e))return;
  // The observed Settings reader never clicks/navigates. Allow opening the same
  // authorized account to reach its own Settings; native guard rejects other accounts.
  // Normal opening of the specific original webpage is a separate explicit
@@ -223,6 +225,7 @@ function quota342UpdateVisible(a){
  for(const el of document.querySelectorAll('.quota341[data-quota341-key]'))if(el.dataset.quota341Key===a.id)el.outerHTML=quota341Compact(a,el.dataset.quota341Variant);
  const panel=$('#quota341Panel');
  if(panel?.dataset.quota342Account===a.id){panel.outerHTML=quota341Summary(a);act('quota341Edit',()=>quota341Form(a));act('quota342Read',()=>quota342ReadButton(a));}
+ quota3411ChatQueryDisplay();
 }
 function quota342Busy(a,k){
  return !!(jobs.size||batch||closingPages||(typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,k))||$('#popup')?.open);
@@ -271,14 +274,15 @@ function quota342Poll(){
 }
 let quota342QueueRunning=false,quota342QueueCancelled=false;
 const quota342RefreshLast=new Map();
-async function quota342Refresh(a,autoJob=null){
+async function quota342Refresh(a,autoJob=null,chatGuard=null){
  const automatic=!!autoJob;
+ if(chatGuard&&(!chatGuard.valid()||automatic||quota343Link(a,chatGuard.slot)!==chatGuard.slot))return 'changed';
  if(!a||a.provider||find(a.id)!==a||quota342Busy(a,null)||quota342Pending)return 'busy';
  const now=Date.now();if(now-(quota342RefreshLast.get(a.id)??-Infinity)<30000)return 'throttled';
  if(automatic&&(!quota343Enabled()||quota343Link(a,autoJob.slot)!==autoJob.slot))return 'changed';
  quota342Pending=true;if(!automatic)quota342RefreshLast.set(a.id,now);
- const selectedSlot=automatic?autoJob.slot:quota347ShellEnabled()?quota343Link(a):null;
- const boundGuard=automatic&&quota346ShellEnabled()||!!selectedSlot&&quota347ShellEnabled(),selection=boundGuard?quota346ShellSelection():'';
+ const selectedSlot=automatic?autoJob.slot:chatGuard?chatGuard.slot:quota347ShellEnabled()?quota343Link(a):null;
+ const boundGuard=automatic&&quota346ShellEnabled()||!!selectedSlot&&quota347ShellEnabled()||!!chatGuard,selection=boundGuard?quota346ShellSelection():'';
  const localChatBefore=typeof activeId==='undefined'?'':activeId,localScreenBefore=typeof screen==='undefined'?'':screen;
  if(boundGuard){quota346ShellAccount=a.id;quota346ShellInterrupted=false;}
  if(quota343Enabled()){quota343ActiveAccount=a.id;quota343Live.set(a.id,automatic?'proof':'opening');quota342UpdateVisible(a);}
@@ -286,11 +290,12 @@ async function quota342Refresh(a,autoJob=null){
   let r;try{r=automatic?await call('quota343Auto',{id:a.id,slot:autoJob.slot,trigger:autoJob.trigger}):await call('quota342Refresh',{id:a.id,slot:selectedSlot||'',priorOfficial:!!quota342RecordValue(a,a.quota342,'official-page')})}
   catch{r={status:'unrecognized',account:a.id,slot:'refresh',phase:'opening',reason:'reader-error'}}
   const shellChanged=boundGuard&&(quota346ShellInterrupted||quota346ShellEnabled()&&quota346ShellSelection()!==selection||quota347ShellEnabled()&&(typeof activeId!=='undefined'&&activeId!==localChatBefore||typeof screen!=='undefined'&&screen!==localScreenBefore));
+  const chatChanged=!!chatGuard&&(!chatGuard.valid()||quota343Link(a,chatGuard.slot)!==chatGuard.slot);
   if(boundGuard)quota346ShellAccount='';
   const attempted=r?.attempted!==false; // missing/uncertain receipt is never replayed
   if(automatic&&attempted)quota342RefreshLast.set(a.id,now);
   if(find(a.id)!==a||a.provider||r?.account!==a.id||r?.slot!=='refresh')return automatic?{status:'changed',attempted,reason:'binding-changed'}:'changed';
-  if(shellChanged)r={status:'cancelled',account:a.id,slot:'refresh',phase:r.phase||'read',reason:'user-active',attempted,ordinal:r.ordinal};
+  if(shellChanged||chatChanged)r={status:'cancelled',account:a.id,slot:'refresh',phase:r.phase||'read',reason:'user-active',attempted,ordinal:r.ordinal};
   if(automatic&&quota343Link(a,autoJob.slot)!==autoJob.slot)r={status:'cancelled',account:a.id,slot:'refresh',phase:r.phase||'read',reason:'binding-lost',attempted,ordinal:r.ordinal};
   if(quota342Busy(a,null)&&r.status==='ok')r={status:'busy',account:a.id,slot:'refresh',phase:'read',reason:'busy',ordinal:r.ordinal,attempted};
   const result=await quota343Apply(a,r,automatic);
@@ -306,6 +311,7 @@ function quota342QueueDisplay(){
  const start=$('#quota342Selected'),stop=$('#quota342Stop');
  if(start)start.disabled=quota342QueueRunning||quota343Running;
  if(stop)stop.hidden=!quota342QueueRunning&&!quota343Running&&!quota343Queued.size;
+ quota3411ChatQueryDisplay();
 }
 async function quota342RefreshSelected(){
  if(quota342QueueRunning||quota342Pending||jobs.size||batch||closingPages)return notice('请等待当前操作结束。');
@@ -322,6 +328,70 @@ async function quota342RefreshSelected(){
    if(result==='cancelled'||result==='busy'||result==='changed')break;
   }
  }finally{quota342QueueRunning=false;quota342QueueDisplay();notice('额度读取结束：'+ok+' 个成功，'+(done-ok)+' 个未确认，'+(accounts.length-done)+' 个未读取。')}
+}
+// Explicit chat-only handoff to the existing manual quota reader. No new
+// account is connected, no slot is created, and no automatic read is queued.
+function quota3411ChatIds(c){
+ if(!c||!Array.isArray(c.ids))return [];
+ return [...new Set(c.group?c.ids:c.ids.slice(0,1))];
+}
+function quota3411ChatSame(c,ids){
+ if(typeof current!=='function'||typeof screen==='undefined'||screen!=='inbox'||current()!==c)return false;
+ const now=quota3411ChatIds(c);return now.length===ids.length&&now.every((id,i)=>id===ids[i]);
+}
+function quota3411ChatEntries(c,ids){
+ return ids.map(id=>{const a=find(id);if(!a||a.provider)return null;
+  const slot=quota343Link(a,c.group?c.slots?.[id]:id);
+  return slot?{a,slot}:null;
+ }).filter(Boolean);
+}
+function quota3411ChatModal(c){
+ const popup=$('#popup'),modal=$('#studioQuotaModal');
+ return !!(popup?.open&&modal&&popup.contains(modal)&&modal.dataset.studioQuotaChat===c?.id);
+}
+function quota3411ChatQueryView(c){
+ const ids=quota3411ChatIds(c),same=quota3411ChatSame(c,ids),own=quota3411ChatRun?.c===c;
+ const busy=quota342QueueRunning||quota342Pending||quota343Running||jobs.size||batch||closingPages||!!docked;
+ const last=quota3411ChatLast?.c===c&&quota3411ChatSame(c,quota3411ChatLast.ids)?quota3411ChatLast.status:'';
+ const count=same?quota3411ChatEntries(c,ids).length:0;
+ const title=own?'正在查询当前会话中已接入的账号':busy?'请结束任务或收起官网网页后查询':count?'只查询当前会话已接入的 '+count+' 个账号，保留已有额度记录':'当前会话没有已接入的可查询账号';
+ return {label:own?'查询中…':'查询额度',disabled:!same||!!busy,title,status:own?quota3411ChatRun.status:last};
+}
+function quota3411ChatQueryDisplay(){
+ if(typeof current!=='function'||typeof screen==='undefined'||screen!=='inbox')return;
+ const c=current();if(!c)return;
+ const view=quota3411ChatQueryView(c);
+ for(const suffix of ['Side','Modal']){
+  if(suffix==='Modal'&&!quota3411ChatModal(c))continue;
+  const b=$('#studioQuotaQuery'+suffix),status=$('#studioQuotaQueryStatus'+suffix);
+  if(b){b.textContent=view.label;b.disabled=view.disabled;b.title=view.title;b.setAttribute('aria-label',view.title);}
+  if(status){status.textContent=view.status||'';status.hidden=!view.status;}
+ }
+}
+async function quota3411ChatQuery(c,fromModal=false){
+ const ids=quota3411ChatIds(c);
+ if(!quota3411ChatSame(c,ids)||fromModal&&!quota3411ChatModal(c))return notice('当前会话已变化，请重新查询。');
+ if(quota342QueueRunning||quota342Pending||quota343Running||jobs.size||batch||closingPages||docked||$('#popup')?.open&&!fromModal)return notice('请结束任务或收起官网网页后查询额度。');
+ const entries=quota3411ChatEntries(c,ids),skipped=ids.length-entries.length;
+ if(!entries.length){quota3411ChatLast={c,ids,status:'当前会话没有已接入的可查询账号。'};quota3411ChatQueryDisplay();return notice(quota3411ChatLast.status);}
+ if(fromModal)closePop(); // only the verified read-only quota modal of this chat
+ const run={c,ids,cancelled:false,status:'正在查询 '+entries.length+' 个已接入账号…'};
+ quota3411ChatRun=run;quota342QueueRunning=true;quota342QueueCancelled=false;quota342QueueDisplay();
+ let ok=0,done=0,stopped=false;
+ const currentScope=()=>quota3411ChatRun===run&&!run.cancelled&&!quota342QueueCancelled&&quota3411ChatSame(c,ids)&&!docked;
+ try{
+  for(const entry of entries){
+   const {a,slot}=entry;
+   const valid=()=>currentScope()&&find(a.id)===a&&!a.provider&&quota343Link(a,slot)===slot&&!quota342Busy(a,slot);
+   if(!valid()){stopped=true;break;}
+   run.status='正在查询 '+(done+1)+' / '+entries.length;quota3411ChatQueryDisplay();
+   const result=await quota342Refresh(a,null,{slot,valid});done++;if(result==='ok')ok++;
+   if(!currentScope()||['cancelled','busy','changed'].includes(result)){stopped=true;break;}
+  }
+ }catch{stopped=true;}finally{
+  const summary=(stopped?'查询已停止':'查询完成')+'：'+ok+' 个成功，'+(done-ok)+' 个未确认，'+(entries.length-done)+' 个未查询'+(skipped?'，'+skipped+' 个未接入或接口账号已跳过':'')+'。';
+  quota3411ChatLast={c,ids,status:summary};quota3411ChatRun=null;quota342QueueRunning=false;quota342QueueDisplay();notice(summary);
+ }
 }
 async function quota342StopSelected(){
  quota342QueueCancelled=true;if(quota343Enabled())quota343Stop();await call('quota342Cancel').catch(()=>{});

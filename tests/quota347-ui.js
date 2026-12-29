@@ -1,6 +1,6 @@
 // 3.4.7 direct exact local mock WebView subscription action. No real account/network.
 async function quota347UiChecks(){
- const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.10','3.4.8 direct isolated mode');
+ const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.11','3.4.8 direct isolated mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;a.name=b.name='同名隔离账号';
  const native=call,seen=[];
@@ -48,6 +48,66 @@ async function quota347UiChecks(){
   assert(canceled.status==='cancelled'&&$('#draft').value==='fixture-beforeQ'&&(await fixture(c,'inspect')).posts<=1,'trusted local input cancels pending request with user text intact');
   quota342Pending=true;navigate('accounts');await shot('fallback');
   const disk=JSON.parse(await native('load'));assert(disk.accounts.find(x=>x.id===aid)?.quota347?.value===3&&disk.accounts.find(x=>x.id===aid)?.quota342?.value===22&&disk.accounts.find(x=>x.id===bid)?.quota347?.value===11&&!disk.accounts.find(x=>x.id===cid)?.quota347,'exact direct source values separate, old visible preserved, rejected peer not stored');
+ }finally{quota342Pending=false;call=native}
+
+ // 3.4.11 explicit buttons on actual WebView shell reuse the same native quota fixture.
+ const requests=[],otherOps=[];let outstanding=0,maxOutstanding=0;
+ const until=async(pred,label,tries=200)=>{for(let i=0;i<tries;i++){if(await pred())return;await sleep(35)}throw Error('3411 timeout: '+label)};
+ const reset=async(x,scene)=>{await fixture(x,'reset-case');quota342RefreshLast.delete(x.id);await fixture(x,scene)};
+ const side=()=>$('#studioQuotaQuerySide'),sideStatus=()=>$('#studioQuotaQueryStatusSide');
+ const settle=()=>until(()=>!quota342QueueRunning&&!quota342Pending,'query queue settles');
+ call=async(op,args={})=>{
+  if(op==='quota342Refresh'){
+   requests.push({id:args.id,slot:args.slot});outstanding++;maxOutstanding=Math.max(maxOutstanding,outstanding);
+   try{return await native(op,args)}finally{outstanding--}
+  }
+  if(['open','providerChat','page','bind','autoBind','send','login'].includes(op))otherOps.push(op);
+  return native(op,args);
+ };
+ try{
+  await native('ui340Resize',{preset:'wide'});await native('hide');
+  await reset(a,'normal-other');await reset(b,'normal');await reset(c,'normal');
+  assert(linked.has(aid)&&linked.has(bid)&&linked.has(cid),'existing three exact synthetic authorized bindings');
+  const dm=direct(aid);dm.draft='保留的合成草稿';enter(dm);await sleep(80);
+  assert(side()&&!side().disabled&&side().textContent.includes('查询额度'),'private side button available');
+  const baselineDraft=$('#draft').value,baseRequests=requests.length;
+  side().click();side().click();
+  await settle();
+  assert(requests.length===baseRequests+1&&requests[baseRequests].id===aid&&requests[baseRequests].slot===aid,'private actual click/duplicate queries only one exact bound account');
+  assert((await fixture(a,'inspect')).posts===1&&(await fixture(b,'inspect')).posts===0&&(await fixture(c,'inspect')).posts===0,'private one actual same-profile local POST only');
+  assert(a.quota347?.value===11&&$('#draft').value===baselineDraft&&current()===dm,'private success updates current account and preserves draft/conversation');
+  assert(sideStatus()?.textContent.trim().length>0,'private explicit completion feedback');
+  await shot('query-private');
+  const ext={...makeAccount(db.accounts.length),name:'合成外部接口',provider:true},unbound=makeAccount(db.accounts.length);
+  unbound.name='合成未接入账号';db.accounts.push(ext,unbound);ensureDirect(db);
+  const group=thread(true,[aid,bid,ext.id,unbound.id],'查询范围 · 合成群');group.draft='群草稿保留';db.chats.push(group);
+  await reset(a,'slow');await reset(b,'normal-other');await reset(c,'normal');
+  enter(group);await sleep(75);assert(side()&&!side().disabled,'eligible group query available');
+  const groupBegin=requests.length;side().click();await waitPost();side().click();
+  assert(quota342QueueRunning&&side().disabled,'group duplicate click disabled during sequential queue');
+  await shot('query-group',40);
+  await settle();
+  assert(JSON.stringify(requests.slice(groupBegin).map(x=>[x.id,x.slot]))===JSON.stringify([[aid,aid],[bid,bid]])&&maxOutstanding===1,'actual group only member accounts, one request in flight, explicit existing bound slots');
+  assert((await fixture(a,'inspect')).posts===1&&(await fixture(b,'inspect')).posts===1&&(await fixture(c,'inspect')).posts===0,'group local POST for two exact selected own profiles, outside untouched');
+  assert(a.quota347.value===3&&b.quota347.value===11&&!unbound.quota347&&!ext.quota347&&$('#draft').value===group.draft,'group correct cache results, unbound/provider no fabricated quota, draft safe');
+  assert(sideStatus()?.textContent.trim().length>0,'group explicit completion feedback');
+  // Switching a current session while a request is pending cannot start the next group member or accept a late result.
+  await reset(a,'slow');await reset(b,'normal');await reset(c,'normal');
+  const beforeSwitch=JSON.stringify(a.quota347),switchStart=requests.length;side().click();await waitPost();enter(direct(cid));await settle();
+  assert(requests.length===switchStart+1&&requests[switchStart].id===aid&&(await fixture(b,'inspect')).posts===0&&JSON.stringify(a.quota347)===beforeSwitch,'switch cancels group continuation and preserves prior cache');
+  // Unbound / blocked local operations never reach the existing refresh RPC.
+  const beforeUnbound=requests.length;enter(direct(unbound.id));side().click();await sleep(100);
+  assert(requests.length===beforeUnbound&&!quota342QueueRunning&&!unbound.quota347,'unbound account cannot open or read new official view');
+  enter(direct(aid));quota342Pending=true;side().click();await sleep(90);quota342Pending=false;
+  assert(requests.length===beforeUnbound,'busy current operation blocks explicit chat query');
+  // Explicit compact popup uses the same captured single scope and direct native path.
+  await reset(b,'normal');enter(direct(bid));await native('ui340Resize',{preset:'narrow'});await sleep(160);
+  $('#studioQuotaTop').click();await sleep(100);
+  assert($('#popup').open&&$('#studioQuotaQueryModal')&&!$('#studioQuotaQueryModal').disabled,'narrow quota modal explicit query button');
+  await shot('query-narrow');
+  const narrowStart=requests.length;$('#studioQuotaQueryModal').click();await settle();
+  assert(requests.length===narrowStart+1&&requests[narrowStart].id===bid&&requests[narrowStart].slot===bid&&(await fixture(b,'inspect')).posts===1&&b.quota347.value===3,'narrow same exact native read');
+  assert(current()===direct(bid)&&!quota342QueueRunning&&(await fixture(c,'inspect')).posts===0&&otherOps.length===0,'no separate open/send/bind/provider or other account side effect: '+otherOps.join(','));
  }finally{quota342Pending=false;call=native}
  endTest('PASS quota347 actual isolated WebView direct normal subscription request, complete unique reference, one POST, strict quota only/raw agreement skipped, correct profiles committed, denied/429/unknown 0 writes, user switch/input cancellation, original draft and legacy visible source unchanged.');
 }

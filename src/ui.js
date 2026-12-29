@@ -351,6 +351,7 @@ function update(){
   renderNav();renderList();updateBatchUI();
   if(screen==='inbox'&&current()&&$('#sub'))$('#sub').textContent=stateOf(current());
   refreshProject32Indicator(current());
+  if(typeof quota3411ChatQueryDisplay==='function')quota3411ChatQueryDisplay();
 }
 function studioQuota349Rows(c){
   const ids=c.group?c.ids:c.ids.slice(0,1);
@@ -361,7 +362,9 @@ function studioQuota349Rows(c){
     (typeof quota341Compact==='function'?quota341Compact(a,'chat-detail'):'<small>额度未知</small>')+'</div>').join('')+'</div>';
 }
 function studioQuota349Open(c){
-  modal('账号额度','<p class="hint">仅展示当前会话账号的已有额度记录，非实时；此处不会重新读取官网。</p><div id="studioQuotaModal">'+studioQuota349Rows(c)+'</div>');
+  modal('账号额度','<div id="studioQuotaModal" data-studio-quota-chat="'+esc(c.id)+'"><div class="studio-quota-modal-command"><p class="hint">展示当前会话账号的最近额度记录，非实时。点击查询额度时只查询当前会话中符合条件的账号。</p><button type="button" class="plain studio-quota-query" id="studioQuotaQueryModal" aria-describedby="studioQuotaQueryStatusModal" disabled>查询额度</button></div><p class="studio-quota-query-status" id="studioQuotaQueryStatusModal" role="status" aria-live="polite" hidden></p>'+studioQuota349Rows(c)+'</div>');
+  if(typeof quota3411ChatQuery==='function')act('studioQuotaQueryModal',()=>quota3411ChatQuery(c,true));
+  if(typeof quota3411ChatQueryDisplay==='function')quota3411ChatQueryDisplay();
 }
 function showChat(){
   const c=current();
@@ -374,7 +377,7 @@ function showChat(){
   ${c.group&&typeof workflow32Menu==='function'?btn('workflow32','协作模板',null,'plain'):''}
   <span class="fill"></span>${btn('send','发送','send','primary studio-ready')}</div></div><div id="studioKeys" class="micro"><button type="button" id="studioLatest" class="plain" hidden>回到最新</button><span class="studio-keys-hint">${db.prefs.enter?'Enter 发送':'Ctrl + Enter 发送'} · Shift + Enter 换行</span></div></section></div>
   <aside id="studioInspector" aria-label="账号额度、任务与项目资料">
-   <section id="studioQuotaSide" class="studio-side-section" aria-labelledby="studioQuotaTitle"><div class="studio-section-title" id="studioQuotaTitle">${icon('stack')}账号额度</div><div class="studio-kicker studio-quota-source">当前会话账号 · 非实时</div>${studioQuota349Rows(c)}</section>
+   <section id="studioQuotaSide" class="studio-side-section" aria-labelledby="studioQuotaTitle" data-studio-quota-chat="${esc(c.id)}"><div class="studio-quota-heading"><div class="studio-section-title" id="studioQuotaTitle">${icon('stack')}账号额度</div><button type="button" class="plain studio-quota-query" id="studioQuotaQuerySide" aria-describedby="studioQuotaQueryStatusSide" disabled>查询额度</button></div><div class="studio-kicker studio-quota-source">当前会话账号 · 非实时</div><p class="studio-quota-query-status" id="studioQuotaQueryStatusSide" role="status" aria-live="polite" hidden></p>${studioQuota349Rows(c)}</section>
    <section class="studio-side-section"><div class="studio-section-title">${icon('clock')}任务动态</div><div class="studio-kicker">当前会话</div><div id="studioJobTitle" aria-live="polite"></div><progress id="studioProgress" aria-label="任务进度位置" hidden></progress><small id="studioProgressLabel" hidden></small>${btn('studioTasksSide','查看任务看板','stack','plain')}</section>
    ${typeof project32Scope==='function'?'<section class="studio-side-section"><div class="studio-section-title">'+icon('book')+'本轮项目资料</div><div id="studioScopeLabel" role="status"></div><p class="hint">资料仅限本轮审批的实际收件人，发送前确认完整内容。</p>'+btn('studioScopeSide','查看与选择资料','folder','plain')+'</section>':''}
    <section class="studio-side-section"><div class="studio-section-title">${icon('users')}${c.group?'群聊成员':'私聊联系人'}</div><div class="studio-kicker">${c.group?c.ids.length+' 位 AI 成员 · '+esc(kinds[c.kind]):'一对一对话'}</div><p class="hint">参与会话不等于实际接收资料。</p>${c.group?btn('studioMembersSide','查看成员与角色','users','plain'):''}</section>
@@ -393,6 +396,8 @@ function showChat(){
   act('studioLatest',()=>{timeline.scrollTop=timeline.scrollHeight;timeline.focus({preventScroll:true});refreshStudioLatest(timeline)});
   act('studioTasksTop',taskBoard);act('studioTasksSide',taskBoard);act('studioMembersSide',()=>groupEditor(c));
   act('studioQuotaTop',()=>studioQuota349Open(c));
+  if(typeof quota3411ChatQuery==='function')act('studioQuotaQuerySide',()=>quota3411ChatQuery(c));
+  if(typeof quota3411ChatQueryDisplay==='function')quota3411ChatQueryDisplay();
   if(typeof project32Scope==='function'){act('studioProjectScope',()=>project32Scope(c));act('studioScopeSide',()=>project32Scope(c))}
   const area=$('#draft');
   if(lockedGroup(c)){
