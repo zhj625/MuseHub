@@ -51,7 +51,7 @@ $sp="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF\System.Speech.dll"
 if(Test-Path -LiteralPath $sp){$flags+="/r:$sp";$flags+='/define:SPEECH'}
 Get-ChildItem src,tests -File | Where-Object {$_.Extension -in '.js','.html','.css'} | ForEach-Object {$flags+="/resource:$($_.FullName),$($_.Name)"}
 & ([ScriptBlock]::Create((Get-Content src\icon.ps1 -Encoding UTF8 -Raw)))
-$flags+='/resource:build\MuseHub.png,MuseHub.png'
+$flags+='/resource:assets\Muse.webp,Muse.webp'
 $flags+='/win32icon:build\app.ico'
 try{
   & $csc @flags 'src\*.cs'
@@ -66,4 +66,4 @@ try{
 }finally{
   if(Test-Path -LiteralPath $staged){Remove-Item -LiteralPath $staged -Force}
 }
-'Compiled MuseHub 3.4.12 x64 (independent project artwork)'
+'Compiled MuseHub 3.4.13 x64 (authorized original artwork)'

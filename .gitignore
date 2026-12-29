@@ -6,7 +6,9 @@
 /backups/
 /release/
 /dist/
-/assets/
+/assets/*
+!/assets/Muse.ico
+!/assets/Muse.webp
 /open-source/
 **/WebView/
 **/EBWebView/

@@ -1,13 +1,13 @@
-# MuseHub 3.4.12 开发与测试
+# MuseHub 3.4.13 开发与测试
 
-本仓库为公开历史源码，使用独立原创 M 标识和 MIT 许可证。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及原私有图标不得进入开发验证或 Git 历史。
+本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 
 ## 目录
 
 - `src/`：C# WinForms/WebView2 宿主与本地数据/绑定保护；HTML、CSS、JavaScript 工作台、任务/项目/协作和额度呈现。
 - `tests/`：合成网页、模型及实际 Windows WebView2 隔离验收；不存在真实账号资料。
-- `build.ps1`、`src/icon.ps1`：固定并校验 WebView2 SDK，绘制独立 M 图标，离线编译。
-- `package-portable.ps1`：校验公开 M 嵌入资源、文件清单和版本，生成本机便携 ZIP；不自动上传。
+- `build.ps1`、`src/icon.ps1`：固定并校验 WebView2 SDK，校验并原样使用两份经明确授权的图标，离线编译。
+- `package-portable.ps1`：校验原 Muse 嵌入资源及权利说明、文件清单和版本，生成本机便携 ZIP；不自动上传。
 - `docs/`：使用说明、第三方参考和正式发布流程。
 
 ## 构建
@@ -90,4 +90,4 @@ node tests/lean33-perf-contracts.js
 
 ## 发布
 
-参见 [贡献指南](../CONTRIBUTING.md)、[发布与回退流程](release-process.md) 及 [第三方与公开参考](third-party-notices.md)。GitHub tag/Release 只上传审查后的公开源码。公开截图只能来自独立 M 品牌真实构建的合成账户和模拟网页，任何真实会话、私人图标、个人路径和私用 ZIP 均不得入仓。
+参见 [贡献指南](../CONTRIBUTING.md)、[发布与回退流程](release-process.md) 及 [第三方与公开参考](third-party-notices.md)。GitHub tag/Release 只上传审查后的公开源码。公开截图只能来自实际公开构建的合成账户和模拟网页；除两份明确授权的原图标，任何真实会话、其他私人资产、个人路径和私用 ZIP 均不得入仓。

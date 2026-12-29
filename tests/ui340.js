@@ -19,7 +19,7 @@ function ui340LightSurface(el){
 }
 async function ui340Checks(){
  assert(mode==='--ui340','ui340 fixture required');
- const info=await call('init');assert(info.version==='3.4.12','current UI build version');
+ const info=await call('init');assert(info.version==='3.4.13','current UI build version');
  await home();
  const [a,b,d]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&d&&dm,'three synthetic members');
@@ -44,7 +44,7 @@ async function ui340Checks(){
  await call('ui340Resize',{preset:'wide'});
  await until(()=>innerWidth>=1281,'wide logical viewport');
  assert($$('[data-nav]').length===6&&$$('symbol[id^="i-"]').length===24,'six original destinations, 24 SVG symbols');
- assert(art($('nav .logo')).includes('data:image/png;base64,')&&getComputedStyle($('nav .logo')).backgroundSize==='contain','independent project artwork');
+ assert(art($('nav .logo')).includes('data:image/webp;base64,')&&getComputedStyle($('nav .logo')).backgroundSize==='contain','original Muse full artwork');
  assert(vis($('#studioInspector'))&&vis($('#studioTasksTop')),'wide studio inspector and tasks');
  checkTools('wide private');fit('wide empty');
  await shot('overview');

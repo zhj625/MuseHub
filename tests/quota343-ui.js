@@ -1,6 +1,6 @@
 // --quota343 only: exercise real native bind events, not direct JS queue injection.
 async function quota343UiChecks(){
- const init=await call('init');assert(mode==='--quota343'&&init.version==='3.4.12','3.4.3 isolated automatic reader mode');
+ const init=await call('init');assert(mode==='--quota343'&&init.version==='3.4.13','3.4.3 isolated automatic reader mode');
  await home();await call('ui340Resize',{preset:'wide'});navigate('accounts');
  const [a,b,c]=db.accounts,card=x=>$('#main [data-quota341-key="'+x.id+'"]');
  assert(card(c).textContent.includes('待确认接入后自动读取'),'not connected account explains missing allowance without numeric claim');

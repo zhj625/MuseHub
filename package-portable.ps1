@@ -13,23 +13,24 @@ foreach($name in $allow){
   if($item.PSIsContainer -or !$item.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Invalid application file: $name"}
 }
 $version=[Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PSScriptRoot 'app\MuseHub.exe')).FileVersion
-if($version -ne '3.4.12.0'){throw "Expected a newly compiled 3.4.12 application; found $version"}
+if($version -ne '3.4.13.0'){throw "Expected a newly compiled 3.4.13 application; found $version"}
 # Inspect only embedded resources; never execute the application.
 $assembly=[Reflection.Assembly]::ReflectionOnlyLoadFrom((Join-Path $PSScriptRoot 'app\MuseHub.exe'))
 $resources=@($assembly.GetManifestResourceNames())
-if(!$resources.Contains('MuseHub.png') -or $resources.Contains('Muse.webp')){throw 'Public executable independent artwork verification failed'}
-$stream=$assembly.GetManifestResourceStream('MuseHub.png')
+if(!$resources.Contains('Muse.webp') -or $resources.Contains('MuseHub.png')){throw 'Public executable original artwork verification failed'}
+$stream=$assembly.GetManifestResourceStream('Muse.webp')
 $sha=[Security.Cryptography.SHA256]::Create()
 try{
   $embeddedHash=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')
-  if($embeddedHash -ne (Get-FileHash -LiteralPath 'build\MuseHub.png' -Algorithm SHA256).Hash){throw 'Executable artwork differs from the generated independent artwork'}
+  if($embeddedHash -ne '71F754FAB60BECC6B7F30CD07620304717E72F3C2D6196D5058138F30BB32AD3' -or (Get-FileHash -LiteralPath 'assets\Muse.webp' -Algorithm SHA256).Hash -ne $embeddedHash){throw 'Executable artwork differs from the approved source artwork'}
 }finally{$stream.Dispose();$sha.Dispose()}
 foreach($directory in 'build','build\packages'){
   if(!(Test-Path -LiteralPath $directory)){New-Item -ItemType Directory -Path $directory|Out-Null}
   $item=Get-Item -LiteralPath $directory
   if(!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Refusing linked output directory: $directory"}
 }
-$stem='MuseHub-3.4.12-'+$Mode+'-win-x64'
+if((Get-FileHash -LiteralPath 'assets\Muse.ico' -Algorithm SHA256).Hash -ne 'D9A8E93F462F2896922FF1632A32C382AC0E4C35E4847894A185AE42C23C299D' -or (Get-FileHash -LiteralPath 'build\app.ico' -Algorithm SHA256).Hash -ne 'D9A8E93F462F2896922FF1632A32C382AC0E4C35E4847894A185AE42C23C299D'){throw 'Original Windows icon differs from approved source'}
+$stem='MuseHub-3.4.13-'+$Mode+'-win-x64'
 $dest=Join-Path 'build\packages' ($stem+'.zip')
 $hashDest=$dest+'.sha256'
 if((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $hashDest)){throw 'Output already exists; preserve it or move it manually before packaging again.'}
@@ -37,7 +38,7 @@ $id=[Guid]::NewGuid().ToString('N')
 $stage=Join-Path 'build\packages' ('.stage-'+$id)
 $tmpZip=Join-Path 'build\packages' ('.tmp-'+$id+'.zip')
 $tmpHash=Join-Path 'build\packages' ('.tmp-'+$id+'.sha256')
-$expected=@($allow|ForEach-Object{'app/'+$_})+@('LICENSE','README.txt','SHA256SUMS.txt')
+$expected=@($allow|ForEach-Object{'app/'+$_})+@('LICENSE','ASSET-NOTICE.md','README.txt','SHA256SUMS.txt')
 try{
   New-Item -ItemType Directory -Path (Join-Path $stage 'app')|Out-Null
   foreach($name in $allow){
@@ -49,6 +50,9 @@ try{
   $license=Get-Item -LiteralPath 'LICENSE'
   if($license.PSIsContainer -or ($license.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Invalid root MIT license'}
   Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $stage 'LICENSE')
+  $assetNotice=Get-Item -LiteralPath 'ASSET-NOTICE.md'
+  if($assetNotice.PSIsContainer -or ($assetNotice.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Invalid artwork rights notice'}
+  Copy-Item -LiteralPath 'ASSET-NOTICE.md' -Destination (Join-Path $stage 'ASSET-NOTICE.md')
   if($Mode -eq 'NewUser'){
     $expected+=@('Start-MuseHub.cmd')
     @'
@@ -66,8 +70,9 @@ for %%F in (MuseHub.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.W
 start "" "%~dp0app\MuseHub.exe"
 '@ | Set-Content -LiteralPath (Join-Path $stage 'Start-MuseHub.cmd') -Encoding ASCII
     $guide=@'
-MuseHub 3.4.12 - New User package
-Independent third-party project under the MIT license. See LICENSE.
+MuseHub 3.4.13 - New User package
+Independent third-party project; source code is MIT. See LICENSE.
+Artwork is separately addressed in ASSET-NOTICE.md; no additional rights are granted.
 WebView2 SDK license/notice are included in the app directory.
 Extract into a NEW empty writable directory, then run Start-MuseHub.cmd.
 Never extract this package over an existing MuseHub installation.
@@ -83,8 +88,9 @@ SHA256SUMS.txt lists hashes of the included files (except itself).
 '@
   }else{
     $guide=@'
-MuseHub 3.4.12 - Application-only upgrade package
-Independent third-party project under the MIT license. See LICENSE.
+MuseHub 3.4.13 - Application-only upgrade package
+Independent third-party project; source code is MIT. See LICENSE.
+Artwork is separately addressed in ASSET-NOTICE.md; no additional rights are granted.
 WebView2 SDK license/notice are included in the app directory.
 This is NOT a standalone new-user package; there is no launcher.
 1. Extract into a NEW empty directory. Verify SHA256SUMS.txt.
@@ -94,7 +100,7 @@ This is NOT a standalone new-user package; there is no launcher.
    corresponding files under the existing MuseHub app directory.
    Do NOT copy, move, overwrite or remove its data directory or shortcut.
 5. Launch via the original shortcut after the replacement succeeds.
-   Check the 3.4.12 title, existing account list and local chat history.
+   Check the 3.4.13 title, existing account list and local chat history.
 Portable workflow exchange defaults to structure only. Review any selected
 role text and explicitly map existing members before applying. Local
 aggregate diagnostics do not represent real model-generation speed.
