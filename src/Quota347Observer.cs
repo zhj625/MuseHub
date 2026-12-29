@@ -21,7 +21,7 @@ partial class Hub {
     var a=new Obj();string reason=raw==null?"unknown":Str(raw,"status");
     if(Array.IndexOf(new[]{"unique-reference","reference-unverified","resource-incomplete","wrong-origin","unknown"},reason)<0)reason="unknown";
     a["status"]=reason;
-    foreach(string k in new[]{"eligibleCount","checked"}){int n;a[k]=raw!=null&&Int32.TryParse(Str(raw,k),out n)?Math.Max(0,Math.Min(151,n)):0;}
+    foreach(string k in new[]{"eligibleCount","checked"}){int n;a[k]=raw!=null&&Int32.TryParse(Str(raw,k),out n)?Math.Max(0,Math.Min(257,n)):0;}
     foreach(string k in new[]{"truncated","complete","uniqueReference"})a[k]=raw!=null&&raw.ContainsKey(k)&&true.Equals(raw[k]);
     return a;
   }

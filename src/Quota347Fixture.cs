@@ -12,6 +12,7 @@ partial class Hub {
   readonly Dictionary<WebView2,int> quota347FixturePosts=new Dictionary<WebView2,int>(),quota347FixtureGets=new Dictionary<WebView2,int>();
   const string Quota347FixtureReference="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   const string Quota347Static="https://fixture.example/_next/static/immutable/chunks/quota347-fixture.js";
+  int Quota347FixtureCount(string scene){return scene=="budget151"?151:scene=="budget200"?200:scene=="budget257"?257:1;}
   void Quota347InstallFixture(WebView2 view){
     if(!test||!quota347||!fixture)throw new Exception("仅隔离验收。");
     var w=view.CoreWebView2;
@@ -28,10 +29,13 @@ partial class Hub {
         var content=File.ReadAllBytes(Path.Combine(root,"tests","chat.html"));
         e.Response=env.CreateWebResourceResponse(new MemoryStream(content),200,"OK","Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");return;
       }
-      if(local&&e.Request.Uri==Quota347Static&&e.Request.Method=="GET"){
+      int fixtureCount=Quota347FixtureCount(current),fixtureIndex=0;
+      var chunk=local?System.Text.RegularExpressions.Regex.Match(u.AbsolutePath,@"^/_next/static/immutable/chunks/quota347-fixture-([0-9]{1,3})\.js$"):null;
+      bool allowedFixtureChunk=fixtureCount==1?e.Request.Uri==Quota347Static:chunk!=null&&chunk.Success&&u.Query==""&&u.Fragment==""&&Int32.TryParse(chunk.Groups[1].Value,out fixtureIndex)&&fixtureIndex>=1&&fixtureIndex<=fixtureCount;
+      if(local&&allowedFixtureChunk&&e.Request.Method=="GET"){
         quota347FixtureGets[view]++;
         string script="window.__quota347FixtureLoaded=true;";
-        if(current!="missing")script+="if(false){var x;let f=(0,x.createServerReference)(\""+Quota347FixtureReference+"\",x.callServer,void 0,x.findSourceMapURL,\"fetchSubscriptionAction\");}";
+        if(current!="missing"&&(fixtureCount==1||fixtureIndex>=fixtureCount-1))script+="if(false){var x;let f=(0,x.createServerReference)(\""+Quota347FixtureReference+"\",x.callServer,void 0,x.findSourceMapURL,\"fetchSubscriptionAction\");}";
         if(current=="ambiguous")script+="if(false){var z;let g=(0,z.createServerReference)(\""+new string('b',40)+"\",z.callServer,void 0,z.findSourceMapURL,\"fetchSubscriptionAction\");}";
         e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(script)),200,"OK","Content-Type: application/javascript\r\nCache-Control: no-store");return;
       }
@@ -41,7 +45,7 @@ partial class Hub {
         try{
           if(current=="slow")await Task.Delay(1400);
           int status=current=="denied"?403:current=="rate"?429:200;
-          string pct=current=="malformed"?"-1":current=="normal-other"?"11":"3";
+          string pct=current=="malformed"?"-1":(current=="normal-other"||current=="budget200")?"11":"3";
           string body=status==200?"0:{\"a\":\"$@1\"}\n1:{\"success\":true,\"subscription\":{\"agreement\":{\"identity\":\"SYNTHETIC_PRIVATE_NOT_FOR_PROJECTION\"},\"usage\":{\"state\":\"LIMITED\",\"percentUsed\":"+pct+",\"quotaStatus\":\"LOW\",\"resetsAt\":1800000000}}}\n":"";
           e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(body)),status,status==200?"OK":status==403?"Forbidden":"Too Many Requests","Content-Type: text/x-component\r\nCache-Control: no-store");
         }catch{}finally{def.Complete();}
@@ -64,16 +68,17 @@ partial class Hub {
       if(await shell.ExecuteScriptAsync("(()=>{const d=document.getElementById('draft');if(!d)return false;d.focus();return document.activeElement===d;})()")!="true")throw new Exception("合成输入框未聚焦。");
       await shell.CallDevToolsProtocolMethodAsync("Input.insertText",js.Serialize(new{text="Q"}));return true;
     }
-    if(!System.Text.RegularExpressions.Regex.IsMatch(scene,"^(normal|normal-other|missing|ambiguous|denied|rate|malformed|slow)$"))throw new Exception("未知合成条件。");
+    if(!System.Text.RegularExpressions.Regex.IsMatch(scene,"^(normal|normal-other|missing|ambiguous|denied|rate|malformed|slow|budget151|budget200|budget257)$"))throw new Exception("未知合成条件。");
     var w=view.CoreWebView2;
     if(!quota347FixtureScenes.ContainsKey(view))throw new Exception("合成原始本地响应器未安装。");
     quota347FixtureScenes[view]=scene;quota347FixturePosts[view]=0;quota347FixtureGets[view]=0;
-    await w.ExecuteScriptAsync("(()=>{document.querySelectorAll('[data-quota347-fixture]').forEach(e=>e.remove());window.__quota347FixtureLoaded=false;performance.clearResourceTimings();window.__quota347FixtureOnLoad=false;window.__quota347FixtureOnError=false;const s=document.createElement('script');s.onload=()=>window.__quota347FixtureOnLoad=true;s.onerror=()=>window.__quota347FixtureOnError=true;s.setAttribute('data-quota347-fixture','1');s.src='https://fixture.example/_next/static/immutable/chunks/quota347-fixture.js';document.head.append(s);})()");
+    int count=Quota347FixtureCount(scene);
+    await w.ExecuteScriptAsync("(()=>{document.querySelectorAll('[data-quota347-fixture]').forEach(e=>e.remove());window.__quota347FixtureLoaded=false;performance.setResourceTimingBufferSize(600);performance.clearResourceTimings();window.__quota347FixtureOnLoad=0;window.__quota347FixtureOnError=false;for(let i=1;i<="+count+";i++){const s=document.createElement('script');s.onload=()=>window.__quota347FixtureOnLoad++;s.onerror=()=>window.__quota347FixtureOnError=true;s.setAttribute('data-quota347-fixture','1');s.src='https://fixture.example/_next/static/immutable/chunks/quota347-fixture'+("+count+"===1?'':'-'+i)+'.js';document.head.append(s);}})()");
     bool loaded=false,entry=false,onload=false,onerror=false;
-    for(int i=0;i<60;i++){
-      var status=js.DeserializeObject(await w.ExecuteScriptAsync("({loaded:window.__quota347FixtureLoaded===true,onload:window.__quota347FixtureOnLoad===true,onerror:window.__quota347FixtureOnError===true,entry:performance.getEntriesByType('resource').some(x=>x.name==='https://fixture.example/_next/static/immutable/chunks/quota347-fixture.js')})")) as Obj;
+    for(int i=0;i<180;i++){
+      var status=js.DeserializeObject(await w.ExecuteScriptAsync("({loaded:window.__quota347FixtureLoaded===true,onload:window.__quota347FixtureOnLoad==="+count+",onerror:window.__quota347FixtureOnError===true,entry:performance.getEntriesByType('resource').filter(x=>x.name.startsWith('https://fixture.example/_next/static/immutable/chunks/quota347-fixture')&&x.initiatorType==='script').length==="+count+"})")) as Obj;
       if(status!=null){loaded=true.Equals(status["loaded"]);onload=true.Equals(status["onload"]);onerror=true.Equals(status["onerror"]);entry=true.Equals(status["entry"]);}
-      if(loaded&&onload&&entry&&quota347FixtureGets[view]>0)return true;
+      if(loaded&&onload&&entry&&quota347FixtureGets[view]>=count)return true;
       if(onerror)break;await Task.Delay(80);
     }
     throw new Exception("合成公开资源未实际加载。GET="+quota347FixtureGets[view]+" loaded="+loaded+" onload="+onload+" onerror="+onerror+" entry="+entry+" sourceOK="+IsChat(w.Source));

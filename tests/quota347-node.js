@@ -14,6 +14,9 @@ let posted=0;const fetcher=(status=200,text=row({state:'LIMITED',quotaStatus:'LO
 };
 (async()=>{
  const entries=Array.from({length:119},(_,i)=>({name:location(i),initiatorType:'script'}));
+ const expanded=async(count)=>{let fetched=0;const entries=Array.from({length:count},(_,i)=>({name:location(i),initiatorType:'script'}));const result=await quota347PublicScan(origin,entries,async(name,opt)=>{fetched++;assert.equal(opt.credentials,'omit');return {ok:true,url:name,headers:{get:()=> 'application/javascript'},body:body(name===location(count-1)||name===location(count-2)?ref(id):'x=0')}},async x=>hash(x));return {result,fetched};};
+ for(const count of [151,200,256]){const {result,fetched}=await expanded(count);assert.equal(fetched,count);assert.equal(result.checked,count);assert.equal(result.complete,true);assert.equal(result.uniqueReference,true);assert.equal(result.fingerprint,hash(id));}
+ const overflow=await expanded(257);assert.equal(overflow.fetched,0);assert.equal(overflow.result.truncated,true);assert.equal(overflow.result.eligibleCount,257);assert.equal(overflow.result.complete,false);assert.equal(overflow.result.uniqueReference,false);console.log('PASS expanded 151/200/256 resources same-reference dedup; 257 fails closed before fetch');
  const scan=await quota347PublicScan(origin,entries,async(name,opt)=>{assert.equal(opt.credentials,'omit');assert(!opt.headers&&!opt.body);return {ok:true,url:name,headers:{get:()=> 'application/javascript'},body:body(name===location(81)?ref(id):'x=0')}},async x=>hash(x));
  assert.equal(scan.complete,true);assert.equal(scan.uniqueReference,true);assert.equal(scan.fingerprint,hash(id));console.log('PASS complete 119 local mock assets, exact reference, no auth headers');
  const direct=await quota347ExecuteSubscription(origin,id,fetcher(),new AbortController().signal);

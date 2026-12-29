@@ -1,4 +1,4 @@
-(()=>{const RESEARCH_CAP=Object.freeze({resources:150,totalBytes:12*1024*1024,itemBytes:2*1024*1024,timeoutMs:8000,concurrency:4,candidates:24});
+(()=>{const RESEARCH_CAP=Object.freeze({resources:256,totalBytes:24*1024*1024,itemBytes:2*1024*1024,timeoutMs:20000,concurrency:4,candidates:24});
 const OFFICIAL=new Set(['https://muse.ai','https://www.muse.ai','https://app.muse.ai']);
 function approvedResource(raw,origin){
  try{
@@ -216,9 +216,9 @@ async function quota347DirectStep(doc,loc,op,id,fixture){
  if(op==='cancel'||op==='release'){const s=w[key];if(s?.id===id){const active=s.interrupted;clear(s);return r(active?'cancelled':'released');}return r('lease-lost');}
  if(op==='scan'){
   if(w[key]||!quota347PageSafe(doc,loc,fixture))return r('proof-not-ready');
-  let ref=null;const state={id,href:loc.href,origin:loc.origin,interrupted:false,deadline:Date.now()+22000,abort:new AbortController(),set:x=>{ref=x},take:()=>{const v=ref;ref=null;return v},clear:()=>{ref=null}};
+  let ref=null;const state={id,href:loc.href,origin:loc.origin,interrupted:false,deadline:Date.now()+38000,abort:new AbortController(),set:x=>{ref=x},take:()=>{const v=ref;ref=null;return v},clear:()=>{ref=null}};
   state.listener=e=>{if(e?.isTrusted){state.interrupted=true;state.clear();state.abort.abort();}};
-  w[key]=state;for(const t of events)doc.addEventListener(t,state.listener,true);w.addEventListener('focus',state.listener,true);state.timer=setTimeout(()=>clear(state),22500);
+  w[key]=state;for(const t of events)doc.addEventListener(t,state.listener,true);w.addEventListener('focus',state.listener,true);state.timer=setTimeout(()=>clear(state),38500);
   const scan=await quota347PublicScan(loc.origin,w.performance.getEntriesByType('resource'),w.fetch.bind(w),quota347Hash,fixture,state.set,state.abort.signal);
   if(state.interrupted||!quota347PageSafe(doc,loc,fixture)||state.href!==loc.href||w[key]!==state){clear(state);return r('cancelled');}
   if(!scan.complete||!scan.uniqueReference)state.clear();
