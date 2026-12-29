@@ -2,7 +2,7 @@
 // Never loads a real account, sends a real message, or relies on external services.
 async function ui341Checks(){
  const info=await call('init');
- assert(mode==='--ui341'&&info.version==='3.4.11','exact ui341 fixture/version');
+ assert(mode==='--ui341'&&info.version==='3.4.12','exact ui341 fixture/version');
  await home();
  const [a,b]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&dm,'synthetic fixture has accounts');
@@ -219,11 +219,11 @@ async function ui341Checks(){
   assert(vis($('#studioInspector'))&&$('#studioInspector').firstElementChild.id==='studioQuotaSide','quota at top of visible wide private inspector');
   assert(same(sideKeys(),[a])&&!badge('#studioQuotaSide',b)&&!badge('#studioQuotaSide',outside.id),'private quota only current account');
   assert(badge('#studioQuotaSide',a).dataset.quotaState==='official'&&badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',a).textContent.includes('37.5%')&&badge('#studioQuotaSide',a).title.includes('官网订阅读取'),'direct cached source remaining and used exact');
-  const detailed=badge('#studioQuotaSide',a),valueLabel=detailed.querySelector('.quota349-value'),metaLabel=detailed.querySelector('.quota349-meta');
+  const detailed=badge('#studioQuotaSide',a),valueLabel=detailed.querySelector('.quota349-value'),metaLabel=detailed.querySelector('[data-quota3412-block="weekly"] .quota3412-meta');
   assert(detailed.dataset.quota341Variant==='chat-detail'&&valueLabel&&metaLabel,'readable inspector detail variant');
-  assert(valueLabel.textContent.includes('62.5')&&parseFloat(getComputedStyle(valueLabel).fontSize)>=20,'actual primary remaining value uses prominent readable type');
+  assert(valueLabel.textContent.includes('37.5')&&parseFloat(getComputedStyle(valueLabel).fontSize)>=20,'official-style primary used value prominent; exact remaining retained below');
   assert(parseFloat(getComputedStyle($('#studioQuotaTitle')).fontSize)>=14&&$('#studioInspector').getBoundingClientRect().width>=260,'larger readable sidebar title and appropriate column width');
-  const meter=detailed.querySelector('.quota349-progress');assert(meter?.tagName==='PROGRESS'&&meter.max===100&&meter.value===62.5&&meter.getAttribute('aria-label').includes('剩余'),'fresh official used percent derives exact remaining meter');
+  const meter=detailed.querySelector('.quota349-progress');assert(meter?.tagName==='PROGRESS'&&meter.max===100&&meter.value===37.5&&meter.getAttribute('aria-label').includes('已使用'),'official-style exact used-percent meter with matching explicit label');
   assert(!quota341Compact(first).includes('data-quota341-variant="chat-detail"'),'ordinary account cards keep original compact presentation');
   assert(vis($('#studioTasksTop'))&&vis($('#studioProjectScope')),'existing task and project scope kept');await shot('inspector-private',100);
   enter(g);await sleep(80);
@@ -231,7 +231,7 @@ async function ui341Checks(){
   assert(badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',b).textContent.includes('25%')&&badge('#studioQuotaSide',b).textContent.includes('手记'),'distinct direct and manual sources');
   first.quota347={...first.quota347,value:40,at:Date.now()};quota342UpdateVisible(first);
   assert(badge('#studioQuotaSide',a).textContent.includes('60%')&&!badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',b).textContent.includes('25%'),'same-account cache update refreshes only its own value');
-  assert(badge('#studioQuotaSide',a).dataset.quota341Variant==='chat-detail'&&badge('#studioQuotaSide',a).querySelector('.quota349-value').textContent.includes('60'),'cached update preserves large-number detail variant');
+  assert(badge('#studioQuotaSide',a).dataset.quota341Variant==='chat-detail'&&badge('#studioQuotaSide',a).querySelector('.quota349-value').textContent.includes('40'),'cached update preserves official used-number detail variant and remaining text');
   const stale=makeAccount(db.accounts.length);stale.name='合成过期成员';stale.quota342={source:'official-page',account:stale.id,kind:'usedPct',value:15,period:'week',at:Date.now()-1000000,resetAt:null};db.accounts.push(stale);
   const unknown=makeAccount(db.accounts.length);unknown.name='合成未知成员';db.accounts.push(unknown);
   const members=[a,b,stale.id,unknown.id],group=thread(true,members,'额度布局 · 合成群');db.chats.push(group);ensureDirect(db);enter(group);await sleep(100);
@@ -249,7 +249,11 @@ async function ui341Checks(){
   for(let i=0;i<5;i++){const extra=makeAccount(db.accounts.length);extra.name='合成超长成员昵称用于换行验收 '+(i+1);db.accounts.push(extra);group.ids.push(extra.id)}
   ensureDirect(db);enter(group);await sleep(60);
   const list=$('#studioQuotaSide .studioQuotaList');
-  assert(same(sideKeys(),group.ids)&&list.scrollHeight>=list.clientHeight&&list.getBoundingClientRect().height<innerHeight*.36,'long member list bounded internally');
+  assert(same(sideKeys(),group.ids)&&list.scrollHeight>list.clientHeight&&getComputedStyle(list).overflowY==='auto'&&list.getBoundingClientRect().height<=innerHeight*.43,'two-section long member list bounded and independently scrollable');
+  const sideTask=$('#studioTasksSide'),sideScope=$('#studioScopeSide');
+  sideTask.scrollIntoView({block:'center'});await sleep(65);assert(hit(sideTask),'original task action remains actually hit-testable below expanded quota list');
+  sideScope.scrollIntoView({block:'center'});await sleep(65);assert(hit(sideScope),'original project scope action remains actually hit-testable below expanded quota list');
+  $('#studioInspector').scrollTop=0;
   assert(document.documentElement.scrollWidth<=innerWidth+1,'wide group no overflow');
   await call('ui340Resize',{preset:'narrow'});await sleep(170);
   assert(!vis($('#studioInspector'))&&vis($('#studioQuotaTop'))&&vis($('#studioTasksTop'))&&vis($('#studioProjectScope'))&&vis($('#send')),'compact quota and existing controls visible');

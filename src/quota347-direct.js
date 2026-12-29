@@ -80,6 +80,38 @@ async function quota347PublicScan(origin,entries,fetcher,digest=quota347Hash,fix
  const fingerprint=await digest(ref);return {...out,status:'unique-reference',fingerprint};
 }
 
+function quota3412MonthDay(raw){
+ if(typeof raw!=='string'||raw.length>100)return null;
+ const text=raw.trim().replace(/[ \t\u00a0]+/g,' ');
+ const cn=text.match(/^(?:周限额(?:重置时间|重置日期)\s*[:：]\s*|周限额(?:将于|将在)\s*)?([0-9]{1,2})月\s*([0-9]{1,2})日(?:\s*重置)?[。.]?$/);
+ const en=text.match(/^(?:weekly (?:usage )?limit resets? (?:on|at) )?(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+([0-9]{1,2})[.]?$/i);
+ const short=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ let month=cn?Number(cn[1]):en?short.findIndex(x=>x.toLowerCase()===en[1].slice(0,3).toLowerCase())+1:0,day=Number(cn?.[2]??en?.[2]);
+ if(!month||month>12||day<1||day>[31,29,31,30,31,30,31,31,30,31,30,31][month-1])return null;
+ return cn?month+'月'+day+'日':short[month-1]+' '+day;
+}
+function quota3412PlanLabel(raw){
+ if(typeof raw!=='string'||raw.length>24)return null;
+ const s=raw.trim();
+ return /^(?:Free plan|Power plan|Maximum plan|Plus|免费版|订阅版|赠送版)$/i.test(s)?s:null;
+}
+function quota3412TokenText(raw){
+ if(typeof raw!=='string'||raw.length>80)return null;
+ const s=raw.trim().replace(/[ \t\u00a0]+/g,' ');
+ const amount='(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,16})(?:\\.[0-9]{1,6})?';
+ const unit=amount+'\\s*(?:[KMBT]|万|亿|兆|千|百万|十亿)?\\s*(?:个\\s*)?(?:tokens?|词元|令牌)';
+ const m=s.match(new RegExp('^(?:剩余|remaining)\\s*[:：]?\\s*('+unit+')$','i'))||s.match(new RegExp('^('+unit+')\\s+(?:left|remaining)$','i'));
+ return m?'剩余 '+m[1]:null;
+}
+function quota3412ExtraPart(raw){
+ if(typeof raw!=='string'||raw.length>120)return {};
+ const s=raw.trim().replace(/[ \t\u00a0]+/g,' ').replace(/[（]/g,'(').replace(/[）]/g,')');
+ const pct='([0-9]{1,3}(?:\\.[0-9]{1,6})?)\\s*%';
+ const m=s.match(new RegExp('^(?:已使用|已用|used)\\s*[:：]?\\s*'+pct+'(?:\\s*\\(([^()]{1,80})\\))?$','i'))||s.match(new RegExp('^'+pct+'\\s+used(?:\\s*\\(([^()]{1,80})\\))?$','i'));
+ const n=m?Number(m[1]):null,token=quota3412TokenText(m?.[2]||s);
+ const out={};if(Number.isFinite(n)&&n>=0&&n<=100)out.extraUsedPct=n;if(token)out.extraTokenText=token;
+ return out;
+}
 // Read only the precise whitelisted JSON path in a bounded Flight row. Other
 // string contents, agreement, identity, plan or other response fields are
 // never materialized. No body is returned/logged; no JSON.parse of the response.
@@ -87,12 +119,19 @@ class Quota347Row {
  constructor(){this.stack=[];this.started=false;this.done=false;this.bad=false;this.lex='';this.buf='';this.keep=false;this.escaped=false;this.escape=false;this.unicode=0;this.data={};this.seenPath=false;}
  frame(){return this.stack[this.stack.length-1];}
  capture(){const f=this.frame();return !!f&&f.path!==null&&(f.phase==='firstkey'||f.phase==='key'||f.phase==='value'&&!!f.key&&f.key[0]!=='@');}
- key(path,key){return path==='R'?(key==='success'?'success':key==='subscription'?'@S':null):path==='@S'?(key==='usage'?'@U':null):path==='@U'&&['percentUsed','quotaStatus','resetsAt','state'].includes(key)?key:null;}
+ key(path,key){return path==='R'?(key==='success'?'success':key==='subscription'?'@S':null):path==='@S'?(key==='usage'?'@U':['usageRowLabel','statusSubtitle','usageRowFooter','topupBalance','topupTotal','topupRowLabel','topupRowValueLabel','topupRowFooter'].includes(key)?key:null):path==='@U'&&['percentUsed','quotaStatus','resetsAt','state'].includes(key)?key:null;}
  begin(kind,path){if(this.stack.length>=32){this.bad=true;return;}this.stack.push({kind,path,phase:kind==='obj'?'firstkey':'firstval',key:null,keys:new Set()});}
  close(){this.stack.pop();if(!this.stack.length)this.done=true;}
  value(f,type,v,escaped){
   const k=f.kind==='obj'?f.key:null;f.phase='comma';
   if(k==='@S'||k==='@U'){this.seenPath=true;if(type!=='{'){this.bad=true;return;}this.begin('obj',k);return;}
+  if(k&&['usageRowLabel','statusSubtitle','usageRowFooter','topupBalance','topupTotal','topupRowLabel','topupRowValueLabel','topupRowFooter'].includes(k)){
+   // Optional, bounded public Usage fields only; malformed additions must not erase verified weekly usage.
+   if(type==='{')this.begin('obj',null);else if(type==='[')this.begin('arr',null);
+   else if(!escaped){if(k==='topupBalance'||k==='topupTotal'){if(type==='atom'&&v!=='null'){const n=Number(v);if(Number.isFinite(n)&&n>=0)this.data[k]=n;}}
+    else if(type==='str')this.data[k]=v;}
+   return;
+  }
   if(k){
    if(escaped||type!=='str'&&type!=='atom'){this.bad=true;return;}
    if(k==='success'){if(type!=='atom'||!['true','false'].includes(v))this.bad=true;else this.data.success=v==='true';}
@@ -160,7 +199,21 @@ class Quota347Row {
    const sec=d.resetsAt;if(!Number.isFinite(sec)||sec<1000000000||sec>=100000000000||!Number.isSafeInteger(sec*1000))return {bad:true};resetAt=sec*1000;
   }
   if(p===undefined&&q!=='DEPLETED')return {bad:true};
-  return {value:{kind:p===undefined?'limited':'usedPct',value:p===undefined?null:p,period:'week',resetAt,extraTokens:null}};
+  const dateOnly=x=>typeof x==='string'&&/^(?:周限额|weekly (?:usage )?limit resets?)/i.test(x.trim())?quota3412MonthDay(x):null;
+  const extra={},plan=quota3412PlanLabel(d.usageRowLabel),dates=[...new Set([dateOnly(d.statusSubtitle),dateOnly(d.usageRowFooter)].filter(Boolean))];
+  if(plan)extra.planLabel=plan;if(dates.length===1)extra.resetDateLabel=dates[0];
+  // Separate supplemental pool. The numeric balance/total establish a ratio,
+  // not a token unit. Only an explicit official remaining-token label supplies a unit.
+  const label=quota3412ExtraPart(d.topupRowValueLabel),b=d.topupBalance,t=d.topupTotal;
+  const ratio=Number.isFinite(t)&&t>0&&Number.isFinite(b)&&b>=0&&b<=t?Math.round((1-b/t)*100*1e6)/1e6:null;
+  const ep=label.extraUsedPct??null;
+  const knownLabel=!d.topupRowLabel||/^(?:额外的使用额度|额外使用额度|additional usage|extra usage|additional tokens|extra tokens)$/i.test(d.topupRowLabel.trim());
+  if(knownLabel&&(ep==null||ratio==null||Math.abs(ep-ratio)<=0.500001)){
+   if(ep!=null||ratio!=null)extra.extraUsedPct=ep??ratio;
+   if(label.extraTokenText)extra.extraTokenText=label.extraTokenText;
+   if((extra.extraUsedPct!=null||extra.extraTokenText)&&typeof d.topupRowFooter==='string'&&/^(?:从不过期|永不过期|never expires)[。.]?$/i.test(d.topupRowFooter.trim()))extra.extraNoExpiry=true;
+  }
+  return {value:{kind:p===undefined?'limited':'usedPct',value:p===undefined?null:p,period:'week',resetAt,extraTokens:null,...extra}};
  }
 }
 async function quota347ProjectFlight(stream,signal){

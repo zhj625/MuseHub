@@ -1,6 +1,6 @@
 // 3.4.7 direct exact local mock WebView subscription action. No real account/network.
 async function quota347UiChecks(){
- const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.11','3.4.8 direct isolated mode');
+ const init=await call('init');assert(mode==='--quota347'&&init.version==='3.4.12','3.4.8 direct isolated mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;a.name=b.name='同名隔离账号';
  const native=call,seen=[];
@@ -109,5 +109,43 @@ async function quota347UiChecks(){
   assert(requests.length===narrowStart+1&&requests[narrowStart].id===bid&&requests[narrowStart].slot===bid&&(await fixture(b,'inspect')).posts===1&&b.quota347.value===3,'narrow same exact native read');
   assert(current()===direct(bid)&&!quota342QueueRunning&&(await fixture(c,'inspect')).posts===0&&otherOps.length===0,'no separate open/send/bind/provider or other account side effect: '+otherOps.join(','));
  }finally{quota342Pending=false;call=native}
+
+ // 3.4.12 exact optional fields ride the same actual single local subscription response.
+ const resetBreakdown=async(x,scene)=>{await fixture(x,'reset-case');quota342RefreshLast.delete(x.id);await fixture(x,scene)};
+ const finishBreakdown=async()=>{for(let i=0;i<220;i++){if(!quota342QueueRunning&&!quota342Pending)return;await sleep(45)}throw Error('3.4.12 scoped query timeout')};
+ const block=(scope,id,which)=>$(scope+' [data-studio-quota-account="'+id+'"] [data-quota3412-block="'+which+'"]');
+ const queryOne=async(x,scene)=>{await resetBreakdown(x,scene);enter(direct(x.id));await sleep(60);const btn=$('#studioQuotaQuerySide');assert(btn&&!btn.disabled,'actual existing scoped read button still available');btn.click();await finishBreakdown();assert((await fixture(x,'inspect')).posts===1,'one existing local subscription request only')};
+ await native('ui340Resize',{preset:'wide'});await native('hide');
+ await queryOne(a,'topup-exact');
+ const qa=a.quota347;
+ assert(qa?.source==='official-subscription'&&qa.kind==='usedPct'&&qa.value===3&&qa.resetAt===1800000000000,'exact weekly and reset epoch through native original response');
+ assert(qa.planLabel==='免费版'&&qa.extraUsedPct===0&&qa.extraTokenText.includes('10 亿个词元')&&qa.extraNoExpiry===true,'exact optional plan, separate topup percent, explicit token label and never-expire semantics persisted');
+ const w1=block('#studioQuotaSide',aid,'weekly'),x1=block('#studioQuotaSide',aid,'extra');
+ assert(w1&&x1&&w1.textContent.includes('免费版')&&w1.textContent.includes('3%')&&w1.textContent.includes('97%')&&w1.querySelector('.quota349-progress')?.value===3,'official style weekly exact used and complementary remaining');
+ assert(x1.textContent.includes('0%')&&x1.textContent.includes('10 亿个词元')&&x1.textContent.includes('从不过期')&&x1.querySelector('.quota3412-extra-meter')?.value===0,'independent extra amount from explicit official label and exact zero-used progress');
+ assert(/重置/.test(w1.textContent)&&/\d/.test(w1.textContent),'exact weekly reset shown without affecting add-on');
+ await shot('breakdown-private');
+ // Old responses without extra fields keep valid weekly data and honestly show unknown extra.
+ await queryOne(b,'topup-missing');
+ assert(b.quota347?.source==='official-subscription'&&!Number.isFinite(b.quota347.extraUsedPct)&&!b.quota347.extraTokenText,'missing extra not inferred or copied from another account');
+ const unknownExtra=block('#studioQuotaSide',bid,'extra');
+ assert(unknownExtra&&!unknownExtra.querySelector('.quota3412-extra-meter')&&/未知|未提供|未取得|未确认/.test(unknownExtra.textContent),'missing extra renders explicit unknown with no bar');
+ await queryOne(c,'topup-date-only');
+ const qc=c.quota347;
+ assert(qc?.source==='official-subscription'&&qc.resetAt==null&&qc.resetDateLabel?.includes('1月4日'),'date-only exact official label persisted without invented epoch');
+ const dateWeek=block('#studioQuotaSide',cid,'weekly');
+ assert(dateWeek&&dateWeek.textContent.includes('1月4日')&&!/小时后|分钟后|天后|剩余\s*\d+\s*(?:小时|分钟|天)/.test(dateWeek.textContent),'date-only displayed with no artificial sub-day countdown');
+ // Confirm independent cache writes survive actual isolated storage.
+ const persisted=JSON.parse(await native('load'));
+ const diskA=persisted.accounts.find(x=>x.id===aid)?.quota347,diskB=persisted.accounts.find(x=>x.id===bid)?.quota347,diskC=persisted.accounts.find(x=>x.id===cid)?.quota347;
+ assert(diskA?.extraUsedPct===0&&diskA.extraTokenText===qa.extraTokenText&&!Number.isFinite(diskB?.extraUsedPct)&&diskC?.resetDateLabel===qc.resetDateLabel,'native persisted optional fields remain per-account and backward compatible');
+ const peekCounts=await Promise.all([a,b,c].map(x=>fixture(x,'inspect'))),g12=thread(true,[aid,bid,cid],'额度两区 · 合成群');db.chats.push(g12);enter(g12);await sleep(80);
+ assert(block('#studioQuotaSide',aid,'extra')?.textContent.includes('10 亿个词元')&&!block('#studioQuotaSide',bid,'extra')?.querySelector('.quota3412-extra-meter')&&block('#studioQuotaSide',cid,'weekly')?.textContent.includes('1月4日'),'group each account uses only its own independent weekly and extra cache');
+ await shot('breakdown-group');
+ enter(direct(cid));await native('ui340Resize',{preset:'narrow'});await sleep(160);$('#studioQuotaTop').click();await sleep(120);
+ assert($('#popup').open&&$('#studioQuotaQueryModal')&&block('#studioQuotaModal',cid,'weekly')?.textContent.includes('1月4日')&&block('#studioQuotaModal',cid,'extra'),'narrow retains query and both independently labelled blocks');
+ await shot('breakdown-narrow');closePop();
+ const afterCounts=await Promise.all([a,b,c].map(x=>fixture(x,'inspect')));
+ assert(JSON.stringify(peekCounts)===JSON.stringify(afterCounts),'repaints, group and narrow read existing cache only, no extra request');
  endTest('PASS quota347 actual isolated WebView direct normal subscription request, complete unique reference, one POST, strict quota only/raw agreement skipped, correct profiles committed, denied/429/unknown 0 writes, user switch/input cancellation, original draft and legacy visible source unchanged.');
 }

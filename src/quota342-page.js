@@ -1,23 +1,72 @@
 (()=>{
 /* Read-only extractor for the already visible first-party settings Usage area.
    No custom requests, credential/local storage access, or raw text returned. The explicit reader alone may click known navigation controls. */
+function quota3412MonthDay(raw){
+ if(typeof raw!=='string'||raw.length>100)return null;
+ const text=raw.trim().replace(/[ \t\u00a0]+/g,' ');
+ const cn=text.match(/^(?:周限额(?:重置时间|重置日期)\s*[:：]\s*|周限额(?:将于|将在)\s*)?([0-9]{1,2})月\s*([0-9]{1,2})日(?:\s*重置)?[。.]?$/);
+ const en=text.match(/^(?:weekly (?:usage )?limit resets? (?:on|at) )?(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+([0-9]{1,2})[.]?$/i);
+ const short=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ let month=cn?Number(cn[1]):en?short.findIndex(x=>x.toLowerCase()===en[1].slice(0,3).toLowerCase())+1:0,day=Number(cn?.[2]??en?.[2]);
+ if(!month||month>12||day<1||day>[31,29,31,30,31,30,31,31,30,31,30,31][month-1])return null;
+ return cn?month+'月'+day+'日':short[month-1]+' '+day;
+}
+function quota3412PlanLabel(raw){
+ if(typeof raw!=='string'||raw.length>24)return null;
+ const s=raw.trim();
+ return /^(?:Free plan|Power plan|Maximum plan|Plus|免费版|订阅版|赠送版)$/i.test(s)?s:null;
+}
+function quota3412TokenText(raw){
+ if(typeof raw!=='string'||raw.length>80)return null;
+ const s=raw.trim().replace(/[ \t\u00a0]+/g,' ');
+ const amount='(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,16})(?:\\.[0-9]{1,6})?';
+ const unit=amount+'\\s*(?:[KMBT]|万|亿|兆|千|百万|十亿)?\\s*(?:个\\s*)?(?:tokens?|词元|令牌)';
+ const m=s.match(new RegExp('^(?:剩余|remaining)\\s*[:：]?\\s*('+unit+')$','i'))||s.match(new RegExp('^('+unit+')\\s+(?:left|remaining)$','i'));
+ return m?'剩余 '+m[1]:null;
+}
+function quota3412ExtraPart(raw){
+ if(typeof raw!=='string'||raw.length>120)return {};
+ const s=raw.trim().replace(/[ \t\u00a0]+/g,' ').replace(/[（]/g,'(').replace(/[）]/g,')');
+ const pct='([0-9]{1,3}(?:\\.[0-9]{1,6})?)\\s*%';
+ const m=s.match(new RegExp('^(?:已使用|已用|used)\\s*[:：]?\\s*'+pct+'(?:\\s*\\(([^()]{1,80})\\))?$','i'))||s.match(new RegExp('^'+pct+'\\s+used(?:\\s*\\(([^()]{1,80})\\))?$','i'));
+ const n=m?Number(m[1]):null,token=quota3412TokenText(m?.[2]||s);
+ const out={};if(Number.isFinite(n)&&n>=0&&n<=100)out.extraUsedPct=n;if(token)out.extraTokenText=token;
+ return out;
+}
+
+const quota3412ExtraHeading=/^(?:additional (?:usage(?: quota)?|(?:muse )?tokens?)|extra (?:usage(?: quota)?|tokens?)|额外(?:的)?(?:使用额度|额度|Token|令牌|用量))(?:\s*[:：]\s*|\s+|$)/i;
+function quota3412ExtraRows(lines){
+ const pcts=new Set(),tokens=new Set();let noExpiry=false;
+ for(let raw of lines){if(typeof raw!=='string'||raw.length>160)continue;
+  const line=raw.trim().replace(quota3412ExtraHeading,'').trim(),part=quota3412ExtraPart(line);
+  if(part.extraUsedPct!=null)pcts.add(part.extraUsedPct);
+  if(part.extraTokenText)tokens.add(part.extraTokenText);
+  if(/^(?:从不过期|永不过期|never expires)[。.]?$/i.test(line))noExpiry=true;
+ }
+ if(pcts.size>1||tokens.size>1)return {};
+ const out={};if(pcts.size===1)out.extraUsedPct=[...pcts][0];if(tokens.size===1)out.extraTokenText=[...tokens][0];
+ if(noExpiry&&(out.extraUsedPct!=null||out.extraTokenText))out.extraNoExpiry=true;return out;
+}
 function quota342ParseUsage(lines,resetAt=null){
   if(!Array.isArray(lines)||lines.length>60)return null;
   const row=s=>String(s).trim().replace(/[ \t]+/g,' ');
   const pct='([0-9]{1,3}(?:\\.[0-9]{1,6})?)\\s*%';
   const weekly=/^(?:weekly (?:usage|tokens?|(?:token )?limit|(?:token )?allowance)|(?:this week(?:'s)? usage)|每周(?:用量|额度)|本周(?:用量|额度))(?:\s*[:：]\s*|$)/i;
-  const extra=/^(?:additional (?:muse )?tokens?|extra tokens?|额外(?:的)?(?:Token|令牌|用量))(?:\s*[:：]\s*|$)/i;
+  const extra=quota3412ExtraHeading;
   const amount='([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,16})';
   const token='(?:muse )?tokens?';
-  let period='unknown',section='base',found=[],additional=[];
+  let period='unknown',section='base',found=[],additional=[],extraLines=[],dateLabels=new Set(),planLabels=new Set();
   for(let line of lines){line=row(line);if(!line||line.length>160)continue;
     // Real public Muse screenshot: "Free plan 0% used" shares a visual row.
+    const date=section==='base'&&/^(?:周限额|weekly (?:usage )?limit resets?)/i.test(line)?quota3412MonthDay(line):null;
+    if(date){dateLabels.add(date);period='week';continue;}
     if(/^weekly (?:usage )?limit resets?(?:\s+on|\s+at|\s+in)\b/i.test(line)||/^周限额.{0,80}重置[。.]?$/.test(line)){period='week';continue;}
-    const plan=line.match(/^(?:(?:Free|Power|Maximum) plan|免费版)(?:\s*[:：·•]\s*|\s+|$)(.*)$/i);
-    if(plan){section='base';line=row(plan[1]);if(!line)continue;}
+    const plan=line.match(/^((?:Free|Power|Maximum) plan|免费版)(?:\s*[:：·•]\s*|\s+|$)(.*)$/i);
+    if(plan){section='base';const label=quota3412PlanLabel(plan[1]);if(label)planLabels.add(label);line=row(plan[2]);if(!line)continue;}
     if(weekly.test(line)){period='week';section='base';line=line.replace(weekly,'');if(!line)continue;}
     else if(extra.test(line)){section='extra';line=line.replace(extra,'');if(!line)continue;}
     if(section==='extra'){
+      extraLines.push(line);
       const m=line.match(new RegExp('^'+amount+'\\s+'+token+'\\s+(?:remaining|left)$','i'))||line.match(new RegExp('^(?:remaining|剩余)\\s*[:：]?\\s*'+amount+'\\s*'+token+'$','i'));
       if(m){const n=Number(m[1].replace(/,/g,''));if(Number.isSafeInteger(n)&&n>=0)additional.push(n);}continue;
     }
@@ -35,7 +84,9 @@ function quota342ParseUsage(lines,resetAt=null){
   let result=distinct[0];
   if(distinct.length===2){const used=distinct.find(x=>x.kind==='usedPct'),remaining=distinct.find(x=>x.kind==='remainingPct');if(!used||!remaining||Math.abs(used.value+remaining.value-100)>1e-8)return null;result=used;}
   else if(distinct.length!==1)return null;
-  return {kind:result.kind,value:result.value,period,resetAt:Number.isSafeInteger(resetAt)&&resetAt>0?resetAt:null,extraTokens:additional.length?additional[0]:null};
+  const extras=quota3412ExtraRows(extraLines);
+  if(dateLabels.size===1)extras.resetDateLabel=[...dateLabels][0];if(planLabels.size===1)extras.planLabel=[...planLabels][0];
+  return {kind:result.kind,value:result.value,period,resetAt:Number.isSafeInteger(resetAt)&&resetAt>0?resetAt:null,extraTokens:additional.length?additional[0]:null,...extras};
 }
 // A Settings link is allowed only if the visible official control points to the exact
 // ordinary same-origin settings page or a narrowly identified in-page Settings entry.
@@ -423,14 +474,14 @@ function quota342ReadPage(doc,loc,action='read',lease=null){
   const title=titles[0];
   const semantic=title.closest('section,[role="region"],fieldset');
   const unsafe=s=>!s||s===root||!root.contains(s)||!vis(s)||s.querySelector('textarea,[contenteditable],input,form,[role="textbox"],article,[role="log"],[role="message"],[data-message-id]')||
-    Array.from(s.querySelectorAll(heads)).some(x=>vis(x)&&!exact(x,/^(?:usage|用量|使用量|使用情况|weekly usage|weekly limit|weekly allowance|(?:Free|Power|Maximum) plan|免费版|本周用量|本周额度|每周额度|每周用量|additional (?:muse )?tokens?|extra tokens?|额外(?:Token|令牌|用量))$/i));
+    Array.from(s.querySelectorAll(heads)).some(x=>vis(x)&&!exact(x,/^(?:usage|用量|使用量|使用情况|weekly usage|weekly limit|weekly allowance|(?:Free|Power|Maximum) plan|免费版|本周用量|本周额度|每周额度|每周用量|additional (?:muse )?tokens?|extra tokens?|additional (?:usage|usage quota)|extra (?:usage|usage quota)|额外(?:的)?(?:使用额度|额度|Token|令牌|用量))$/i));
   const parseScope=(s,adjacent=false)=>{
     if(unsafe(s))return null;
     const text=visibleLines(s);
     if(typeof text!=='string'||text.length>1800)return null;
     // Ordinary adjacent cards need the known plan/weekly semantics to disambiguate from other settings.
     if(adjacent&&!/^(?:(?:(?:Free|Power|Maximum) plan|免费版)(?:\s|$)|Weekly (?:usage|limit|allowance)(?:\s|$)|周限额|本周(?:用量|额度)|每周(?:用量|额度))/im.test(text))return null;
-    let times=Array.from(s.querySelectorAll('time[datetime]')).filter(t=>vis(t)&&/^(?:resets?|refreshes?|重置|刷新|weekly (?:usage )?limit resets?)(?:\s|[:：])/i.test((visibleLines(t.parentElement)||'').trim()));
+    let times=Array.from(s.querySelectorAll('time[datetime]')).filter(t=>vis(t)&&/^(?:resets?|refreshes?|重置|刷新|weekly (?:usage )?limit resets?|周限额重置时间|周限额重置日期)(?:\s|[:：])/i.test((visibleLines(t.parentElement)||'').trim()));
     let resetAt=null;
     if(times.length===1){const iso=times[0].getAttribute('datetime')||'';if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?:\:\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(iso)){const ts=Date.parse(iso);if(Number.isSafeInteger(ts)&&ts>0)resetAt=ts;}}
     return quota342ParseUsage(text.split(/\r?\n/),resetAt);
@@ -444,6 +495,15 @@ function quota342ReadPage(doc,loc,action='read',lease=null){
     const adjacent=title.nextElementSibling||(host&&host!==root&&host.childElementCount===1?host.nextElementSibling:null);
     if(adjacent&&root.contains(adjacent)&&vis(adjacent)&&adjacent.childElementCount>0){
       parsed=parseScope(adjacent,true);
+      // The real Usage UI may have a separate supplemental card immediately after
+      // the weekly card. Only read that bounded exact-labeled sibling, never its parent.
+      const supplemental=adjacent.nextElementSibling;
+      if(parsed&&supplemental&&root.contains(supplemental)&&!unsafe(supplemental)&&parsed.extraUsedPct==null&&!parsed.extraTokenText&&parsed.extraTokens==null){
+        const text=visibleLines(supplemental);if(typeof text==='string'&&text.length<=600){
+          const rows=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+          if(rows.length<=12&&rows.length&&quota3412ExtraHeading.test(rows[0]))Object.assign(parsed,quota3412ExtraRows(rows));
+        }
+      }
       // No broad ancestor fallback if an adjacent card exists but cannot be safely read.
     }else if(host&&host!==root){
       let bounded=host;

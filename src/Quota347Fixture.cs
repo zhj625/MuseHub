@@ -46,7 +46,10 @@ partial class Hub {
           if(current=="slow")await Task.Delay(1400);
           int status=current=="denied"?403:current=="rate"?429:200;
           string pct=current=="malformed"?"-1":(current=="normal-other"||current=="budget200")?"11":"3";
-          string body=status==200?"0:{\"a\":\"$@1\"}\n1:{\"success\":true,\"subscription\":{\"agreement\":{\"identity\":\"SYNTHETIC_PRIVATE_NOT_FOR_PROJECTION\"},\"usage\":{\"state\":\"LIMITED\",\"percentUsed\":"+pct+",\"quotaStatus\":\"LOW\",\"resetsAt\":1800000000}}}\n":"";
+          bool extended=current=="topup-exact"||current=="topup-date-only";
+          string reset=current=="topup-date-only"?"":",\"resetsAt\":1800000000";
+          string extras=extended?",\"usageRowLabel\":\"免费版\",\"statusSubtitle\":\"周限额重置时间：1月4日\",\"topupBalance\":1000000000,\"topupTotal\":1000000000,\"topupRowLabel\":\"额外的使用额度\",\"topupRowValueLabel\":\"已使用 0%（剩余 10 亿个词元）\",\"topupRowFooter\":\"从不过期\"":"";
+          string body=status==200?"0:{\"a\":\"$@1\"}\n1:{\"success\":true,\"subscription\":{\"agreement\":{\"identity\":\"SYNTHETIC_PRIVATE_NOT_FOR_PROJECTION\"},\"usage\":{\"state\":\"LIMITED\",\"percentUsed\":"+pct+",\"quotaStatus\":\"LOW\""+reset+"}"+extras+"}}\n":"";
           e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(body)),status,status==200?"OK":status==403?"Forbidden":"Too Many Requests","Content-Type: text/x-component\r\nCache-Control: no-store");
         }catch{}finally{def.Complete();}
         return;
@@ -68,7 +71,7 @@ partial class Hub {
       if(await shell.ExecuteScriptAsync("(()=>{const d=document.getElementById('draft');if(!d)return false;d.focus();return document.activeElement===d;})()")!="true")throw new Exception("合成输入框未聚焦。");
       await shell.CallDevToolsProtocolMethodAsync("Input.insertText",js.Serialize(new{text="Q"}));return true;
     }
-    if(!System.Text.RegularExpressions.Regex.IsMatch(scene,"^(normal|normal-other|missing|ambiguous|denied|rate|malformed|slow|budget151|budget200|budget257)$"))throw new Exception("未知合成条件。");
+    if(!System.Text.RegularExpressions.Regex.IsMatch(scene,"^(normal|normal-other|missing|ambiguous|denied|rate|malformed|slow|budget151|budget200|budget257|topup-exact|topup-missing|topup-date-only)$"))throw new Exception("未知合成条件。");
     var w=view.CoreWebView2;
     if(!quota347FixtureScenes.ContainsKey(view))throw new Exception("合成原始本地响应器未安装。");
     quota347FixtureScenes[view]=scene;quota347FixturePosts[view]=0;quota347FixtureGets[view]=0;

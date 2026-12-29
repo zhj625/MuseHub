@@ -294,7 +294,21 @@ partial class Hub {
       return Quota342Status("unrecognized",account,slot);
     if(resetAt.HasValue&&(resetAt.Value<=0||resetAt.Value>8640000000000000d||Math.Floor(resetAt.Value)!=resetAt.Value))return Quota342Status("unrecognized",account,slot);
     if(extraTokens.HasValue&&(extraTokens.Value<0||extraTokens.Value>9007199254740991d||Math.Floor(extraTokens.Value)!=extraTokens.Value))return Quota342Status("unrecognized",account,slot);
-    return new{status="ok",account=account,slot=slot,at=Quota342Now(),kind=kind,value=value,period=period,resetAt=resetAt,extraTokens=extraTokens};
+    var output=new Obj{{"status","ok"},{"account",account},{"slot",slot},{"at",Quota342Now()},{"kind",kind},{"value",value},{"period",period},{"resetAt",resetAt},{"extraTokens",extraTokens}};
+    string plan=Quota3412Text(result,"planLabel",24,@"^(?:Free plan|Power plan|Maximum plan|Plus|免费版|订阅版|赠送版)$");
+    string date=Quota3412Text(result,"resetDateLabel",24,@"^(?:(?:[1-9]|1[0-2])月(?:[1-9]|[12][0-9]|3[01])日|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?:[1-9]|[12][0-9]|3[01]))$");
+    string token=Quota3412Text(result,"extraTokenText",80,@"^剩余 (?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,16})(?:\.[0-9]{1,6})?\s*(?:[KMBT]|万|亿|兆|千|百万|十亿)?\s*(?:个\s*)?(?:tokens?|词元|令牌)$");
+    double? used=null;try{used=Quota342Number(result,"extraUsedPct");}catch{}
+    if(used.HasValue&&(used.Value<0||used.Value>100))used=null;
+    if(plan!=null)output["planLabel"]=plan;if(date!=null)output["resetDateLabel"]=date;
+    if(token!=null)output["extraTokenText"]=token;if(used.HasValue)output["extraUsedPct"]=used.Value;
+    if((token!=null||used.HasValue||extraTokens.HasValue)&&result.ContainsKey("extraNoExpiry")&&true.Equals(result["extraNoExpiry"]))output["extraNoExpiry"]=true;
+    return output;
+  }
+  static string Quota3412Text(Obj result,string key,int max,string pattern){
+    object raw;if(!result.TryGetValue(key,out raw)||!(raw is string))return null;
+    string text=(string)raw;
+    return text.Length<=max&&System.Text.RegularExpressions.Regex.IsMatch(text,pattern,System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant)?text:null;
   }
   static double? Quota342Number(Obj o,string k){
     object v;if(!o.TryGetValue(k,out v)||v==null)return null;

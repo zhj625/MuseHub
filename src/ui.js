@@ -353,6 +353,45 @@ function update(){
   refreshProject32Indicator(current());
   if(typeof quota3411ChatQueryDisplay==='function')quota3411ChatQueryDisplay();
 }
+// Render two independently verified quota views. No value, reset precision or
+// expiry is inferred here; the account view supplies the validated fields.
+function studioQuota3412Detail(a,q,d,v={}){
+  const w=v.weekly||{},x=v.extra||{};
+  const pct=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100;
+  const fresh=s=>['official','manual','low','empty','known'].includes(s);
+  const source=(part,periodText='')=>'<span class="quota3412-meta">'+(part.source?'<span>'+esc(part.source)+'</span>':'')+
+    (periodText?'<span>'+esc(periodText)+'</span>':'')+(Number.isSafeInteger(part.at)&&part.at>0?'<span>记录 '+esc(quota341ShortTime(part.at))+'</span>':'')+'</span>';
+  const metric=(label,value,knownPct,cls='')=>'<span class="quota3412-measure'+(knownPct?'':' quota3412-status')+'">'+
+    (label?'<span class="quota3412-metric-label">'+esc(label)+'</span> ':'')+
+    (value?'<strong class="'+cls+' quota3412-value">'+esc(value)+'</strong>':'')+'</span>';
+  const meter=(value,caption,cls)=>pct(value)?'<progress class="quota3412-meter '+cls+'" max="100" value="'+value+'" aria-label="'+esc(caption+'百分比（记录值）')+'"></progress>':'';
+  const info=(s,cls='')=>s?'<span class="quota3412-info '+cls+'">'+esc(s)+'</span>':'';
+  const wFresh=fresh(w.state),wManualRemaining=/手记|手动/.test(String(w.source||''))&&String(w.meterLabel||'').includes('剩余');
+  const wUsed=wFresh&&pct(w.usedPct)&&!wManualRemaining;
+  const wRemaining=wFresh&&!wUsed&&pct(w.remainingPct);
+  const wLabel=wUsed?'已使用':wRemaining?'剩余':wFresh?(w.label==='已用'?'已使用':w.label||''):'';
+  const wValue=wUsed?w.usedPct+'%':wRemaining?w.remainingPct+'%':wFresh?w.value||'额度未知':w.state==='stale'?'待更新':a?.provider?'接口额度未知':'额度未知';
+  const wMeter=wUsed?w.usedPct:wRemaining?w.remainingPct:wFresh&&pct(w.meterPct)?w.meterPct:null;
+  const wScope=w.period==='week'?'周额度':'账号用量';
+  const wPeriod=({week:'本周',session:'本时段',day:'本日',month:'本月',other:'其他周期'})[w.period]||'周期未注明';
+  const wTitle=w.planLabel||wScope;
+  const wSupplement=wUsed&&pct(w.remainingPct)?'剩余 '+w.remainingPct+'%':wRemaining&&pct(w.usedPct)?'已使用 '+w.usedPct+'%':'';
+  const eKnown=x.state==='known',eUsed=eKnown&&pct(x.usedPct),eRemaining=eKnown&&!eUsed&&pct(x.remainingPct);
+  const eLabel=eUsed?'已使用':eRemaining?'剩余':'';
+  const eValue=eUsed?x.usedPct+'%':eRemaining?x.remainingPct+'%':eKnown&&x.tokenText?x.tokenText:x.state==='stale'?'待更新':'未确认';
+  const eMeter=eUsed?x.usedPct:eRemaining?x.remainingPct:eKnown&&pct(x.meterPct)?x.meterPct:null;
+  const extraTokens=eKnown&&(eUsed||eRemaining)?x.tokenText:'';
+  const eSupplement=eUsed&&pct(x.remainingPct)?'剩余 '+x.remainingPct+'%':eRemaining&&pct(x.usedPct)?'已使用 '+x.usedPct+'%':'';
+  return '<span class="quota341 quota349-detail quota3412-detail" data-quota341-variant="chat-detail" data-quota-state="'+esc(q.state)+'" data-quota341-key="'+esc(a?.id||'')+'" title="'+esc(q.detail+(d?' '+d.detail:''))+'">'+
+    '<span class="quota3412-block" role="group" aria-label="'+esc(wScope)+'" data-quota3412-block="weekly" data-quota3412-state="'+esc(w.state||'unknown')+'">'+
+    '<span class="quota3412-head"><span class="quota3412-kind">'+esc(wTitle)+'</span>'+metric(wLabel,wValue,wUsed||wRemaining,'quota349-value')+'</span>'+
+    info(w.resetText,'quota3412-reset')+info(wSupplement,'quota3412-secondary')+meter(wMeter,wScope+(wLabel||w.meterLabel||'使用'),'quota349-progress')+source(w,wPeriod)+'</span>'+
+    '<span class="quota3412-block" role="group" aria-label="额外的使用额度" data-quota3412-block="extra" data-quota3412-state="'+esc(x.state||'unknown')+'">'+
+    '<span class="quota3412-head"><span class="quota3412-kind">额外的使用额度</span>'+metric(eLabel,eValue,eUsed||eRemaining,'quota3412-extra-value')+'</span>'+
+    info(extraTokens,'quota3412-token')+info(eSupplement,'quota3412-secondary')+info(x.expiryText,'quota3412-expiry')+
+    meter(eMeter,'额外额度'+(eLabel||x.meterLabel||'使用'),'quota3412-extra-meter')+source(x)+'</span>'+
+    info(v.diagnostic,'quota3412-diagnostic')+'</span>';
+}
 function studioQuota349Rows(c){
   const ids=c.group?c.ids:c.ids.slice(0,1);
   const accounts=[...new Set(ids)].map(id=>find(id)).filter(Boolean);
@@ -377,7 +416,7 @@ function showChat(){
   ${c.group&&typeof workflow32Menu==='function'?btn('workflow32','协作模板',null,'plain'):''}
   <span class="fill"></span>${btn('send','发送','send','primary studio-ready')}</div></div><div id="studioKeys" class="micro"><button type="button" id="studioLatest" class="plain" hidden>回到最新</button><span class="studio-keys-hint">${db.prefs.enter?'Enter 发送':'Ctrl + Enter 发送'} · Shift + Enter 换行</span></div></section></div>
   <aside id="studioInspector" aria-label="账号额度、任务与项目资料">
-   <section id="studioQuotaSide" class="studio-side-section" aria-labelledby="studioQuotaTitle" data-studio-quota-chat="${esc(c.id)}"><div class="studio-quota-heading"><div class="studio-section-title" id="studioQuotaTitle">${icon('stack')}账号额度</div><button type="button" class="plain studio-quota-query" id="studioQuotaQuerySide" aria-describedby="studioQuotaQueryStatusSide" disabled>查询额度</button></div><div class="studio-kicker studio-quota-source">当前会话账号 · 非实时</div><p class="studio-quota-query-status" id="studioQuotaQueryStatusSide" role="status" aria-live="polite" hidden></p>${studioQuota349Rows(c)}</section>
+   <section id="studioQuotaSide" class="studio-side-section" aria-labelledby="studioQuotaTitle" data-studio-quota-chat="${esc(c.id)}"><div class="studio-quota-heading"><div class="studio-section-title" id="studioQuotaTitle">${icon('stack')}账号额度</div><button type="button" class="plain studio-quota-query" id="studioQuotaQuerySide" aria-describedby="studioQuotaQueryStatusSide" disabled>查询额度</button></div><div class="studio-kicker studio-quota-source">${c.group?'本群 '+new Set(c.ids.filter(id=>find(id))).size+' 位账号':'当前会话账号'} · 非实时</div><p class="studio-quota-query-status" id="studioQuotaQueryStatusSide" role="status" aria-live="polite" hidden></p>${studioQuota349Rows(c)}</section>
    <section class="studio-side-section"><div class="studio-section-title">${icon('clock')}任务动态</div><div class="studio-kicker">当前会话</div><div id="studioJobTitle" aria-live="polite"></div><progress id="studioProgress" aria-label="任务进度位置" hidden></progress><small id="studioProgressLabel" hidden></small>${btn('studioTasksSide','查看任务看板','stack','plain')}</section>
    ${typeof project32Scope==='function'?'<section class="studio-side-section"><div class="studio-section-title">'+icon('book')+'本轮项目资料</div><div id="studioScopeLabel" role="status"></div><p class="hint">资料仅限本轮审批的实际收件人，发送前确认完整内容。</p>'+btn('studioScopeSide','查看与选择资料','folder','plain')+'</section>':''}
    <section class="studio-side-section"><div class="studio-section-title">${icon('users')}${c.group?'群聊成员':'私聊联系人'}</div><div class="studio-kicker">${c.group?c.ids.length+' 位 AI 成员 · '+esc(kinds[c.kind]):'一对一对话'}</div><p class="hint">参与会话不等于实际接收资料。</p>${c.group?btn('studioMembersSide','查看成员与角色','users','plain'):''}</section>

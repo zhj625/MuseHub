@@ -178,7 +178,7 @@ async function quota343Apply(a,r,automatic){
  const before=a.quota342,beforeDirect=a.quota347,previous=a.quota343Attempt,attempt=quota343Diagnostic(a,r);
  if(r.status==='ok'){
   const source=r.source==='official-subscription'?'official-subscription':'official-page',field=source==='official-subscription'?'quota347':'quota342';
-  const q=quota342Record({id:a.id,[field]:{source,account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null}}),old=quota342Record(a);
+  const q=quota342Record({id:a.id,[field]:{source,account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null,...quota3412Fields(r)}}),old=quota342Record(a);
   if(!q||q.at<Date.now()-60000||old&&q.at<old.at){attempt.status='unrecognized';attempt.reason='unrecognized-fields';}
  }
  a.quota343Attempt=attempt;
@@ -190,13 +190,44 @@ async function quota343Apply(a,r,automatic){
  if(Number.isSafeInteger(r.ordinal)&&r.ordinal>0)await call('quota343Commit',{id:a.id,ordinal:r.ordinal,status:result==='ok'?'committed':attempt.status==='save-failed'?'save-failed':'rejected'}).catch(()=>{});
  quota342UpdateVisible(a);
  return result;}
+function quota3412MonthDay(raw){
+ if(typeof raw!=='string'||raw.length>100)return null;
+ const text=raw.trim().replace(/[ \t\u00a0]+/g,' ');
+ const cn=text.match(/^(?:周限额(?:重置时间|重置日期)\s*[:：]\s*|周限额(?:将于|将在)\s*)?([0-9]{1,2})月\s*([0-9]{1,2})日(?:\s*重置)?[。.]?$/);
+ const en=text.match(/^(?:weekly (?:usage )?limit resets? (?:on|at) )?(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+([0-9]{1,2})[.]?$/i);
+ const short=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ let month=cn?Number(cn[1]):en?short.findIndex(x=>x.toLowerCase()===en[1].slice(0,3).toLowerCase())+1:0,day=Number(cn?.[2]??en?.[2]);
+ if(!month||month>12||day<1||day>[31,29,31,30,31,30,31,31,30,31,30,31][month-1])return null;
+ return cn?month+'月'+day+'日':short[month-1]+' '+day;
+}
+function quota3412PlanLabel(raw){
+ if(typeof raw!=='string'||raw.length>24)return null;
+ const s=raw.trim();
+ return /^(?:Free plan|Power plan|Maximum plan|Plus|免费版|订阅版|赠送版)$/i.test(s)?s:null;
+}
+function quota3412TokenText(raw){
+ if(typeof raw!=='string'||raw.length>80)return null;
+ const s=raw.trim().replace(/[ \t\u00a0]+/g,' ');
+ const amount='(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,16})(?:\\.[0-9]{1,6})?';
+ const unit=amount+'\\s*(?:[KMBT]|万|亿|兆|千|百万|十亿)?\\s*(?:个\\s*)?(?:tokens?|词元|令牌)';
+ const m=s.match(new RegExp('^(?:剩余|remaining)\\s*[:：]?\\s*('+unit+')$','i'))||s.match(new RegExp('^('+unit+')\\s+(?:left|remaining)$','i'));
+ return m?'剩余 '+m[1]:null;
+}
+function quota3412Fields(raw){
+ const out={},plan=quota3412PlanLabel(raw?.planLabel),date=quota3412MonthDay(raw?.resetDateLabel),token=quota3412TokenText(raw?.extraTokenText);
+ const used=raw?.extraUsedPct;
+ if(plan)out.planLabel=plan;if(date)out.resetDateLabel=date;if(token)out.extraTokenText=token;
+ if(typeof used==='number'&&Number.isFinite(used)&&used>=0&&used<=100)out.extraUsedPct=used;
+ if(raw?.extraNoExpiry===true&&(out.extraUsedPct!=null||token||Number.isSafeInteger(raw?.extraTokens)&&raw.extraTokens>=0))out.extraNoExpiry=true;
+ return out;
+}
 function quota342RecordValue(a,raw,source,now=Date.now()){
  if(!raw||raw.source!==source||raw.account!==a.id||a.provider)return null;
  if(!['usedPct','remainingPct','tokens','limited'].includes(raw.kind)||!['week','unknown'].includes(raw.period))return null;
  const base=quota341Record({...raw,source:'manual'},now);if(!base)return null;
  if(raw.extraTokens!=null&&(!Number.isSafeInteger(raw.extraTokens)||raw.extraTokens<0))return null;
  const failedAt=quota341Date(raw.failedAt)&&raw.failedAt>=base.at&&raw.failedAt<=now?raw.failedAt:null;
- return {...base,account:a.id,source,extraTokens:raw.extraTokens??null,failedAt};
+ return {...base,account:a.id,source,extraTokens:raw.extraTokens??null,failedAt,...quota3412Fields(raw)};
 }
 function quota342Record(a,now=Date.now()){
  const visible=quota342RecordValue(a,a?.quota342,'official-page',now),direct=quota342RecordValue(a,a?.quota347,'official-subscription',now);
@@ -216,8 +247,8 @@ function quota342View(a,now=Date.now()){
  const empty=q.kind==='limited'||(remaining??q.value)===0,low=!empty&&remaining!=null&&remaining<=10;
  const period=q.period==='week'?'周用量':'用量',detail=(q.source==='official-subscription'?'来源：官网订阅读取，非实时。读取于 ':'来源：官网 Usage 可见字段，非实时。读取于 ')+quota341Time(q.at)+'；'+(q.period==='week'?'周期：本周。':'官网周期未注明。')+
   (q.kind==='usedPct'?'剩余百分比按 100% - 官网已用百分比换算，并非官网直接提供的剩余值。':'')+
-  (q.resetAt?'官网明确重置时间：'+quota341Time(q.resetAt)+'。':'官网重置时间未识别。')+
-  (q.extraTokens!=null?'另有 '+q.extraTokens+' 额外 Token（不计入上述额度）。':'')+
+  (q.resetAt?'官网明确重置时间：'+quota341Time(q.resetAt)+'。':q.resetDateLabel?'官网重置日期：'+q.resetDateLabel+'，具体时刻未提供。':'官网重置时间未识别。')+
+  (q.extraTokens!=null?'另有 '+q.extraTokens+' 额外 Token（不计入上述额度）。':'')+(q.extraUsedPct!=null?'额外额度已使用 '+q.extraUsedPct+'%，不计入周额度。':'')+(q.extraTokenText?'额外额度 '+q.extraTokenText+'（官网标签）。':'')+(q.extraNoExpiry?'官网注明额外额度从不过期。':'')+
   (q.failedAt?'最近一次读取未成功，历史值保留。':'')+' 15 分钟后或官网注明的更早重置时间标为待更新，不推断刷新后的余额。';
  return {state:stale?'stale':empty?'empty':low?'low':'official',label:stale?'官网快照 · 待更新':'官网 · '+period+' '+text,display:text,detail,record:q,expiry:quota342Expiry(q)};
 }
@@ -234,7 +265,7 @@ async function quota342Save(a,next){
  const field=next.source==='official-subscription'?'quota347':'quota342',previous=a[field];a[field]=next;
  try{await write();return true}catch{if(a[field]===next){if(previous===undefined)delete a[field];else a[field]=previous}return false;}
 }
-const quota342Metric=r=>JSON.stringify([r.source,r.kind,r.value,r.period,r.resetAt??null,r.extraTokens??null]);
+const quota342Metric=r=>JSON.stringify([r.source,r.kind,r.value,r.period,r.resetAt??null,r.extraTokens??null,quota3412Fields(r)]);
 async function quota342Read(a,k,explicit=false){
  if(!a||a.provider||find(a.id)!==a||!k||docked!==k||slots.get(k)?.account!==a.id||quota342Busy(a,k)||quota342Pending)return;
  let now=Date.now();if(now-(quota342Last.get(a.id)??-Infinity)<8000){if(explicit)notice('额度读取频繁，请稍后再试。');return;}
@@ -249,7 +280,7 @@ async function quota342Accept(a,r,explicit,silent=false){
  const now=Date.now(),old=quota342Record(a,now);
  if(r.status==='ok'){
   const source=r.source==='official-subscription'?'official-subscription':'official-page',field=source==='official-subscription'?'quota347':'quota342';
-  const next={source,account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null};
+  const next={source,account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null,...quota3412Fields(r)};
   const q=quota342Record({id:a.id,[field]:next},now);
   if(q&&q.at>=now-60000&&(!old||q.at>=old.at)){
    quota342Failures.delete(a.id);
@@ -408,7 +439,41 @@ function quota341WakeAt(at){
 }
 // A readable, chat-only layout of the same validated view. The ordinary compact
 // account badge and all data acquisition, storage and expiry rules remain unchanged.
+function quota3412ChatView(a,q=quota342View(a),d=quota343Status(a),now=Date.now()){
+ const r=q.record,fresh=!!r&&q.state!=='stale',official=r&&r.source!=='manual';
+ const source=r?r.source==='manual'?'手记':r.source==='official-subscription'?'官网订阅':'官网 Usage':'暂无可核实记录';
+ const pct=fresh&&['usedPct','remainingPct'].includes(r.kind)?r.value:null;
+ const usedPct=pct==null?null:r.kind==='usedPct'?pct:Math.round((100-pct)*1e6)/1e6;
+ const remainingPct=pct==null?null:r.kind==='remainingPct'?pct:Math.round((100-pct)*1e6)/1e6;
+ const meterLabel=pct==null?'':r.kind==='usedPct'?'已使用':'剩余';
+ const weekly={state:q.state,planLabel:official?r.planLabel??null:null,period:r?.period??'unknown',label:meterLabel,value:pct!=null?pct+'%':fresh?q.display:q.state==='stale'?'待更新':q.label,
+  meterPct:pct,meterLabel,usedPct:r?.kind==='usedPct'?usedPct:null,remainingPct:official||r?.kind==='remainingPct'?remainingPct:null,source,at:r?.at??null,resetAt:r?.resetAt??null,resetText:'重置时间未提供'};
+ if(r?.resetAt){
+  const date=quota341Time(r.resetAt),prefix=official?'官网重置时间：':'手记重置时间：',ms=r.resetAt-now;
+  if(ms<=0)weekly.resetText=prefix+date+' · 已到重置时间，待更新';
+  else if(!fresh)weekly.resetText=prefix+date+' · 记录待更新';
+  else{
+   const mins=Math.max(1,Math.ceil(ms/60000)),days=Math.floor(mins/1440),hours=Math.floor(mins%1440/60),minutes=mins%60;
+   weekly.resetText=prefix+date+' · 约 '+(days?days+'天 ':'')+(hours?hours+'小时 ':'')+(days?'':minutes+'分钟')+'后重置';
+   quota341WakeAt(Math.min(r.resetAt,now+60000));
+  }
+ }else if(official&&r.resetDateLabel)weekly.resetText='官网日期 '+r.resetDateLabel+' · 具体时刻未提供';
+ const latest=quota342Record(a,now),known=!!latest&&(latest.extraUsedPct!=null||latest.extraTokenText||latest.extraTokens!=null);
+ // Supplemental freshness is independent of the weekly reset. No weekly refill
+ // is synthesized; a supplemental snapshot is still subject to the local TTL.
+ const expiry=latest?Math.min(latest.at+quota342TTL,latest.failedAt??Infinity):null;
+ const state=!known?'unknown':expiry<=now?'stale':'known';
+ if(state==='known')quota341WakeAt(expiry);
+ const extra={state,usedPct:state==='known'?latest.extraUsedPct??null:null,remainingPct:state==='known'&&latest.extraUsedPct!=null?Math.round((100-latest.extraUsedPct)*1e6)/1e6:null,
+  meterPct:state==='known'?latest.extraUsedPct??null:null,meterLabel:'已使用',
+  tokenText:state==='known'?(latest.extraTokenText??(latest.extraTokens!=null?'剩余 '+latest.extraTokens+' Token':null)):null,
+  expiryText:state==='unknown'?'额外额度未提供，查询后确认':state==='stale'?'额外额度记录待更新':latest.extraNoExpiry?'从不过期':'有效期未提供',
+  source:known?(latest.source==='official-subscription'?'官网订阅':'官网 Usage'):'暂无可核实记录',at:known?latest.at:null};
+ const diagnostic=d&&(d.pending||d.status!=='ok'&&q.state!=='official')?d.label+(d.at?' · 尝试 '+quota341ShortTime(d.at):''):'';
+ return {weekly,extra,diagnostic};
+}
 function quota341ChatDetail(a,q,d){
+ if(typeof studioQuota3412Detail==='function')return studioQuota3412Detail(a,q,d,quota3412ChatView(a,q,d));
  const r=q.record,fresh=r&&q.state!=='stale';
  const m=fresh&&q.display?.match(/^(剩余|已用) (.+?)(?:（已用 (.+)）)?$/);
  const label=m?m[1]:'',value=m?m[2]:fresh?q.display:q.state==='stale'?'待更新':q.label;
@@ -433,9 +498,9 @@ function quota341Compact(a,variant='compact'){
 function quota341Summary(a){
  const q=quota342View(a),manual=quota341View(a),d=quota343Status(a);
  return '<div id="quota341Panel" data-quota342-account="'+esc(a.id)+'" class="record"><h3>账号额度</h3>'+quota341Compact(a)+
- '<p class="hint">'+esc(q.detail)+'</p>'+(q.record?'<p>上次'+(q.record.source==='official-page'?'官网快照':'手记')+'：'+esc(q.display)+'。实际额度以官网为准。</p>':'')+
+ '<p class="hint">'+esc(q.detail)+'</p>'+(q.record?'<p>上次'+(q.record.source==='manual'?'手记':'官网快照')+'：'+esc(q.display)+'。实际额度以官网为准。</p>':'')+
  (d?'<p class="hint" id="quota343Status">'+esc(d.detail)+'</p>':'')+
- (q.record?.source==='official-page'&&manual.record?'<p class="hint">备用手记：'+esc(manual.display)+' · '+esc(quota341Time(manual.record.at))+'</p>':'')+
+ (q.record&&q.record.source!=='manual'&&manual.record?'<p class="hint">备用手记：'+esc(manual.display)+' · '+esc(quota341Time(manual.record.at))+'</p>':'')+
  '<p class="hint">确认接入后会排队自动读取一次；也可点「读取官网用量」独立刷新。读取在本账号独立只读窗口完成，不影响已有聊天。也可正常打开官网 Usage，显示后自动尝试识别。未登录、需验证或字段不明确时不推算额度。</p>'+
  btn('quota342Read','读取官网用量',null,'border')+btn('quota341Edit',manual.record?'更新手记':'手动记录',null,'border')+'</div>';
 }

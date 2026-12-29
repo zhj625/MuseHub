@@ -14,15 +14,15 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("3.4.11.0")]
-[assembly: AssemblyFileVersion("3.4.11.0")]
+[assembly: AssemblyVersion("3.4.12.0")]
+[assembly: AssemblyFileVersion("3.4.12.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   static readonly string root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
   static string mode, data, report;
   static bool upgrade, runtime31, product32, product33, ui340, ui341, quota341, quota342, quota343, quota344, quota345, quota346, quota347, priorDataPresent;
-  const string AppVersion="3.4.11";
+  const string AppVersion="3.4.12";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -287,7 +287,7 @@ partial class Hub : Form {
           };
         }
         if(test&&quota347){
-          var names=new HashSet<string>(StringComparer.Ordinal){"observed","fallback","guard","query-private","query-group","query-narrow"};
+          var names=new HashSet<string>(StringComparer.Ordinal){"observed","fallback","guard","query-private","query-group","query-narrow","breakdown-private","breakdown-group","breakdown-narrow"};
           handlers["quota347Capture"]=async a=>{
             string name=Str(a,"screen");if(!names.Contains(name))throw new Exception("未知隔离订阅读取截图名称。");
             using(var f=File.Create(Path.Combine(root,"build","quota347-"+name+".png")))

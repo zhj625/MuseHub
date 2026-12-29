@@ -17,6 +17,14 @@ check('additional tokens kept separate, no arithmetic on them',()=>{
  assert.equal(q.value,30);assert.equal(q.extraTokens,17000);
  assert.equal(P(['Additional tokens','17,000 tokens remaining']),null);
 });
+check('actual separate localized Usage row, exact extra unit and date-only reset',()=>{
+ const p=P(['使用情况','免费版','已使用 0%','周限额重置时间：1月4日','额外的使用额度','已使用 0%（剩余 10 亿个词元）','从不过期']);
+ assert.equal(p.value,0);assert.equal(p.period,'week');assert.equal(p.resetAt,null);assert.equal(p.resetDateLabel,'1月4日');assert.equal(p.planLabel,'免费版');
+ assert.equal(p.extraUsedPct,0);assert.equal(p.extraTokenText,'剩余 10 亿个词元');assert.equal(p.extraNoExpiry,true);
+ assert(!('extraUsedPct' in P(['免费版','已使用 12%','周限额重置时间：1月4日'])));
+ assert.equal(P(['免费版','已使用 12%','额外的使用额度','已使用 10%','已使用 20%']).value,12);
+ assert(!('extraUsedPct' in P(['免费版','已使用 12%','额外的使用额度','已使用 10%','已使用 20%'])));
+});
 check('reset and limit status only if explicitly available',()=>{
  const ts=Date.UTC(2029,0,1);assert.equal(P(['Weekly usage limit reached'],ts).resetAt,ts);
  assert.equal(P(['Weekly usage limit reached']).kind,'limited');
@@ -72,6 +80,18 @@ check('manual record preserved as fallback, providers never inherit Muse balance
  account.quota342=mk(account,{failedAt:time});assert.match(view(account).label,/手记/);
  assert.equal(view({...account,provider:true}).label,'接口额度未知');
  delete account.quota342;delete account.quota341;
+});
+check('extended snapshots preserve independent source/reset/expiry and no missing numbers',()=>{
+ const a={id:'A',quota347:{source:'official-subscription',account:'A',kind:'usedPct',value:3,period:'week',at:time,resetAt:time+1000,extraUsedPct:0,extraTokenText:'剩余 10 亿个词元',extraNoExpiry:true,planLabel:'免费版'}};
+ const q=context.quota342View(a,time),v=context.quota3412ChatView(a,q,null,time);
+ assert.equal(v.weekly.usedPct,3);assert.equal(v.weekly.remainingPct,97);assert.equal(v.extra.usedPct,0);assert.equal(v.extra.tokenText,'剩余 10 亿个词元');assert.equal(v.extra.expiryText,'从不过期');
+ const later=time+1001;const after=context.quota3412ChatView(a,context.quota342View(a,later),null,later);
+ assert.equal(after.weekly.state,'stale');assert.equal(after.weekly.meterPct,null);assert.equal(after.extra.state,'known');
+ const stale= context.quota3412ChatView(a,context.quota342View(a,time+900001),null,time+900001);
+ assert.equal(stale.extra.state,'stale');assert.equal(stale.extra.usedPct,null);
+ a.quota347={...a.quota347,resetAt:null,resetDateLabel:'1月4日',extraUsedPct:null,extraTokenText:null,extraNoExpiry:null};
+ const missing=context.quota3412ChatView(a,context.quota342View(a,time),null,time);assert.match(missing.weekly.resetText,/1月4日.*具体时刻未提供/);assert.equal(missing.extra.state,'unknown');assert.equal(missing.extra.tokenText,null);
+ assert.equal(context.quota342RecordValue(a,{...a.quota347,extraTokenText:'<img>',extraUsedPct:101},'official-subscription',time).extraUsedPct,undefined);
 });
 (async()=>{
  const read=context.quota342Read;response={status:'ok',account:'A',slot:'A',at:time,kind:'usedPct',value:33,period:'week',resetAt:null,extraTokens:null};
