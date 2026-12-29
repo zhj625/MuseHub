@@ -11,13 +11,17 @@ function quota342ParseUsage(lines,resetAt=null){
   const token='(?:muse )?tokens?';
   let period='unknown',section='base',found=[],additional=[];
   for(let line of lines){line=row(line);if(!line||line.length>160)continue;
+    // Real public Muse screenshot: "Free plan 0% used" shares a visual row.
+    if(/^weekly (?:usage )?limit resets?(?:\s+on|\s+at|\s+in)\b/i.test(line)){period='week';continue;}
+    const plan=line.match(/^(?:Free|Power|Maximum) plan(?:\s*[:：·•]\s*|\s+|$)(.*)$/i);
+    if(plan){section='base';line=row(plan[1]);if(!line)continue;}
     if(weekly.test(line)){period='week';section='base';line=line.replace(weekly,'');if(!line)continue;}
     else if(extra.test(line)){section='extra';line=line.replace(extra,'');if(!line)continue;}
     if(section==='extra'){
       const m=line.match(new RegExp('^'+amount+'\\s+'+token+'\\s+(?:remaining|left)$','i'))||line.match(new RegExp('^(?:remaining|剩余)\\s*[:：]?\\s*'+amount+'\\s*'+token+'$','i'));
       if(m){const n=Number(m[1].replace(/,/g,''));if(Number.isSafeInteger(n)&&n>=0)additional.push(n);}continue;
     }
-    let m=line.match(new RegExp('^'+pct+'\\s+(?:of (?:your |the )?weekly (?:usage |token )?(?:limit|allowance) )?used$','i'))||line.match(new RegExp('^(?:used|已用)\\s*[:：]?\\s*'+pct+'$','i'));
+    let m=line.match(new RegExp('^'+pct+'\\s+(?:of (?:your |the )?weekly (?:usage |token )?(?:limit|allowance) )?used(?:\\s*\\([0-9]+(?:\\.[0-9]+)?[KMB]?\\s+tokens?\\s+left\\))?$','i'))||line.match(new RegExp('^(?:used|已用)\\s*[:：]?\\s*'+pct+'$','i'));
     let kind='usedPct',value;
     if(!m){kind='remainingPct';m=line.match(new RegExp('^'+pct+'\\s+(?:remaining|left)$','i'))||line.match(new RegExp('^(?:remaining|剩余)\\s*[:：]?\\s*'+pct+'$','i'));}
     if(m){value=Number(m[1]);if(!Number.isFinite(value)||value<0||value>100)return null;if(/weekly/i.test(line))period='week';found.push({kind,value});continue;}
@@ -126,9 +130,11 @@ function quota342ReadPage(doc,loc,action='read'){
     if(e.matches('a[href]'))return quota342SettingsHref(e.getAttribute('href'),loc,role,target);
     return !e.hasAttribute('href')&&e.matches('button,[role="button"],[role="menuitem"]');
   };
+  const menuName=/^(?:menu|open menu|主菜单|菜单|打开菜单|=|≡)$/i;
   const safeMenu=e=>{
     if(!basicControl(e)||e.hasAttribute('href')||!e.matches('button,[role="button"],[role="menuitem"]'))return false;
-    const visible=visibleLines(e);if(visible==null||visible.trim()&&!/^(?:menu|菜单)$/i.test(visible.trim()))return false;
+    const visible=visibleLines(e);if(visible==null||visible.trim()&&!menuName.test(visible.trim()))return false;
+    if(/^(?:=|≡)$/.test(visible.trim())){const b=e.getBoundingClientRect();if(b.left>=viewport.innerWidth*.35||b.bottom<=viewport.innerHeight*.66||b.width>82||b.height>82)return false;}
     for(const key of routeAttrs){const raw=e.getAttribute(key);if(raw&&!/^#?menu(?:-dialog)?$/i.test(raw))return false;}
     for(const key of ['data-target','data-action']){const raw=e.getAttribute(key);if(raw&&/[/?#]/.test(raw)&&!/^#menu(?:-dialog)?$/i.test(raw))return false;}
     return true;
@@ -143,7 +149,7 @@ function quota342ReadPage(doc,loc,action='read'){
     if(setting.length===1){if(!safeSettings(setting[0]))return status('ambiguous-nav');setting[0].click();return status('clicked-settings');}
     if(setting.length>1)return status('ambiguous-nav');
     if(action!=='menu')return status('not-usage');
-    const menu=c.filter(e=>named(e,/^(?:menu|菜单)$/i)&&!e.matches('a[href]')&&(
+    const menu=c.filter(e=>named(e,menuName)&&!e.matches('a[href]')&&(
       !!e.closest('nav,aside,[role="navigation"]')||(e.getBoundingClientRect().left<viewport.innerWidth*.35&&e.getBoundingClientRect().bottom>viewport.innerHeight*.66)
     ));
     if(menu.length!==1)return status(menu.length>1?'ambiguous-nav':'not-usage');
@@ -153,9 +159,24 @@ function quota342ReadPage(doc,loc,action='read'){
   // Never inspect whole chat text. Require a visible Settings dialog or semantically dedicated settings page.
   const heads='h1,h2,h3,h4,h5,h6,[role="heading"]';
   const exact=(e,regex)=>vis(e)&&regex.test((visibleLines(e)||'').trim());
+  const settingsName=/^(?:settings|设置)$/i;
+  const plainLabels=(scope,re)=>Array.from(scope.querySelectorAll(heads+',legend,div,span,p,label')).filter(e=>{
+    if(!e.matches(heads+',legend')&&e.childElementCount!==0)return false;
+    if(e.closest('button,[role="button"],[role="tab"],[role="menuitem"],a[href],form,article,[role="log"],[role="message"],[data-message-id],[contenteditable]'))return false;
+    // Compare exact visible label only; never return text or scan a whole unrelated page.
+    return exact(e,re);
+  }).filter((e,i,all)=>!all.some(q=>q!==e&&e.contains(q)));
+  const rootNamed=e=>{
+    if(Array.from(e.querySelectorAll(heads)).some(x=>exact(x,/^(?:billing|payment|checkout|manage subscription|buy tokens|account management|账单|支付|购买|订阅管理)$/i)))return false;
+    // Some actual dialogs use an ordinary visually shown Settings label, or an accessible dialog name.
+    if(settingsName.test((e.getAttribute('aria-label')||'').trim()))return true;
+    const id=e.getAttribute('aria-labelledby');
+    if(id&&/^[^\s]+$/.test(id)){const label=doc.getElementById(id);if(label&&e.contains(label)&&exact(label,settingsName))return true;}
+    return plainLabels(e,settingsName).length>0;
+  };
   let roots=Array.from(doc.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"]')).filter(vis);
   if(/^\/settings(?:\/|$)/i.test(loc.pathname||''))roots.push(...Array.from(doc.querySelectorAll('main,[role="main"]')).filter(vis));
-  roots=[...new Set(roots)].filter(e=>Array.from(e.querySelectorAll(heads)).some(x=>exact(x,/^(?:settings|设置)$/i)));
+  roots=[...new Set(roots)].filter(rootNamed);
   // Nested duplicate settings scopes are not two accounts: choose the deepest.
   roots=roots.filter(r=>!roots.some(q=>q!==r&&r.contains(q)));
   if(roots.length!==1)return roots.length>1?status('ambiguous-nav'):advance();
@@ -163,13 +184,30 @@ function quota342ReadPage(doc,loc,action='read'){
   if(root.querySelector('input[type="password"],input[autocomplete="one-time-code"]'))return status('not-usage');
   const usageName=/^(?:usage|用量|使用量)$/i;
   function advanceUsage(){
-    if(!['menu','settings','usage'].includes(action))return status('not-usage');
+    if(!['menu','settings','usage','general'].includes(action))return status('not-usage');
     // The sole Settings root is already verified. Do not treat headings or generic text as tabs.
     const candidates=Array.from(root.querySelectorAll('button,[role="button"],[role="tab"],[role="menuitem"],a[href]')).filter(e=>{
       if(!vis(e)||e.closest(heads)||e.closest('form,article,[role="log"],[role="message"],[contenteditable],[data-message-id]'))return false;
       const label=(e.getAttribute('aria-label')||e.getAttribute('title')||(visibleLines(e)||'')).trim();
       return label.length<=24&&usageName.test(label);
     });
+    if(!candidates.length&&action!=='general'){
+      const generalName=/^(?:general|常规|通用)$/i;
+      const general=Array.from(root.querySelectorAll('[role="tab"],button[aria-controls],button[aria-selected]')).filter(e=>{
+        if(!vis(e)||e.closest(heads)||e.closest('form,article,[role="log"],[data-message-id],[contenteditable]'))return false;
+        const name=(e.getAttribute('aria-label')||e.getAttribute('title')||(visibleLines(e)||'')).trim();
+        return generalName.test(name);
+      });
+      if(general.length>1)return status('ambiguous-nav');
+      if(general.length===1){
+        const g=general[0],visible=visibleLines(g);
+        if(visible==null||visible.trim()&&!generalName.test(visible.trim())||!basicControl(g)||g.disabled||g.getAttribute('aria-disabled')==='true'||g.getAttribute('aria-selected')==='true'||g.getAttribute('aria-current')==='page'||g.getAttribute('data-state')==='active'||g.hasAttribute('href'))return status('not-usage');
+        for(const key of routeAttrs){const raw=g.getAttribute(key);if(raw&&!/^(?:general|settings|#general)$/i.test(raw))return status('ambiguous-nav');}
+        const b=g.getBoundingClientRect(),hit=doc.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+        if(!hit||!(hit===g||g.contains(hit)))return status('not-usage');
+        g.click();return status('clicked-general');
+      }
+    }
     if(candidates.length!==1)return status(candidates.length>1?'ambiguous-nav':'not-usage');
     const tab=candidates[0];
     const visible=visibleLines(tab);if(visible==null||visible.trim()&&!usageName.test(visible.trim()))return status('ambiguous-nav');
@@ -191,25 +229,40 @@ function quota342ReadPage(doc,loc,action='read'){
     if(!hit||!(hit===tab||tab.contains(hit)))return status('not-usage');
     tab.click();return status('clicked-usage');
   }
-  const titles=Array.from(root.querySelectorAll(heads)).filter(x=>exact(x,/^(?:usage|用量|使用量)$/i));
+  const titles=plainLabels(root,usageName);
   if(titles.length!==1)return titles.length>1?status('ambiguous-nav'):advanceUsage();
   const title=titles[0];
-  let scope=title.closest('section,[role="region"],fieldset');
-  if(!scope||scope===root||!root.contains(scope)){
-    scope=title.parentElement;
-    // A heading wrapper alone has no reading. Allow one immediate content grouping, not the settings root.
-    if(scope&&scope.children.length<=1)scope=scope.parentElement;
+  const semantic=title.closest('section,[role="region"],fieldset');
+  const unsafe=s=>!s||s===root||!root.contains(s)||!vis(s)||s.querySelector('textarea,[contenteditable],input,form,[role="textbox"],article,[role="log"],[role="message"],[data-message-id]')||
+    Array.from(s.querySelectorAll(heads)).some(x=>vis(x)&&!exact(x,/^(?:usage|用量|使用量|weekly usage|weekly limit|weekly allowance|(?:Free|Power|Maximum) plan|本周用量|本周额度|每周额度|每周用量|additional (?:muse )?tokens?|extra tokens?|额外(?:Token|令牌|用量))$/i));
+  const parseScope=(s,adjacent=false)=>{
+    if(unsafe(s))return null;
+    const text=visibleLines(s);
+    if(typeof text!=='string'||text.length>1800)return null;
+    // Ordinary adjacent cards need the known plan/weekly semantics to disambiguate from other settings.
+    if(adjacent&&!/^(?:(?:Free|Power|Maximum) plan(?:\s|$)|Weekly (?:usage|limit|allowance)(?:\s|$)|本周(?:用量|额度)|每周(?:用量|额度))/im.test(text))return null;
+    let times=Array.from(s.querySelectorAll('time[datetime]')).filter(t=>vis(t)&&/^(?:resets?|refreshes?|重置|刷新|weekly (?:usage )?limit resets?)(?:\s|[:：])/i.test((visibleLines(t.parentElement)||'').trim()));
+    let resetAt=null;
+    if(times.length===1){const iso=times[0].getAttribute('datetime')||'';if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?:\:\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(iso)){const ts=Date.parse(iso);if(Number.isSafeInteger(ts)&&ts>0)resetAt=ts;}}
+    return quota342ParseUsage(text.split(/\r?\n/),resetAt);
+  };
+  let parsed=null;
+  if(semantic&&semantic!==root&&root.contains(semantic))parsed=parseScope(semantic);
+  else{
+    // Public real Settings layout: a simple Usage title followed by one plan card.
+    // Prefer only this immediately adjacent card, not the surrounding account/payment/settings pane.
+    const host=title.parentElement;
+    const adjacent=title.nextElementSibling||(host&&host!==root&&host.childElementCount===1?host.nextElementSibling:null);
+    if(adjacent&&root.contains(adjacent)&&vis(adjacent)&&adjacent.childElementCount>0){
+      parsed=parseScope(adjacent,true);
+      // No broad ancestor fallback if an adjacent card exists but cannot be safely read.
+    }else if(host&&host!==root){
+      let bounded=host;
+      if(host.childElementCount<=1&&host.parentElement!==root&&host.parentElement?.childElementCount<=3)bounded=host.parentElement;
+      parsed=parseScope(bounded);
+    }
   }
-  if(!scope||scope===root||!root.contains(scope)||scope.querySelector('textarea,[contenteditable],input,form,[role="textbox"],article,[role="log"],[role="message"],[data-message-id]'))return status('unrecognized');
-  if(Array.from(scope.querySelectorAll(heads)).some(x=>vis(x)&&!exact(x,/^(?:usage|用量|使用量|weekly usage|weekly limit|weekly allowance|本周用量|本周额度|每周额度|每周用量|additional (?:muse )?tokens?|extra tokens?|额外(?:Token|令牌|用量))$/i)))return status('unrecognized');
-  const text=visibleLines(scope);
-  if(typeof text!=='string'||text.length>1800)return status('unrecognized');
-  let times=Array.from(scope.querySelectorAll('time[datetime]')).filter(t=>vis(t)&&/^(?:resets?|refreshes?|重置|刷新)(?:\s|[:：])/i.test((visibleLines(t.parentElement)||'').trim()));
-  let resetAt=null;
-  if(times.length===1){const iso=times[0].getAttribute('datetime')||'';if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?:\:\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(iso)){const ts=Date.parse(iso);if(Number.isSafeInteger(ts)&&ts>0)resetAt=ts;}}
-  const parsed=quota342ParseUsage(text.split(/\r?\n/),resetAt);
-  return parsed?{status:'ok',...parsed}:status('unrecognized');
-}
+  return parsed?{status:'ok',...parsed}:status('unrecognized');}
 return typeof module==='object'&&module.exports?module.exports={quota342ParseUsage,quota342ReadPage,quota342SettingsHref}:quota342ReadPage(document,location,/*quota342-phase*/'read');
 
 })();

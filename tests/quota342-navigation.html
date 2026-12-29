@@ -7,6 +7,23 @@ const scene=new URLSearchParams(location.search).get('case')||'used',nav=documen
 function settings(){
  const d=document.createElement('dialog');d.innerHTML='<h1>Settings</h1><nav aria-label="Settings tabs" style="position:static;display:flex;gap:8px" id="stabs"></nav>';document.body.append(d);d.showModal();
  const tabs=d.querySelector('#stabs');let opened=0;
+ if(scene.startsWith('real-')){
+  d.querySelector('h1').outerHTML='<div style="font-weight:700">Settings</div>';
+  let opened=0;
+  const card=()=>{
+   opened++;
+   const wrap=document.createElement('div');wrap.innerHTML='<div style="font-weight:600;margin-top:18px">Usage</div><div class="card" style="width:310px;border:1px solid #ddd;padding:10px"><div style="display:flex;justify-content:space-between"><span>Free plan</span><span id="realpct"></span></div><div style="margin-top:8px">Weekly limit resets on Dec 16</div><button>Upgrade</button></div>';
+   d.append(wrap);const value=wrap.querySelector('#realpct');value.textContent=opened>1?'99% used':scene==='real-card-zero'?'0% used':'3% used';
+   wrap.querySelector('button').onclick=()=>{value.textContent='99% used'};
+   if(scene==='real-hidden')value.style.opacity='0';
+   if(scene==='real-mixed')wrap.querySelector('.card').insertAdjacentHTML('beforeend','<article>90% used</article>');
+   if(scene==='real-danger')wrap.querySelector('.card').insertAdjacentHTML('beforeend','<h2>Billing</h2>');
+  };
+  const g=document.createElement('button');g.textContent='General';g.setAttribute('role','tab');g.setAttribute('aria-selected',scene==='real-general'?'false':'true');g.onclick=()=>{g.setAttribute('aria-selected','true');card()};tabs.append(g);
+  if(scene!=='real-general')card();
+  return;
+ }
+
  const usage=()=>{opened++;const s=document.createElement('section');s.innerHTML='<h2>Usage</h2><p>Weekly usage</p><p id="value"></p>';d.append(s);s.querySelector('#value').textContent=opened>1?'99% used':scene==='remaining'?'12% remaining':scene==='unrecognized'?'unknown unit':'26.25% used';};
  const tab=()=>{const b=document.createElement('button');b.setAttribute('role','tab');b.textContent='Usage';b.onclick=()=>{b.setAttribute('aria-selected','true');usage()};tabs.append(b);return b};
  if(scene==='direct'){usage();tab();return}
@@ -42,6 +59,7 @@ function item(){
  if(scene==='blocked')b.onclick=()=>{location.href='https://outside.invalid/login'};
 }
 menu.onclick=()=>{menu.disabled=true;item()};
+if(scene==='real-menu-symbol'){menu.removeAttribute('aria-label');menu.textContent='=';}
  if(scene==='settings-form'||scene==='menu-form'){const f=document.createElement('form');f.id='synthetic-form';f.onsubmit=e=>{e.preventDefault();settings()};document.body.append(f)}
  if(scene==='menu-submit')menu.type='submit';
  if(scene==='menu-form')menu.setAttribute('form','synthetic-form');

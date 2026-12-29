@@ -28,6 +28,112 @@ function quota341View(a,now=Date.now()){
 // first-party Usage section; no external requests or background account switching.
 const quota342TTL=15*60000,quota342WriteInterval=5*60000;
 const quota342Failures=new Map(),quota342Last=new Map();let quota342Pending=false;
+// One automatic reading per genuinely bound account per app session. Startup/background
+// binding is limited to two actual attempts; normal user-initiated bind is a separate trigger.
+const quota343Queued=new Map(),quota343Seen=new Set(),quota343Live=new Map();
+let quota343StartupUsed=0,quota343Timer=0,quota343Running=false,quota343Stopped=false,quota343ActiveAccount='';
+const quota343PhaseNames={opening:'正在打开官网',menu:'正在查找官网菜单',settings:'正在查找设置',usage:'正在查找用量区',general:'正在打开常规设置',read:'正在识别用量字段'};
+const quota343Statuses=new Set(['ok','auth','blocked','ambiguous-nav','not-usage','unrecognized','cancelled','timeout','not-visible','throttled','waiting','changed','busy','limit','save-failed']);
+const quota343Reasons=new Set(['validated','cancelled','timeout','auth','blocked-route','blocked-sensitive-route','unexpected-official-route','unexpected-query','other-origin','ambiguous-control','missing-control','unrecognized-fields','navigation-failed','reader-error','binding-lost','not-visible','throttled','changed','busy','limit','save-failed']);
+const quota343Enabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota343');
+function quota343Attempt(a,now=Date.now()){
+ const d=a?.quota343Attempt;
+ if(!d||a.provider||d.account!==a.id||!quota343Statuses.has(d.status)||!Object.hasOwn(quota343PhaseNames,d.phase)||!quota343Reasons.has(d.reason)||!quota341Date(d.at)||d.at>now)return null;
+ return d;
+}
+function quota343Status(a){
+ if(!quota343Enabled()||!a||a.provider)return null;
+ const live=quota343Live.get(a.id),saved=quota343Attempt(a);
+ if(live==='queued')return {label:'等空闲读取',detail:'账号已确认接入，等待当前任务结束后自动只读获取一次。',pending:true};
+ if(live==='cap')return {label:'可手动读取',detail:'本次启动自动读取名额已用完；可点「读取官网用量」单独刷新。'};
+ if(live==='cancelled')return {label:'已停止自动读取',detail:'本会话自动读取已停止，仍可手动刷新。'};
+ if(Object.hasOwn(quota343PhaseNames,live))return {label:quota343PhaseNames[live],detail:quota343PhaseNames[live]+'，不影响原聊天。',pending:true};
+ if(!saved){if(quota342Record(a)||quota341Record(a.quota341))return null;return quota343Link(a)?{label:'已接入待读取',detail:'账号已接入，尚未确认官网用量；可手动读取。'}:{label:'待确认接入后自动读取',detail:'确认接入后自动读取一次；也可选择手动读取官网用量。'};}
+ const labels={ok:'读取成功',auth:'需登录或验证',blocked:'官网跳转受限','ambiguous-nav':'入口不明确','not-usage':'未找到用量入口',unrecognized:'用量格式未识别',cancelled:'已取消',timeout:'读取超时','not-visible':'未确认接入',throttled:'读取频繁',waiting:'页面未准备好',changed:'账号状态已变化',busy:'其他任务占用',limit:'本次自动读取已达上限','save-failed':'本地保存失败'};
+ let detail=labels[saved.status]||'未确认';
+ if(saved.reason==='missing-control')detail=saved.phase==='menu'?'未找到唯一明确的官网菜单':saved.phase==='settings'?'未找到唯一明确的设置入口':'未找到可安全识别的官网 Usage 区';
+ if(saved.reason==='navigation-failed')detail='官网页面未能正常加载';
+ if(saved.reason==='blocked-sensitive-route')detail='官网跳转到管理、账单或支付相关入口，已停止';
+ if(saved.reason==='unexpected-official-route')detail='官网路径不属于当前已验证的设置入口，已停止';
+ if(saved.reason==='unexpected-query')detail='官网附带未验证的跳转参数，已停止';
+ if(saved.reason==='other-origin')detail='官网跳转到其他网站或弹窗，已停止';
+ if(saved.reason==='reader-error')detail='读取窗口发生异常';
+ if(saved.reason==='binding-lost')detail='接入已变化，已停止读取';
+ if(saved.reason==='unrecognized-fields')detail='已到达用量区，但官方字段未通过识别校验';
+ return {label:labels[saved.status]||'未确认',detail:detail+'；最近尝试 '+quota341Time(saved.at)+'。',at:saved.at,status:saved.status};
+}
+function quota343Progress(m){
+ if(!quota343Enabled()||m?.account!==quota343ActiveAccount||!Object.hasOwn(quota343PhaseNames,m.phase))return;
+ const a=find(m.account);if(!a||a.provider)return;
+ quota343Live.set(a.id,m.phase);quota342UpdateVisible(a);
+}
+function quota343Link(a,preferred){
+ if(!a||a.provider||typeof linked==='undefined')return null;
+ if(preferred&&linked.has(preferred)&&slots.get(preferred)?.account===a.id)return preferred;
+ return [...linked].find(k=>slots.get(k)?.account===a.id)||null;
+}
+function quota343Schedule(delay=350){
+ if(quota343Timer||quota343Running||quota343Stopped||!quota343Queued.size)return;
+ quota343Timer=setTimeout(()=>{quota343Timer=0;quota343Drain().catch(()=>{});},delay);
+}
+function quota343Bind(k,automatic=true){
+ if(!quota343Enabled()||quota343Stopped||typeof linked==='undefined'||!linked.has(k))return;
+ const id=slots.get(k)?.account,a=id?find(id):null;
+ if(!a||a.provider||quota343Seen.has(id)||quota343Queued.has(id)||!quota343Link(a,k))return;
+ const cache=quota342Record(a);
+ if(cache&&quota342Expiry(cache)>Date.now()){quota343Seen.add(id);return;}
+ const trigger=automatic?'startup':'bind';
+ if(trigger==='startup'&&quota343StartupUsed+[...quota343Queued.values()].filter(j=>j.trigger==='startup').length>=2){
+  quota343Live.set(id,'cap');quota342UpdateVisible(a);return;
+ }
+ quota343Queued.set(id,{slot:k,trigger});quota343Live.set(id,'queued');quota342UpdateVisible(a);quota342QueueDisplay();quota343Schedule();
+}
+function quota343ScanLinked(){if(quota343Enabled()&&typeof linked!=='undefined')for(const k of linked)quota343Bind(k,true);}
+async function quota343Drain(){
+ if(!quota343Enabled()||quota343Stopped||quota343Running||!quota343Queued.size)return;
+ if(quota342Pending||quota342QueueRunning||jobs.size||batch||closingPages||$('#popup')?.open){quota343Schedule(1200);return;}
+ const [id,job]=quota343Queued.entries().next().value,a=find(id),k=quota343Link(a,job.slot),cache=quota342Record(a);
+ if(!a||!k||a.provider||quota343Seen.has(id)||cache&&quota342Expiry(cache)>Date.now()){
+  quota343Queued.delete(id);quota343Live.delete(id);if(a){if(cache&&quota342Expiry(cache)>Date.now())quota343Seen.add(id);quota342UpdateVisible(a);}
+  quota342QueueDisplay();quota343Schedule();return;
+ }
+ if(job.trigger==='startup'&&quota343StartupUsed>=2){quota343Queued.delete(id);quota343Live.set(id,'cap');quota342UpdateVisible(a);quota342QueueDisplay();quota343Schedule();return;}
+ if(quota342Busy(a,k)){quota343Schedule(1200);return;}
+ quota343Queued.delete(id);quota343Seen.add(id);if(job.trigger==='startup')quota343StartupUsed++;
+ quota343Running=true;quota343Live.set(id,'opening');quota342UpdateVisible(a);quota342QueueDisplay();
+ try{
+  const result=await quota342Refresh(a,{slot:k,trigger:job.trigger});
+  if(result==='cancelled'&&!quota343Link(a,k))return; // a changed/removed account never transfers its result
+  if(result==='cancelled')quota343Stop(); // closing the visible reader stops the remaining automatic queue
+ }finally{quota343Running=false;quota343Live.delete(id);if(find(id)===a)quota342UpdateVisible(a);quota342QueueDisplay();quota343Schedule();}
+}
+function quota343Stop(){
+ quota343Stopped=true;clearTimeout(quota343Timer);quota343Timer=0;
+ for(const [id] of quota343Queued){const a=find(id);if(a){quota343Live.set(id,'cancelled');quota342UpdateVisible(a);}}
+ quota343Queued.clear();quota342QueueDisplay();
+}
+function quota343Diagnostic(a,r){
+ const status=quota343Statuses.has(r.status)?r.status:'unrecognized',phase=Object.hasOwn(quota343PhaseNames,r.phase)?r.phase:r.status==='ok'?'read':'opening';
+ const defaults={ok:'validated',auth:'auth',blocked:'blocked-route','ambiguous-nav':'ambiguous-control','not-usage':'missing-control',unrecognized:'unrecognized-fields',cancelled:'cancelled',timeout:'timeout','not-visible':'not-visible',throttled:'throttled',waiting:'missing-control',changed:'changed',busy:'busy',limit:'limit','save-failed':'save-failed'};
+ return {account:a.id,status,phase,reason:quota343Reasons.has(r.reason)?r.reason:(defaults[status]||'reader-error'),at:Date.now()};
+}
+async function quota343Apply(a,r,automatic){
+ if(!quota343Enabled())return quota342Accept(a,r,true,automatic);
+ const before=a.quota342,previous=a.quota343Attempt,attempt=quota343Diagnostic(a,r);
+ if(r.status==='ok'){
+  const q=quota342Record({id:a.id,quota342:{source:'official-page',account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null}}),old=quota342Record(a);
+  if(!q||q.at<Date.now()-60000||old&&q.at<old.at){attempt.status='unrecognized';attempt.reason='unrecognized-fields';}
+ }
+ a.quota343Attempt=attempt;
+ const result=await quota342Accept(a,r,true,automatic);
+ if(r.status==='ok'&&result!=='ok'&&attempt.status==='ok'){attempt.status='save-failed';attempt.reason='save-failed';}
+ if(a.quota342===before){
+  try{await write()}catch{if(a.quota343Attempt===attempt){if(previous===undefined)delete a.quota343Attempt;else a.quota343Attempt=previous}}
+ }
+ if(Number.isSafeInteger(r.ordinal)&&r.ordinal>0)await call('quota343Commit',{id:a.id,ordinal:r.ordinal,status:result==='ok'?'committed':attempt.status==='save-failed'?'save-failed':'rejected'}).catch(()=>{});
+ quota342UpdateVisible(a);
+ return result;
+}
 function quota342Record(a,now=Date.now()){
  const raw=a?.quota342;if(!raw||raw.source!=='official-page'||raw.account!==a.id||a.provider)return null;
  if(!['usedPct','remainingPct','tokens','limited'].includes(raw.kind)||!['week','unknown'].includes(raw.period))return null;
@@ -78,7 +184,7 @@ async function quota342Read(a,k,explicit=false){
   return await quota342Accept(a,r,explicit);
  }finally{quota342Pending=false;}
 }
-async function quota342Accept(a,r,explicit){
+async function quota342Accept(a,r,explicit,silent=false){
  const now=Date.now(),old=quota342Record(a,now);
  if(r.status==='ok'){
   const next={source:'official-page',account:a.id,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null};
@@ -86,7 +192,7 @@ async function quota342Accept(a,r,explicit){
   if(q&&q.at>=now-60000&&(!old||q.at>=old.at)){
    quota342Failures.delete(a.id);
    if(explicit||!old||old.failedAt||quota342Metric(q)!==quota342Metric(old)||now-old.at>=quota342WriteInterval){
-    if(await quota342Save(a,next)){if(explicit)notice('官网额度已读取。');}
+    if(await quota342Save(a,next)){if(explicit&&!silent)notice('官网额度已读取。');}
     else {quota342Failures.set(a.id,'save');quota342UpdateVisible(a);return 'failed';}
    }
    quota342UpdateVisible(a);return 'ok';
@@ -97,24 +203,30 @@ async function quota342Accept(a,r,explicit){
  quota342Failures.set(a.id,r.status==='not-usage'?'not-usage':'unrecognized');
  if(old&&!old.failedAt)await quota342Save(a,{...old,failedAt:now});
  quota342UpdateVisible(a);
- if(explicit)notice(r.status==='auth'?'此账号未登录、需验证或官网拒绝读取，请自行核对。':r.status==='not-usage'?'未识别到官网用量区。也可自行打开「菜单 → 设置」，显示后会自动尝试读取。':'未能可靠读取官网额度，请稍后核对 Usage 页面。');
+ if(explicit&&!silent)notice(r.status==='auth'?'此账号未登录、需验证或官网拒绝读取，请自行核对。':r.status==='not-usage'?'未识别到官网用量区。也可自行打开「菜单 → 设置」，显示后会自动尝试读取。':'未能可靠读取官网额度，请稍后核对 Usage 页面。');
  return 'failed';
 }
 function quota342Poll(){
  const k=docked,s=k?slots.get(k):null,a=s?find(s.account):null;
- if(a&&!quota342QueueRunning)quota342Read(a,k).catch(()=>{});
+ if(a&&!quota342QueueRunning&&!quota343Running&&!quota343Queued.size)quota342Read(a,k).catch(()=>{});
 }
 let quota342QueueRunning=false,quota342QueueCancelled=false;
 const quota342RefreshLast=new Map();
-async function quota342Refresh(a){
+async function quota342Refresh(a,autoJob=null){
+ const automatic=!!autoJob;
  if(!a||a.provider||find(a.id)!==a||quota342Busy(a,null)||quota342Pending)return 'busy';
  const now=Date.now();if(now-(quota342RefreshLast.get(a.id)??-Infinity)<30000)return 'throttled';
+ if(automatic&&(!quota343Enabled()||quota343Link(a,autoJob.slot)!==autoJob.slot))return 'changed';
  quota342Pending=true;quota342RefreshLast.set(a.id,now);
+ if(quota343Enabled()){quota343ActiveAccount=a.id;quota343Live.set(a.id,'opening');quota342UpdateVisible(a);}
  try{
-  let r;try{r=await call('quota342Refresh',{id:a.id})}catch{r={status:'unrecognized',account:a.id,slot:'refresh'}}
-  if(find(a.id)!==a||a.provider||quota342Busy(a,null)||r?.account!==a.id||r?.slot!=='refresh')return 'changed';
-  return await quota342Accept(a,r,true);
- }finally{quota342Pending=false;}
+  let r;try{r=automatic?await call('quota343Auto',{id:a.id,slot:autoJob.slot,trigger:autoJob.trigger}):await call('quota342Refresh',{id:a.id})}
+  catch{r={status:'unrecognized',account:a.id,slot:'refresh',phase:'opening',reason:'reader-error'}}
+  if(find(a.id)!==a||a.provider||r?.account!==a.id||r?.slot!=='refresh')return 'changed';
+  if(automatic&&!quota343Link(a,autoJob.slot))r={status:'cancelled',account:a.id,slot:'refresh',phase:r.phase||'read',reason:'binding-lost'};
+  if(quota342Busy(a,null)&&r.status==='ok')r={status:'busy',account:a.id,slot:'refresh',phase:'read',reason:'busy',ordinal:r.ordinal};
+  return await quota343Apply(a,r,automatic);
+ }finally{quota342Pending=false;if(quota343ActiveAccount===a.id){quota343ActiveAccount='';quota343Live.delete(a.id);if(find(a.id)===a)quota342UpdateVisible(a);}}
 }
 async function quota342ReadButton(a){
  if(quota342QueueRunning||quota342Pending||quota342Busy(a,null))return notice('有操作正在进行，请结束后读取官网额度。');
@@ -124,8 +236,8 @@ async function quota342ReadButton(a){
 }
 function quota342QueueDisplay(){
  const start=$('#quota342Selected'),stop=$('#quota342Stop');
- if(start)start.disabled=quota342QueueRunning;
- if(stop)stop.hidden=!quota342QueueRunning;
+ if(start)start.disabled=quota342QueueRunning||quota343Running;
+ if(stop)stop.hidden=!quota342QueueRunning&&!quota343Running&&!quota343Queued.size;
 }
 async function quota342RefreshSelected(){
  if(quota342QueueRunning||quota342Pending||jobs.size||batch||closingPages)return notice('请等待当前操作结束。');
@@ -144,7 +256,7 @@ async function quota342RefreshSelected(){
  }finally{quota342QueueRunning=false;quota342QueueDisplay();notice('额度读取结束：'+ok+' 个成功，'+(done-ok)+' 个未确认，'+(accounts.length-done)+' 个未读取。')}
 }
 async function quota342StopSelected(){
- quota342QueueCancelled=true;await call('quota342Cancel').catch(()=>{});
+ quota342QueueCancelled=true;if(quota343Enabled())quota343Stop();await call('quota342Cancel').catch(()=>{});
 }
 
 let quota341Timer=0,quota341Next=Infinity;
@@ -157,15 +269,17 @@ function quota341WakeAt(at){
  },Math.min(2147483600,Math.max(1,at-Date.now()+20)));
 }
 function quota341Compact(a){
- const q=quota342View(a);if(q.record&&q.state!=='stale')quota341WakeAt(q.expiry??quota341Expiry(q.record));
- return '<span class="quota341" data-quota-state="'+q.state+'" data-quota341-key="'+esc(a?.id||'')+'" title="'+esc(q.detail)+'">'+esc(q.label)+(q.record?' · 记录 '+esc(quota341ShortTime(q.record.at)):'')+'</span>';
+ const q=quota342View(a),d=quota343Status(a);if(q.record&&q.state!=='stale')quota341WakeAt(q.expiry??quota341Expiry(q.record));
+ const extra=d&&(d.pending||d.status!=='ok'&&q.state!=='official')?' · '+esc(d.label)+(d.at?' · 尝试 '+esc(quota341ShortTime(d.at)):''):'';
+ return '<span class="quota341" data-quota-state="'+q.state+'" data-quota341-key="'+esc(a?.id||'')+'" title="'+esc(q.detail+(d?' '+d.detail:''))+'">'+esc(q.label)+(q.record?' · 记录 '+esc(quota341ShortTime(q.record.at)):'')+extra+'</span>';
 }
 function quota341Summary(a){
- const q=quota342View(a),manual=quota341View(a);
+ const q=quota342View(a),manual=quota341View(a),d=quota343Status(a);
  return '<div id="quota341Panel" data-quota342-account="'+esc(a.id)+'" class="record"><h3>账号额度</h3>'+quota341Compact(a)+
  '<p class="hint">'+esc(q.detail)+'</p>'+(q.record?'<p>上次'+(q.record.source==='official-page'?'官网快照':'手记')+'：'+esc(q.display)+'。实际额度以官网为准。</p>':'')+
+ (d?'<p class="hint" id="quota343Status">'+esc(d.detail)+'</p>':'')+
  (q.record?.source==='official-page'&&manual.record?'<p class="hint">备用手记：'+esc(manual.display)+' · '+esc(quota341Time(manual.record.at))+'</p>':'')+
- '<p class="hint">点「读取官网用量」，将在本账号独立的只读临时窗口中尝试打开官网菜单和设置。不影响已有聊天。也可正常打开官网 Usage，显示后自动尝试识别。未登录、需验证或字段不明确时不推算额度。</p>'+
+ '<p class="hint">确认接入后会排队自动读取一次；也可点「读取官网用量」独立刷新。读取在本账号独立只读窗口完成，不影响已有聊天。也可正常打开官网 Usage，显示后自动尝试识别。未登录、需验证或字段不明确时不推算额度。</p>'+
  btn('quota342Read','读取官网用量',null,'border')+btn('quota341Edit',manual.record?'更新手记':'手动记录',null,'border')+'</div>';
 }
 function quota341Form(a){
@@ -287,6 +401,7 @@ async function reclaim(){
  update()
 }
 function startWatch(){
+ if(quota343Enabled())quota343ScanLinked();
  if(mode)return;
  observeNetwork();
  setInterval(quota342Poll,12000);
