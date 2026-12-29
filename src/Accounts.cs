@@ -128,6 +128,11 @@ partial class Hub {
       try{await handlers["bind"](new Obj{{"id",id}});if(shown==id)ClosePane();}
       catch(Exception ex){MessageBox.Show(this,ex.Message,"接入提示");}
     },true);
+    handlers["quota342Read"]=Quota342Read;
+    handlers["quota342Refresh"]=Quota342Refresh;handlers["quota342Cancel"]=Quota342Cancel;
+    if(test&&quota342&&fixture)handlers["quota342RefreshFixture"]=Quota342RefreshFixture;
+    if(test&&quota342&&fixture)handlers["quota342ExistingFixture"]=Quota342ExistingFixture;
+    if(test&&quota342&&fixture)handlers["quota342Fixture"]=Quota342Fixture;
     handlers["open"]=async a=>{
       var id=Key(a);long seq=++openVersion;
       for(int i=0;loading.Contains(id)&&i<300;i++)await Task.Delay(50);

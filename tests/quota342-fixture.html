@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Usage fixture (synthetic)</title>
+<style>body{font-family:sans-serif;background:#f7f9ff}dialog{padding:30px;border:none;border-radius:12px}section{margin:8px;padding:16px}</style>
+<dialog open id="settings"><h1>Settings</h1><section id="usage"><h2>Usage</h2><div id="rows"></div></section></dialog>
+<main><article><h1>Usage</h1><p>99% remaining</p></article></main>
+<script>
+const kind=new URLSearchParams(location.search).get('case')||'used',rows=document.getElementById('rows');
+const line=t=>{let p=document.createElement('p');p.textContent=t;rows.append(p)};
+switch(kind){
+ case 'used':line('Weekly usage');line('26.25% used');break;
+ case 'remaining':line('Weekly usage');line('12% remaining');break;
+ case 'limited':line('Weekly usage limit reached');break;
+ case 'extra':line('Weekly usage');line('30% used');line('Additional tokens');line('17,000 tokens remaining');break;
+ case 'reset':line('Weekly usage');line('21% used');let p=document.createElement('p'),t=document.createElement('time');p.append('Resets ');t.dateTime='2029-07-03T14:20:00Z';t.textContent='July 3 14:20 UTC';p.append(t);rows.append(p);break;
+ case 'ambiguous':line('Weekly usage');line('20% used');line('30% used');break;
+ case 'malformed':line('Weekly usage');line('102% used');break;
+ case 'private':document.getElementById('usage').insertAdjacentHTML('beforeend','<textarea>unsubmitted synthetic draft</textarea>');line('21% used');break;
+ case 'not-usage':document.getElementById('settings').style.display='none';break;
+ case 'unlabeled':line('Weekly usage');line('20%');break;
+ case 'paired':line('Weekly usage');line('26.25% used');line('73.75% remaining');break;
+ case 'hidden':line('Weekly usage');line('26.25% used');rows.lastElementChild.style.opacity='0';break;
+ case 'offscreen':line('Weekly usage');line('26.25% used');rows.lastElementChild.style.transform='translateX(-9000px)';break;
+ case 'mixed':line('Weekly usage');rows.insertAdjacentHTML('beforeend','<article>26.25% used</article>');break;
+}
+</script>

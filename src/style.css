@@ -409,7 +409,7 @@ body #studioLatest:hover{background:var(--studio-hover)}
 .quota341{font-size:11px;line-height:1.55;display:inline-flex;flex-wrap:wrap;max-width:100%;white-space:normal;overflow-wrap:anywhere;gap:4px;color:var(--studio-secondary)}
 #left .quota341{display:block;margin-top:2px;line-height:1.4}
 .quota341[data-quota-state="unknown"],.quota341[data-quota-state="stale"]{color:var(--studio-muted)}
-.quota341[data-quota-state="manual"]{color:var(--studio-accent)}
+.quota341[data-quota-state="manual"],.quota341[data-quota-state="official"]{color:var(--studio-accent)}
 .quota341[data-quota-state="low"]{color:#91590f}
 .quota341[data-quota-state="empty"]{color:var(--studio-danger)}
 @media(max-width:825px){body.drawer #left{animation:studioDrawerEnter 180ms var(--studio-ease) both}}

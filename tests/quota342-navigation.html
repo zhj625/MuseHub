@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>Quota reader navigation fixture</title>
+<style>body{background:#f6f8ff;font:16px sans-serif}nav{position:fixed;left:18px;bottom:15px}button{font-size:16px;padding:8px}dialog{border:none;padding:24px;border-radius:12px}section{padding:16px}</style>
+<main><article><h2>Private synthetic chat</h2><p>99% remaining</p><button>Settings</button></article></main>
+<nav id="navigation"><button id="menu" aria-label="Menu">Menu</button></nav>
+<script>
+const scene=new URLSearchParams(location.search).get('case')||'used',nav=document.getElementById('navigation'),menu=document.getElementById('menu');
+function settings(){
+ const d=document.createElement('dialog');d.innerHTML='<h1>Settings</h1><nav aria-label="Settings tabs" style="position:static;display:flex;gap:8px" id="stabs"></nav>';document.body.append(d);d.showModal();
+ const tabs=d.querySelector('#stabs');let opened=0;
+ const usage=()=>{opened++;const s=document.createElement('section');s.innerHTML='<h2>Usage</h2><p>Weekly usage</p><p id="value"></p>';d.append(s);s.querySelector('#value').textContent=opened>1?'99% used':scene==='remaining'?'12% remaining':scene==='unrecognized'?'unknown unit':'26.25% used';};
+ const tab=()=>{const b=document.createElement('button');b.setAttribute('role','tab');b.textContent='Usage';b.onclick=()=>{b.setAttribute('aria-selected','true');usage()};tabs.append(b);return b};
+ if(scene==='direct'){usage();tab();return}
+ if(scene==='direct-no-tab'){usage();return}
+ if(scene==='usage-missing'){tabs.innerHTML='<button>General</button><button>Upgrade</button>';for(const b of tabs.querySelectorAll('button'))b.onclick=usage;return}
+ if(scene==='usage-title'){const h=document.createElement('h2');h.textContent='Usage';h.onclick=usage;tabs.append(h);return}
+ if(scene==='usage-ambiguous'){tab();tab();return}
+ if(scene==='usage-hidden'){tab().style.opacity='0';return}
+ if(scene==='usage-subtitle'){const b=tab();b.setAttribute('aria-label','Usage');b.innerHTML='Usage<br><small>Buy tokens</small>';return}
+ if(scene==='usage-unsafe'||scene==='usage-payment'){
+  const a=document.createElement('a');a.href=scene==='usage-unsafe'?'https://outside.invalid/settings/usage':'/settings/usage?next=checkout';a.textContent='Usage';a.onclick=e=>{e.preventDefault();usage()};tabs.append(a);return;
+ }
+ if(scene==='usage-link'){const a=document.createElement('a');a.href='/settings/usage';a.textContent='Usage';a.onclick=e=>{e.preventDefault();usage()};tabs.append(a);return}
+ tab();
+}
+function item(){
+ const box=document.createElement('div');box.setAttribute('role','menu');nav.append(box);
+ const normal=()=>{const b=document.createElement('button');b.setAttribute('role','menuitem');b.textContent='Settings';b.onclick=settings;box.append(b);return b};
+ const link=href=>{const b=document.createElement('a');b.setAttribute('role','menuitem');b.href=href;b.textContent='Settings';b.onclick=e=>{e.preventDefault();settings()};box.append(b);return b};
+ const sceneHref={'settings-link':'/settings','settings-trailing':'/settings/','settings-hash':'#settings','settings-rolehash':'#','settings-evil':'https://outside.invalid/settings','settings-manage':'/settings/manage','settings-account-management':'/settings/account-management','settings-billing':'/settings?tab=billing','settings-purchase':'/settings#purchase','settings-unknown-query':'/settings?other=1','settings-unknown-hash':'/settings#other','settings-target':'/settings'};
+ if(scene in sceneHref){const b=link(sceneHref[scene]);if(scene==='settings-target')b.target='_blank';return}
+ if(scene==='settings-dupe'){normal();link('/settings/manage');return}
+ const b=normal();
+ if(scene==='settings-subtitle'){b.setAttribute('aria-label','Settings');b.innerHTML='Settings<br><small>Manage subscription</small>'}
+ if(scene==='settings-submit')b.type='submit';
+ if(scene==='settings-meta')b.setAttribute('data-route','/settings/manage');
+ if(scene==='settings-form')b.setAttribute('form','synthetic-form');
+ if(scene==='settings-formaction')b.setAttribute('formaction','/settings');
+ if(scene==='settings-button-target')b.setAttribute('target','_blank');
+ if(scene==='settings-namespace')b.setAttribute('data-namespace','BillingPayment');
+ if(scene==='settings-host-billing')b.onclick=()=>{location.href='/settings?tab=billing'};
+ if(scene==='settings-host-purchase')b.onclick=()=>{location.hash='#purchase';settings()};
+ if(scene==='blocked')b.onclick=()=>{location.href='https://outside.invalid/login'};
+}
+menu.onclick=()=>{menu.disabled=true;item()};
+ if(scene==='settings-form'||scene==='menu-form'){const f=document.createElement('form');f.id='synthetic-form';f.onsubmit=e=>{e.preventDefault();settings()};document.body.append(f)}
+ if(scene==='menu-submit')menu.type='submit';
+ if(scene==='menu-form')menu.setAttribute('form','synthetic-form');
+ if(scene==='menu-formaction')menu.setAttribute('formaction','/settings');
+ if(scene==='menu-target')menu.setAttribute('target','_blank');
+ if(scene==='menu-route')menu.setAttribute('data-route','/settings?tab=billing');
+ if(scene==='menu-subtitle')menu.innerHTML='Menu<br><small>Upgrade</small>';
+ if(scene==='menu-namespace')menu.setAttribute('data-namespace','Checkout');
+if(scene==='auth'){nav.innerHTML='';const input=document.createElement('input');input.type='password';document.body.append(input)}
+if(scene==='ambiguous'){const another=menu.cloneNode(true);nav.append(another)}
+if(scene==='no-menu')nav.innerHTML='';
+</script>

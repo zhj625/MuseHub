@@ -1,0 +1,215 @@
+(()=>{
+/* Read-only extractor for the already visible first-party settings Usage area.
+   No custom requests, credential/local storage access, or raw text returned. The explicit reader alone may click known navigation controls. */
+function quota342ParseUsage(lines,resetAt=null){
+  if(!Array.isArray(lines)||lines.length>60)return null;
+  const row=s=>String(s).trim().replace(/[ \t]+/g,' ');
+  const pct='([0-9]{1,3}(?:\\.[0-9]{1,6})?)\\s*%';
+  const weekly=/^(?:weekly (?:usage|tokens?|(?:token )?limit|(?:token )?allowance)|(?:this week(?:'s)? usage)|每周(?:用量|额度)|本周(?:用量|额度))(?:\s*[:：]\s*|$)/i;
+  const extra=/^(?:additional (?:muse )?tokens?|extra tokens?|额外(?:的)?(?:Token|令牌|用量))(?:\s*[:：]\s*|$)/i;
+  const amount='([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,16})';
+  const token='(?:muse )?tokens?';
+  let period='unknown',section='base',found=[],additional=[];
+  for(let line of lines){line=row(line);if(!line||line.length>160)continue;
+    if(weekly.test(line)){period='week';section='base';line=line.replace(weekly,'');if(!line)continue;}
+    else if(extra.test(line)){section='extra';line=line.replace(extra,'');if(!line)continue;}
+    if(section==='extra'){
+      const m=line.match(new RegExp('^'+amount+'\\s+'+token+'\\s+(?:remaining|left)$','i'))||line.match(new RegExp('^(?:remaining|剩余)\\s*[:：]?\\s*'+amount+'\\s*'+token+'$','i'));
+      if(m){const n=Number(m[1].replace(/,/g,''));if(Number.isSafeInteger(n)&&n>=0)additional.push(n);}continue;
+    }
+    let m=line.match(new RegExp('^'+pct+'\\s+(?:of (?:your |the )?weekly (?:usage |token )?(?:limit|allowance) )?used$','i'))||line.match(new RegExp('^(?:used|已用)\\s*[:：]?\\s*'+pct+'$','i'));
+    let kind='usedPct',value;
+    if(!m){kind='remainingPct';m=line.match(new RegExp('^'+pct+'\\s+(?:remaining|left)$','i'))||line.match(new RegExp('^(?:remaining|剩余)\\s*[:：]?\\s*'+pct+'$','i'));}
+    if(m){value=Number(m[1]);if(!Number.isFinite(value)||value<0||value>100)return null;if(/weekly/i.test(line))period='week';found.push({kind,value});continue;}
+    m=line.match(new RegExp('^'+amount+'\\s+'+token+'\\s+(?:remaining|left)$','i'))||line.match(new RegExp('^(?:remaining|剩余)\\s*[:：]?\\s*'+amount+'\\s*'+token+'$','i'));
+    if(m){value=Number(m[1].replace(/,/g,''));if(!Number.isSafeInteger(value)||value<0)return null;found.push({kind:'tokens',value});continue;}
+    if(/^(?:weekly usage limit reached|you(?:'ve| have) reached your weekly usage limit|已达本周(?:用量|额度)上限)[.!。]?$/.test(line.toLowerCase())){period='week';found.push({kind:'limited',value:null});}
+  }
+  // No ambiguous or conflicting metrics. Do not merge supplemental tokens into weekly allowance.
+  const distinct=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
+  if(new Set(additional).size>1)return null;
+  let result=distinct[0];
+  if(distinct.length===2){const used=distinct.find(x=>x.kind==='usedPct'),remaining=distinct.find(x=>x.kind==='remainingPct');if(!used||!remaining||Math.abs(used.value+remaining.value-100)>1e-8)return null;result=used;}
+  else if(distinct.length!==1)return null;
+  return {kind:result.kind,value:result.value,period,resetAt:Number.isSafeInteger(resetAt)&&resetAt>0?resetAt:null,extraTokens:additional.length?additional[0]:null};
+}
+// A Settings link is allowed only if the visible official control points to the exact
+// ordinary same-origin settings page or a narrowly identified in-page Settings entry.
+function quota342SettingsHref(raw,loc,role='',target=''){
+  if(typeof raw!=='string'||!raw||!loc||target&&target!=='_self')return false;
+  if(raw==='#settings'||(raw==='#'&&role==='menuitem'))return true;
+  try{
+    const u=new URL(raw,loc.href);
+    return u.protocol==='https:'&&u.origin===loc.origin&&!u.username&&!u.password&&
+      (u.pathname==='/settings'||u.pathname==='/settings/')&&!u.search&&!u.hash;
+  }catch{return false}
+}
+function quota342ReadPage(doc,loc,action='read'){
+  const status=s=>({status:s});
+  if(!doc||!loc||doc.readyState!=='complete')return status('waiting');
+  const h=String(loc.hostname||'').toLowerCase(),scheme=String(loc.protocol||'');
+  if(scheme!=='https:'||loc.port&&loc.port!=='443'||!['muse.ai','www.muse.ai','app.muse.ai','fixture.example'].includes(h))return status('wrong-source');
+  const viewport=doc.defaultView, clip=(a,b)=>({left:Math.max(a.left,b.left),right:Math.min(a.right,b.right),top:Math.max(a.top,b.top),bottom:Math.min(a.bottom,b.bottom)});
+  const area=e=>{
+    if(!e||!e.getClientRects().length||e.closest('[hidden],[aria-hidden="true"],[inert]'))return null;
+    let box={left:0,top:0,right:viewport.innerWidth,bottom:viewport.innerHeight};
+    for(let n=e;n;n=n.parentElement){
+      const cs=viewport.getComputedStyle(n);
+      if(cs.visibility!=='visible'||cs.display==='none'||Number(cs.opacity)===0)return null;
+      if(n!==e&&/(?:hidden|clip|auto|scroll)/.test(cs.overflowX+' '+cs.overflowY)){
+        const b=n.getBoundingClientRect();
+        box=clip(box,{left:/hidden|clip|auto|scroll/.test(cs.overflowX)?b.left:box.left,right:/hidden|clip|auto|scroll/.test(cs.overflowX)?b.right:box.right,top:/hidden|clip|auto|scroll/.test(cs.overflowY)?b.top:box.top,bottom:/hidden|clip|auto|scroll/.test(cs.overflowY)?b.bottom:box.bottom});
+      }
+    }
+    return box;
+  };
+  const vis=e=>{const a=area(e);if(!a)return false;const b=clip(a,e.getBoundingClientRect());return b.right>b.left&&b.bottom>b.top;};
+  const visibleLines=e=>{
+    const walker=doc.createTreeWalker(e,4),ranges=[],r=doc.createRange();let n,i=0;
+    while((n=walker.nextNode())){
+      if(++i>400)return null;
+      const text=n.nodeValue?.trim();if(!text)continue;
+      const a=area(n.parentElement);if(!a)continue;r.selectNodeContents(n);
+      const boxes=Array.from(r.getClientRects());if(!boxes.length)continue;
+      // Only fully shown text fragments; no offscreen or clipped numbers.
+      if(boxes.some(b=>b.left<a.left-1||b.right>a.right+1||b.top<a.top-1||b.bottom>a.bottom+1))continue;
+      if(boxes.length!==1&&text.length>160)continue;
+      ranges.push({top:boxes[0].top,left:boxes[0].left,text});
+    }
+    ranges.sort((a,b)=>a.top-b.top||a.left-b.left);
+    const lines=[];let top=-Infinity;
+    for(const q of ranges){if(Math.abs(q.top-top)>3){lines.push(q.text);top=q.top;}else lines[lines.length-1]+=' '+q.text;}
+    return lines.join('\n');
+  };
+  const visibleRootLogin=Array.from(doc.querySelectorAll('input[type="password"],input[type="email"],input[type="tel"],input[autocomplete="username"],input[autocomplete="one-time-code"],iframe[src*="captcha"],iframe[src*="challenge"]')).some(vis);
+  if(visibleRootLogin)return status('auth');
+  const controls=()=>Array.from(doc.querySelectorAll('button,[role="button"],[role="menuitem"],a[href]')).filter(e=>{
+    if(!vis(e)||e.disabled||e.getAttribute('aria-disabled')==='true'||e.closest('form,article,main,[role="main"],[role="log"],[data-message-id],[contenteditable],[role="listitem"],[aria-label*="conversation" i],[aria-label*="history" i],[aria-label*="chat history" i],[data-testid*="conversation" i],[data-testid*="history" i],[data-testid*="chat-list" i]'))return false;
+    const b=e.getBoundingClientRect(),lowerLeft=b.left<viewport.innerWidth*.35&&b.bottom>viewport.innerHeight*.66;
+    if(!e.closest('[role="menu"],[role="menubar"]')&&!lowerLeft&&!e.getAttribute('aria-label')&&!e.getAttribute('title'))return false;
+    if(!e.closest('[role="menu"],[role="menubar"],nav,aside,[role="navigation"]')&&!lowerLeft)return false;
+    const hit=doc.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return !!hit&&(hit===e||e.contains(hit));
+  });
+  const named=(e,re)=>{
+    let label=(e.getAttribute('aria-label')||e.getAttribute('title')||'').trim();
+    if(!label){
+      const b=e.getBoundingClientRect(),lowerLeft=b.left<viewport.innerWidth*.35&&b.bottom>viewport.innerHeight*.66;
+      if(!e.closest('[role="menu"],[role="menubar"]')&&!lowerLeft)return false;
+      label=(visibleLines(e)||'').trim();if(label.length>24)return false;
+    }
+    return re.test(label);
+  };
+  const danger=/manage|billing|payment|purchase|checkout|subscri(?:be|ption)|upgrade|auth|log[-_ ]?in|sign[-_ ]?in|verify|verification|challenge|captcha|switch[-_ ]?account|_blank|new[-_ ]?window/i;
+  const routeAttrs=['data-href','data-url','data-route','data-path','data-link','data-to','data-nav-to','data-destination'];
+  const basicControl=e=>{
+    if(e.form||e.hasAttribute('form')||e.hasAttribute('formaction')||e.hasAttribute('formtarget')||e.hasAttribute('formmethod')||(e.getAttribute('type')||'').toLowerCase()==='submit')return false;
+    const target=e.getAttribute('target');if(target&&target!=='_self')return false;
+    for(const key of ['id','name','title','aria-label','aria-controls','data-testid','data-action','data-target','data-namespace','href',...routeAttrs]){
+      const raw=e.getAttribute(key);if(!raw)continue;
+      let decoded=raw;try{decoded=decodeURIComponent(raw)}catch{return false}
+      if(danger.test(decoded))return false;
+    }
+    return true;
+  };
+  const safeSettings=e=>{
+    if(!basicControl(e))return false;
+    // An aria-label cannot authorize a visibly different action or a poisonous subtitle.
+    const visible=visibleLines(e);if(visible==null||visible.trim()&&!/^(?:settings|设置)$/i.test(visible.trim()))return false;
+    const role=e.getAttribute('role')||'',target=e.getAttribute('target')||'';
+    for(const key of routeAttrs){
+      const raw=e.getAttribute(key);if(raw&&!/^(?:settings|settings-dialog)$/i.test(raw)&&!quota342SettingsHref(raw,loc,role,target))return false;
+    }
+    const action=e.getAttribute('data-action')||'',dest=e.getAttribute('data-target')||'';
+    if(/[/?#]/.test(action)&&!quota342SettingsHref(action,loc,role,target))return false;
+    if(/[/?#]/.test(dest)&&!/^#settings(?:-dialog)?$/.test(dest)&&!quota342SettingsHref(dest,loc,role,target))return false;
+    if(e.matches('a[href]'))return quota342SettingsHref(e.getAttribute('href'),loc,role,target);
+    return !e.hasAttribute('href')&&e.matches('button,[role="button"],[role="menuitem"]');
+  };
+  const safeMenu=e=>{
+    if(!basicControl(e)||e.hasAttribute('href')||!e.matches('button,[role="button"],[role="menuitem"]'))return false;
+    const visible=visibleLines(e);if(visible==null||visible.trim()&&!/^(?:menu|菜单)$/i.test(visible.trim()))return false;
+    for(const key of routeAttrs){const raw=e.getAttribute(key);if(raw&&!/^#?menu(?:-dialog)?$/i.test(raw))return false;}
+    for(const key of ['data-target','data-action']){const raw=e.getAttribute(key);if(raw&&/[/?#]/.test(raw)&&!/^#menu(?:-dialog)?$/i.test(raw))return false;}
+    return true;
+  };
+  // This path is reachable ONLY from the dedicated, explicit, visible reader window;
+  // a passive read on the user's normal chat page never clicks anything.
+  const advance=()=>{
+    if(action!=='menu'&&action!=='settings')return status('not-usage');
+    const c=controls();
+    if(c.some(e=>named(e,/^(?:log in|sign in|登录|登入|verify|验证)$/i)))return status('auth');
+    const setting=c.filter(e=>named(e,/^(?:settings|设置)$/i)&&!!e.closest('[role="menu"],nav,aside,[role="navigation"]'));
+    if(setting.length===1){if(!safeSettings(setting[0]))return status('ambiguous-nav');setting[0].click();return status('clicked-settings');}
+    if(setting.length>1)return status('ambiguous-nav');
+    if(action!=='menu')return status('not-usage');
+    const menu=c.filter(e=>named(e,/^(?:menu|菜单)$/i)&&!e.matches('a[href]')&&(
+      !!e.closest('nav,aside,[role="navigation"]')||(e.getBoundingClientRect().left<viewport.innerWidth*.35&&e.getBoundingClientRect().bottom>viewport.innerHeight*.66)
+    ));
+    if(menu.length!==1)return status(menu.length>1?'ambiguous-nav':'not-usage');
+    if(!safeMenu(menu[0]))return status('ambiguous-nav');
+    menu[0].click();return status('clicked-menu');
+  };
+  // Never inspect whole chat text. Require a visible Settings dialog or semantically dedicated settings page.
+  const heads='h1,h2,h3,h4,h5,h6,[role="heading"]';
+  const exact=(e,regex)=>vis(e)&&regex.test((visibleLines(e)||'').trim());
+  let roots=Array.from(doc.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"]')).filter(vis);
+  if(/^\/settings(?:\/|$)/i.test(loc.pathname||''))roots.push(...Array.from(doc.querySelectorAll('main,[role="main"]')).filter(vis));
+  roots=[...new Set(roots)].filter(e=>Array.from(e.querySelectorAll(heads)).some(x=>exact(x,/^(?:settings|设置)$/i)));
+  // Nested duplicate settings scopes are not two accounts: choose the deepest.
+  roots=roots.filter(r=>!roots.some(q=>q!==r&&r.contains(q)));
+  if(roots.length!==1)return roots.length>1?status('ambiguous-nav'):advance();
+  const root=roots[0];
+  if(root.querySelector('input[type="password"],input[autocomplete="one-time-code"]'))return status('not-usage');
+  const usageName=/^(?:usage|用量|使用量)$/i;
+  function advanceUsage(){
+    if(!['menu','settings','usage'].includes(action))return status('not-usage');
+    // The sole Settings root is already verified. Do not treat headings or generic text as tabs.
+    const candidates=Array.from(root.querySelectorAll('button,[role="button"],[role="tab"],[role="menuitem"],a[href]')).filter(e=>{
+      if(!vis(e)||e.closest(heads)||e.closest('form,article,[role="log"],[role="message"],[contenteditable],[data-message-id]'))return false;
+      const label=(e.getAttribute('aria-label')||e.getAttribute('title')||(visibleLines(e)||'')).trim();
+      return label.length<=24&&usageName.test(label);
+    });
+    if(candidates.length!==1)return status(candidates.length>1?'ambiguous-nav':'not-usage');
+    const tab=candidates[0];
+    const visible=visibleLines(tab);if(visible==null||visible.trim()&&!usageName.test(visible.trim()))return status('ambiguous-nav');
+    if(!basicControl(tab)||tab.disabled||tab.getAttribute('aria-disabled')==='true'||tab.getAttribute('aria-selected')==='true'||tab.getAttribute('aria-current')==='page'||tab.getAttribute('type')==='submit')return status('not-usage');
+    if(tab.matches('a[href]')){
+      const raw=tab.getAttribute('href')||'',target=tab.getAttribute('target')||'';
+      if(target&&target!=='_self')return status('ambiguous-nav');
+      try{
+        const u=new URL(raw,loc.href),path=u.pathname.replace(/\/$/,'');
+        const inPage=raw==='#usage'||(raw==='#'&&tab.matches('[role="tab"],[role="menuitem"]'));
+        const settingsUsage=u.origin===loc.origin&&(
+          (path==='/settings/usage'&&!u.search&&(!u.hash||u.hash==='#usage'))||
+          (path==='/settings'&&(!u.search&&u.hash==='#usage'||u.search==='?tab=usage'&&!u.hash))
+        );
+        if(!inPage&&!settingsUsage)return status('ambiguous-nav');
+      }catch{return status('ambiguous-nav')}
+    }
+    const b=tab.getBoundingClientRect(),hit=doc.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    if(!hit||!(hit===tab||tab.contains(hit)))return status('not-usage');
+    tab.click();return status('clicked-usage');
+  }
+  const titles=Array.from(root.querySelectorAll(heads)).filter(x=>exact(x,/^(?:usage|用量|使用量)$/i));
+  if(titles.length!==1)return titles.length>1?status('ambiguous-nav'):advanceUsage();
+  const title=titles[0];
+  let scope=title.closest('section,[role="region"],fieldset');
+  if(!scope||scope===root||!root.contains(scope)){
+    scope=title.parentElement;
+    // A heading wrapper alone has no reading. Allow one immediate content grouping, not the settings root.
+    if(scope&&scope.children.length<=1)scope=scope.parentElement;
+  }
+  if(!scope||scope===root||!root.contains(scope)||scope.querySelector('textarea,[contenteditable],input,form,[role="textbox"],article,[role="log"],[role="message"],[data-message-id]'))return status('unrecognized');
+  if(Array.from(scope.querySelectorAll(heads)).some(x=>vis(x)&&!exact(x,/^(?:usage|用量|使用量|weekly usage|weekly limit|weekly allowance|本周用量|本周额度|每周额度|每周用量|additional (?:muse )?tokens?|extra tokens?|额外(?:Token|令牌|用量))$/i)))return status('unrecognized');
+  const text=visibleLines(scope);
+  if(typeof text!=='string'||text.length>1800)return status('unrecognized');
+  let times=Array.from(scope.querySelectorAll('time[datetime]')).filter(t=>vis(t)&&/^(?:resets?|refreshes?|重置|刷新)(?:\s|[:：])/i.test((visibleLines(t.parentElement)||'').trim()));
+  let resetAt=null;
+  if(times.length===1){const iso=times[0].getAttribute('datetime')||'';if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?:\:\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(iso)){const ts=Date.parse(iso);if(Number.isSafeInteger(ts)&&ts>0)resetAt=ts;}}
+  const parsed=quota342ParseUsage(text.split(/\r?\n/),resetAt);
+  return parsed?{status:'ok',...parsed}:status('unrecognized');
+}
+return typeof module==='object'&&module.exports?module.exports={quota342ParseUsage,quota342ReadPage,quota342SettingsHref}:quota342ReadPage(document,location,/*quota342-phase*/'read');
+
+})();
