@@ -130,13 +130,14 @@ partial class Hub {
     },true);
     handlers["quota342Read"]=Quota342Read;
     handlers["quota342Refresh"]=Quota342Refresh;handlers["quota342Cancel"]=Quota342Cancel;
-    if(!test||quota343||quota344||quota345){handlers["quota343Auto"]=Quota343Auto;handlers["quota343Commit"]=Quota343Commit;Quota343InitHealth();}
-    if(test&&(quota343||quota344||quota345))handlers["quota343HealthFixture"]=Quota343HealthFixture;
+    if(!test||quota343||quota344||quota345||quota346){handlers["quota343Auto"]=Quota343Auto;handlers["quota343Commit"]=Quota343Commit;Quota343InitHealth();}
+    if(test&&(quota343||quota344||quota345||quota346))handlers["quota343HealthFixture"]=Quota343HealthFixture;
     if(test&&quota344)handlers["quota344PerturbFixture"]=Quota344PerturbFixture;
     if(test&&quota345)handlers["quota345PerturbFixture"]=Quota345PerturbFixture;
-    if(test&&(quota342||quota343||quota344||quota345)&&fixture)handlers["quota342RefreshFixture"]=Quota342RefreshFixture;
-    if(test&&(quota342||quota343||quota344||quota345)&&fixture)handlers["quota342ExistingFixture"]=Quota342ExistingFixture;
-    if(test&&(quota342||quota343||quota344||quota345)&&fixture)handlers["quota342Fixture"]=Quota342Fixture;
+    if(test&&quota346){handlers["quota346BoundFixture"]=Quota346BoundFixture;handlers["quota346PerturbFixture"]=Quota346PerturbFixture;}
+    if(test&&(quota342||quota343||quota344||quota345||quota346)&&fixture)handlers["quota342RefreshFixture"]=Quota342RefreshFixture;
+    if(test&&(quota342||quota343||quota344||quota345||quota346)&&fixture)handlers["quota342ExistingFixture"]=Quota342ExistingFixture;
+    if(test&&(quota342||quota343||quota344||quota345||quota346)&&fixture)handlers["quota342Fixture"]=Quota342Fixture;
     handlers["open"]=async a=>{
       var id=Key(a);long seq=++openVersion;
       for(int i=0;loading.Contains(id)&&i<300;i++)await Task.Delay(50);

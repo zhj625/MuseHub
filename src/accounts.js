@@ -32,11 +32,26 @@ const quota342Failures=new Map(),quota342Last=new Map();let quota342Pending=fals
 // binding is limited to two actual attempts; normal user-initiated bind is a separate trigger.
 const quota343Queued=new Map(),quota343Seen=new Set(),quota343Live=new Map();
 const quota344Rejected=new Map();let quota344InFlight='';
+// Only the production bound reader/new isolated test observes trusted local composer
+// input or selection gestures. No input value/event.data/message contents are consulted.
+let quota346ShellAccount='',quota346ShellInterrupted=false;
+const quota346ShellEnabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota346');
+const quota346ShellSelection=()=>[typeof activeId==='undefined'?'':activeId,typeof docked==='undefined'?'':docked,typeof screen==='undefined'?'':screen].join('|');
+function quota346ShellInput(e){
+ if(e?.isTrusted!==true)return false;
+ if(e.type==='beforeinput'||e.type==='compositionstart')return e.target?.id==='draft'&&e.target?.tagName==='TEXTAREA';
+ return e.type==='click'&&!!e.target?.closest?.('#list .item,[data-nav]');
+}
+function quota346ShellInterrupt(e){
+ if(!quota346ShellEnabled()||!quota346ShellAccount||quota346ShellInterrupted||!quota346ShellInput(e))return;
+ quota346ShellInterrupted=true;call('quota342Cancel').catch(()=>{});
+}
+if(typeof document!=='undefined'&&document.addEventListener)for(const event of ['beforeinput','compositionstart','click'])document.addEventListener(event,quota346ShellInterrupt,true);
 let quota343StartupUsed=0,quota343Timer=0,quota343Running=false,quota343Stopped=false,quota343ActiveAccount='';
 const quota343PhaseNames={proof:'正在核验接入',opening:'正在打开官网',menu:'正在查找官网菜单',settings:'正在查找设置',usage:'正在查找用量区',general:'正在打开常规设置',read:'正在识别用量字段'};
 const quota343Statuses=new Set(['ok','auth','blocked','ambiguous-nav','not-usage','unrecognized','cancelled','timeout','not-visible','throttled','waiting','changed','busy','limit','save-failed']);
-const quota343Reasons=new Set(['validated','cancelled','timeout','auth','blocked-route','blocked-sensitive-route','unexpected-official-route','unexpected-query','other-origin','ambiguous-control','missing-control','unrecognized-fields','navigation-failed','reader-error','binding-lost','token-missing','owner-mismatch','view-missing','visit-not-current','visit-not-ready','area-blocked','profile-mismatch','profile-case','environment-mismatch','profile-path-mismatch','private-profile','profile-inspection-failed','source-not-official','source-changed','token-changed','binding-changed','marker-missing','login-visible','editor-not-ready','proof-not-ready','proof-timeout','proof-error','awaiting-reply','not-visible','throttled','changed','busy','limit','save-failed']);
-const quota343Enabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota343'||mode==='--quota344'||mode==='--quota345');
+const quota343Reasons=new Set(['validated','cancelled','timeout','auth','blocked-route','blocked-sensitive-route','unexpected-official-route','unexpected-query','other-origin','ambiguous-control','missing-control','unrecognized-fields','navigation-failed','reader-error','binding-lost','token-missing','owner-mismatch','view-missing','visit-not-current','visit-not-ready','area-blocked','profile-mismatch','profile-case','environment-mismatch','profile-path-mismatch','private-profile','profile-inspection-failed','source-not-official','source-changed','token-changed','binding-changed','marker-missing','login-visible','editor-not-ready','proof-not-ready','proof-timeout','proof-error','awaiting-reply','user-active','generation-active','foreign-popup','lease-lost','cleanup-unavailable','visible-view','not-visible','throttled','changed','busy','limit','save-failed']);
+const quota343Enabled=()=>typeof mode!=='undefined'&&(!mode||mode==='--quota343'||mode==='--quota344'||mode==='--quota345'||mode==='--quota346');
 const quota345StartupLimit=()=>typeof mode!=='undefined'&&!mode?1:2;let quota345StartupClosed=false;
 function quota343Attempt(a,now=Date.now()){
  const d=a?.quota343Attempt;
@@ -67,6 +82,12 @@ function quota343Status(a){
  if(saved.reason==='profile-path-mismatch')detail='浏览器账号配置目录不匹配，已停止';
  if(saved.reason==='private-profile')detail='浏览器隐私会话与原登录不一致，已停止';
  if(saved.reason==='profile-inspection-failed')detail='无法核验浏览器配置，已停止';
+ if(saved.reason==='user-active')detail='检测到你正在操作网页，自动读取已停止';
+ if(saved.reason==='visible-view')detail='当前官网页面仍在显示，收起后再读取，不打扰操作';
+ if(saved.reason==='generation-active')detail='官网正在生成回复，自动读取已停止';
+ if(saved.reason==='foreign-popup')detail='网页有其他弹窗，自动读取未干扰';
+ if(saved.reason==='lease-lost')detail='原网页操作许可已变化，自动读取已停止';
+ if(saved.reason==='cleanup-unavailable')detail='无法明确识别本次打开的关闭按钮，未执行额外操作';
  if(saved.attempted===false)detail+='，未访问官网用量页';
  if(saved.reason==='unrecognized-fields')detail='已到达用量区，但官方字段未通过识别校验';
  return {label:labels[saved.status]||'未确认',detail:detail+'；最近尝试 '+quota341Time(saved.at)+'。',at:saved.at,status:saved.status};
@@ -92,7 +113,9 @@ function quota343Bind(k,automatic=true){
  if(quota344Rejected.has(id)&&automatic)return;
  if(!automatic)quota344Rejected.delete(id);
  const cache=quota342Record(a);
- if(cache&&quota342Expiry(cache)>Date.now()){quota343Seen.add(id);return;}
+ // Single production verification selects an already-confirmed account without any
+ // prior official snapshot. Preserve prior genuine results, even if they naturally age.
+ if(cache&&(quota342Expiry(cache)>Date.now()||automatic&&!mode)){quota343Seen.add(id);return;}
  const trigger=automatic?'startup':'bind';
  if(trigger==='startup'&&(quota345StartupClosed||quota343StartupUsed+[...quota343Queued.values()].filter(j=>j.trigger==='startup').length>=quota345StartupLimit())){
   quota343Live.set(id,'cap');quota342UpdateVisible(a);return;
@@ -113,6 +136,7 @@ async function quota343Drain(){
   quota342QueueDisplay();quota343Schedule();return;
  }
  if(job.trigger==='startup'&&(quota345StartupClosed||quota343StartupUsed>=quota345StartupLimit())){quota343Queued.delete(id);quota343Live.set(id,'cap');quota342UpdateVisible(a);quota342QueueDisplay();quota343Schedule();return;}
+ if(job.waitHidden&&docked===k){quota343Schedule(1200);return;} // only local state, no repeated website/preflight calls while visible
  if(quota342Busy(a,k)){quota343Schedule(1200);return;}
  quota343Queued.delete(id);quota344InFlight=id;
  quota343Running=true;quota343Live.set(id,'proof');quota342UpdateVisible(a);quota342QueueDisplay();
@@ -122,7 +146,9 @@ async function quota343Drain(){
   const result=typeof raw==='string'?{status:raw,attempted:false,reason:raw}:raw;
   if(job.trigger==='startup'&&result?.reason==='limit')quota345StartupClosed=true;
   if(result?.attempted!==false){quota343Seen.add(id);if(job.trigger==='startup')quota343StartupUsed++;}
-  else if(!quota343Stopped&&quota343Link(a,k)===k&&job.retries<1&&['busy','awaiting-reply','proof-not-ready','proof-timeout','visit-not-ready'].includes(result.reason)){
+  else if(!quota343Stopped&&quota343Link(a,k)===k&&result.reason==='visible-view'&&!job.waitHidden&&docked===k){
+   quota343Queued.set(id,{...job,waitHidden:true});quota343Live.set(id,'queued');requeued=true;
+  }else if(!quota343Stopped&&quota343Link(a,k)===k&&job.retries<1&&['busy','awaiting-reply','proof-not-ready','proof-timeout','visit-not-ready'].includes(result.reason)){
    // Exactly one local preflight recheck, never a second actual website visit.
    quota343Queued.set(id,{slot:k,trigger:job.trigger,retries:job.retries+1});quota343Live.set(id,'queued');requeued=true;
   }else quota344Rejected.set(id,k);
@@ -239,18 +265,23 @@ async function quota342Refresh(a,autoJob=null){
  const now=Date.now();if(now-(quota342RefreshLast.get(a.id)??-Infinity)<30000)return 'throttled';
  if(automatic&&(!quota343Enabled()||quota343Link(a,autoJob.slot)!==autoJob.slot))return 'changed';
  quota342Pending=true;if(!automatic)quota342RefreshLast.set(a.id,now);
+ const boundGuard=automatic&&quota346ShellEnabled(),selection=boundGuard?quota346ShellSelection():'';
+ if(boundGuard){quota346ShellAccount=a.id;quota346ShellInterrupted=false;}
  if(quota343Enabled()){quota343ActiveAccount=a.id;quota343Live.set(a.id,automatic?'proof':'opening');quota342UpdateVisible(a);}
  try{
   let r;try{r=automatic?await call('quota343Auto',{id:a.id,slot:autoJob.slot,trigger:autoJob.trigger}):await call('quota342Refresh',{id:a.id})}
   catch{r={status:'unrecognized',account:a.id,slot:'refresh',phase:'opening',reason:'reader-error'}}
+  const shellChanged=boundGuard&&(quota346ShellInterrupted||quota346ShellSelection()!==selection);
+  if(boundGuard)quota346ShellAccount='';
   const attempted=r?.attempted!==false; // missing/uncertain receipt is never replayed
   if(automatic&&attempted)quota342RefreshLast.set(a.id,now);
   if(find(a.id)!==a||a.provider||r?.account!==a.id||r?.slot!=='refresh')return automatic?{status:'changed',attempted,reason:'binding-changed'}:'changed';
+  if(shellChanged)r={status:'cancelled',account:a.id,slot:'refresh',phase:r.phase||'read',reason:'user-active',attempted,ordinal:r.ordinal};
   if(automatic&&quota343Link(a,autoJob.slot)!==autoJob.slot)r={status:'cancelled',account:a.id,slot:'refresh',phase:r.phase||'read',reason:'binding-lost',attempted,ordinal:r.ordinal};
   if(quota342Busy(a,null)&&r.status==='ok')r={status:'busy',account:a.id,slot:'refresh',phase:'read',reason:'busy',ordinal:r.ordinal,attempted};
   const result=await quota343Apply(a,r,automatic);
   return automatic?{status:result,attempted,reason:r.reason||r.status}:result;
- }finally{quota342Pending=false;if(quota343ActiveAccount===a.id){quota343ActiveAccount='';quota343Live.delete(a.id);if(find(a.id)===a)quota342UpdateVisible(a);}}
+ }finally{if(boundGuard&&quota346ShellAccount===a.id)quota346ShellAccount='';quota342Pending=false;if(quota343ActiveAccount===a.id){quota343ActiveAccount='';quota343Live.delete(a.id);if(find(a.id)===a)quota342UpdateVisible(a);}}
 }
 async function quota342ReadButton(a){
  if(quota342QueueRunning||quota342Pending||quota342Busy(a,null))return notice('有操作正在进行，请结束后读取官网额度。');

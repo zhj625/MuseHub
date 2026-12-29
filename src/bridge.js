@@ -23,8 +23,12 @@ function musePage(action, arg) {
     if(!bound||!arg?.token||bound.token!==arg.token)return {ok:false,reason:'marker-missing'};
     if(bound.href!==location.href)return {ok:false,reason:'source-changed'};
     if(!bound.target||!bound.target.isConnected)return {ok:false,reason:'editor-not-ready'};
-    if([...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].some(x=>visible(x)))return {ok:false,reason:'proof-not-ready'};
-    if(!editable(bound.target))return {ok:false,reason:'proof-not-ready'};
+    const modalShown=[...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].some(x=>visible(x));
+    if(modalShown&&!arg.boundQuota)return {ok:false,reason:'proof-not-ready'};
+    // Only the same-view lease may inspect a known modal passively. The bound marker,
+    // token/href and connected exact editor are still mandatory; no editor value is read.
+    const structural=!!arg.boundQuota&&modalShown&&!bound.target.disabled&&!bound.target.readOnly&&!bound.target.closest('[aria-disabled=true],nav,aside,[role=search]')&&(bound.target.isContentEditable||bound.target.tagName==='TEXTAREA')&&!danger.test(label(bound.target));
+    if(!editable(bound.target)&&!structural)return {ok:false,reason:'proof-not-ready'};
     return {ok:true,reason:'verified'};
   }
 

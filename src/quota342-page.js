@@ -115,7 +115,17 @@ async function quota345PublicAssets(doc,loc,fetcher=fetch,perf=performance){
  }finally{clearTimeout(timer);}
  result.complete=complete&&result.checked===urls.length;result.found=count>0;result.unique=result.complete&&count===1;return result;
 }
-function quota342ReadPage(doc,loc,action='read'){
+// Same-document lease buttons must express a popup, never a route/link.
+// This is stricter than the isolated manual reader's ordinary Settings navigation.
+function quota346PopupOnly(e){
+ if(!e||!e.matches('button,[role="button"],[role="menuitem"]')||e.matches('a,area,form')||e.form)return false;
+ for(const key of e.getAttributeNames()){
+   if(/^(?:href|target|download|form(?:action|target|method|enctype)?|to|router-?link|data-(?:href|url|route|path|link|to|nav-to|destination|target|router(?:-link)?|navigation|navigate|nav))$/i.test(key))return false;
+ }
+ const action=e.getAttribute('data-action')||'';
+ return !action||/^(?:settings|menu|dialog|(?:open|close|toggle)-(?:settings|menu|dialog))$/i.test(action);
+}
+function quota342ReadPage(doc,loc,action='read',lease=null){
   const status=s=>({status:s});
   if(!doc||!loc||doc.readyState!=='complete')return status('waiting');
   const h=String(loc.hostname||'').toLowerCase(),scheme=String(loc.protocol||'');
@@ -232,6 +242,22 @@ function quota342ReadPage(doc,loc,action='read'){
   const advance=()=>{
     if(action!=='menu'&&action!=='settings')return status('not-usage');
     const c=controls();
+    if(lease){
+      // The actual signed-in original view has the uniquely verified Settings expansion,
+      // followed by its exact named Settings menu/item. Never navigate or click generic controls.
+      if(action==='menu'){
+        const candidates=c.filter(expandableSettings);
+        if(candidates.length!==1)return status(candidates.length?'ambiguous-nav':'not-usage');
+        if(!safeSettings(candidates[0])||!quota346PopupOnly(candidates[0]))return status('ambiguous-nav');
+        lease.opener=candidates[0];
+        return status(lease.click(lease.opener,'menu')?'clicked-menu':'lease-lost');
+      }
+      if(!lease.menu||!lease.menu.isConnected)return status('not-usage');
+      const candidates=c.filter(e=>lease.menu.contains(e)&&shortcutSettings(e));
+      if(candidates.length!==1)return status(candidates.length?'ambiguous-nav':'not-usage');
+      if(!safeSettings(candidates[0])||!quota346PopupOnly(candidates[0]))return status('ambiguous-nav');
+      return status(lease.click(candidates[0],'dialog')?'clicked-settings':'lease-lost');
+    }
     if(c.some(e=>named(e,/^(?:log in|sign in|登录|登入|verify|验证)$/i)))return status('auth');
     const setting=c.filter(e=>e.getAttribute('aria-expanded')!=='true'&&(expandableSettings(e)?action==='menu':(named(e,/^(?:settings|设置)$/i)||shortcutSettings(e))&&!!e.closest('[role="menu"],nav,aside,[role="navigation"]')));
     if(setting.length===1){if(!safeSettings(setting[0]))return status('ambiguous-nav');const expansion=expandableSettings(setting[0]);setting[0].click();return status(expansion?'clicked-menu':'clicked-settings');}
@@ -262,16 +288,91 @@ function quota342ReadPage(doc,loc,action='read'){
     if(id&&/^[^\s]+$/.test(id)){const label=doc.getElementById(id);if(label&&e.contains(label)&&exact(label,settingsName))return true;}
     return plainLabels(e,settingsName).length>0;
   };
+  const selectTop=(selector)=>{const all=Array.from(doc.querySelectorAll(selector)).filter(vis);return all.filter(r=>!all.some(q=>q!==r&&r.contains(q)));};
+  const dialogs=selectTop('dialog[open],[role="dialog"],[aria-modal="true"]');
+  const menus=selectTop('[role="menu"],[role="menubar"]');
   let roots=Array.from(doc.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"]')).filter(vis);
   if(/^\/settings(?:\/|$)/i.test(loc.pathname||''))roots.push(...Array.from(doc.querySelectorAll('main,[role="main"]')).filter(vis));
   roots=[...new Set(roots)].filter(rootNamed);
   // Nested duplicate settings scopes are not two accounts: choose the deepest.
   roots=roots.filter(r=>!roots.some(q=>q!==r&&r.contains(q)));
+  if(lease){
+    const ownsSettingsMenu=m=>{
+      const ref=m.getAttribute('aria-labelledby')||'',label=m.getAttribute('aria-label')||m.getAttribute('title')||(ref&&!/\s/.test(ref)&&doc.getElementById(ref)?visibleLines(doc.getElementById(ref))||'':'');
+      return settingsName.test(label.trim());
+    };
+    const exactRoot=dialogs.length===1&&roots.length===1&&roots[0]===dialogs[0]?roots[0]:null;
+    if(lease.initial){
+      lease.initial=false;
+      if(dialogs.length||menus.length){if(!exactRoot||menus.length)return status('foreign-popup');lease.existing=exactRoot;}
+      else if(roots.length)return status('foreign-popup');
+    }
+    if(lease.existing){
+      if(exactRoot!==lease.existing||menus.length)return status('foreign-popup');
+      if(action==='close'||action==='finalize')return status('existing');
+      // A user-owned Settings dialog is strictly passive; never navigate or close it.
+      if(action!=='read')return status('existing');
+    }else if(lease.pending==='menu'){
+      if(dialogs.length){
+        if(!exactRoot||menus.length)return status('foreign-popup');
+        lease.dialog=exactRoot;lease.pending=null;
+      }else if(menus.length){
+        if(menus.length!==1||!ownsSettingsMenu(menus[0]))return status('foreign-popup');
+        lease.menu=menus[0];lease.pending=null;
+      }
+    }else if(lease.pending==='dialog'){
+      if(dialogs.length){
+        if(!exactRoot||menus.some(m=>m!==lease.menu))return status('foreign-popup');
+        lease.dialog=exactRoot;lease.pending=null;
+      }else if(menus.some(m=>m!==lease.menu))return status('foreign-popup');
+    }else if(!lease.closing){
+      if(dialogs.some(x=>x!==lease.dialog)||menus.some(x=>x!==lease.menu))return status('foreign-popup');
+      if(lease.dialog&&(!lease.dialog.isConnected||exactRoot!==lease.dialog))return status('lease-lost');
+    }
+    if(action==='close'){
+      if(lease.closing)return status('closing');
+      if(lease.dialog){
+        if(exactRoot!==lease.dialog||menus.some(x=>x!==lease.menu))return status('foreign-popup');
+        const closeName=/^(?:close|关闭|關閉)$/i;
+        const candidates=Array.from(lease.dialog.querySelectorAll('button,[role="button"]')).filter(el=>{
+          if(!vis(el)||el.disabled||el.getAttribute('aria-disabled')==='true'||!basicControl(el)||!quota346PopupOnly(el)||el.closest('form,article,[role="log"]'))return false;
+          const n=(el.getAttribute('aria-label')||el.getAttribute('title')||visibleLines(el)||'').trim(),v=(visibleLines(el)||'').trim();
+          if(!closeName.test(n)||v&&!closeName.test(v)&&v!=='×')return false;
+          const b=el.getBoundingClientRect(),hit=doc.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return !!hit&&(hit===el||el.contains(hit));
+        });
+        if(candidates.length!==1)return status('cleanup-unavailable');
+        lease.closing=true;return status(lease.click(candidates[0],null)?'closing':'lease-lost');
+      }
+      if(lease.menu){
+        if(dialogs.length||menus.length!==1||menus[0]!==lease.menu||!lease.opener?.isConnected||!vis(lease.opener)||lease.opener.getAttribute('aria-expanded')!=='true'||!safeSettings(lease.opener)||!quota346PopupOnly(lease.opener))return status('cleanup-unavailable');
+        const b=lease.opener.getBoundingClientRect(),hit=doc.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+        if(!hit||!(hit===lease.opener||lease.opener.contains(hit)))return status('cleanup-unavailable');
+        lease.closing=true;return status(lease.click(lease.opener,null)?'closing':'lease-lost');
+      }
+      return status('closed');
+    }
+    if(action==='finalize'){
+      if(dialogs.length||menus.length)return status('closing');
+      // Restore only prior DOM focus, never activate OS windows. A changed focus or input already revoked this lease.
+      if(!lease.prior?.isConnected)return status('cleanup-unavailable');
+      if(!lease.interrupted&&!doc.hasFocus()&&doc.activeElement!==lease.prior&&lease.prior!==doc.body&&lease.prior!==doc.documentElement){
+        lease.ownAction=true;try{lease.prior.focus({preventScroll:true});}catch{}finally{lease.ownAction=false;}
+        if(doc.hasFocus())return status('user-active');
+      }
+      if(doc.activeElement!==lease.prior)return status('cleanup-unavailable');
+      return status('closed');
+    }
+    if(roots.length&&!exactRoot)return status('foreign-popup');
+    if(action==='read'&&!roots.length)return status(lease.pending?'waiting':'ready');
+    if(action==='settings'&&!lease.menu&&lease.pending)return status('waiting');
+    if(lease.existing&&roots.length!==1)return status('foreign-popup');
+  }
   if(roots.length!==1)return roots.length>1?status('ambiguous-nav'):advance();
   const root=roots[0];
   if(root.querySelector('input[type="password"],input[autocomplete="one-time-code"]'))return status('not-usage');
   const usageName=/^(?:usage|用量|使用量|使用情况)$/i;
   function advanceUsage(){
+    if(lease)return status('not-usage');
     if(!['menu','settings','usage','general'].includes(action))return status('not-usage');
     // The sole Settings root is already verified. Do not treat headings or generic text as tabs.
     const candidates=Array.from(root.querySelectorAll('button,[role="button"],[role="tab"],[role="menuitem"],a[href]')).filter(e=>{
@@ -351,6 +452,67 @@ function quota342ReadPage(doc,loc,action='read'){
     }
   }
   return parsed?{status:'ok',...parsed}:status('unrecognized');}
-return typeof module==='object'&&module.exports?module.exports={quota342ParseUsage,quota342ReadPage,quota342SettingsHref,quota345Layout,quota345PublicAssets}:(/*quota345-diag*/'none'==='layout'?quota345Layout(document,location):/*quota345-assets*/'none'==='assets'?quota345PublicAssets(document,location):quota342ReadPage(document,location,/*quota342-phase*/'read'));
+
+/* A short-lived capability on ONE already-bound document. No values, chat text,
+   tokens, storage or network APIs. A trusted user event irrevocably revokes it. */
+function quota346LeaseEvent(state,event){if(event&&event.isTrusted&&!state.ownAction)state.interrupted=true;}
+// Optional standard web Navigation API: prevent only a non-user navigation
+// synchronously attempted by our exact popup click. User navigation revokes the
+// lease and proceeds normally; hidden native guard remains the fallback.
+function quota346NavigationEvent(state,event,hasFocus){
+ if(!state||!event)return;
+ if(state.ownAction&&!state.interrupted&&!hasFocus&&event.userInitiated===false&&event.cancelable===true){
+   event.preventDefault();if(event.defaultPrevented)state.navigationPrevented=true;
+ }
+ state.interrupted=true;
+}
+function quota346BoundStep(doc,loc,op,id){
+ const result=status=>({status});
+ if(!doc||!doc.defaultView||!loc||!/^[a-f0-9]{32}$/.test(id)||!['muse.ai','www.muse.ai','app.muse.ai','fixture.example'].includes(loc.hostname)||loc.protocol!=='https:')return result('lease-lost');
+ const w=doc.defaultView,key='__museHubQuota346Lease';
+ const events=['pointerdown','pointermove','wheel','keydown','beforeinput','input','compositionstart','compositionend','focusin','focusout'];
+ const release=s=>{if(!s)return;for(const event of events)doc.removeEventListener(event,s.listener,true);w.removeEventListener('focus',s.listener,true);w.removeEventListener('blur',s.listener,true);if(s.navigationApi&&s.navigationListener)s.navigationApi.removeEventListener('navigate',s.navigationListener);clearTimeout(s.timer);if(w[key]===s)delete w[key];};
+ if(op==='release'){
+   const previous=w[key];if(!previous||previous.id!==id)return result('lease-lost');
+   const last=previous.href!==loc.href||Date.now()>previous.deadline?'lease-lost':previous.interrupted||doc.hasFocus()?'user-active':'released';
+   release(previous);return result(last);
+ }
+ const generation=()=>{
+   const admitted=/^(?:stop|stop generating|stop response|停止|停止生成|停止回复)$/i;
+   return Array.from(doc.querySelectorAll('button,[role="button"]')).some(el=>{
+     const b=el.getBoundingClientRect();if(!el.getClientRects().length||b.width<=0||b.height<=0||b.right<=0||b.bottom<=0||b.left>=w.innerWidth||b.top>=w.innerHeight||el.closest('[hidden],[aria-hidden="true"],[inert]'))return false;
+     return admitted.test((el.getAttribute('aria-label')||el.getAttribute('title')||'').trim())||el.getAttribute('data-testid')==='stop-button';
+   });
+ };
+ if(op==='begin'){
+   if(w[key])return result('lease-lost');
+   if(doc.hasFocus())return result('user-active');
+   if(generation())return result('generation-active');
+   const state={id,href:loc.href,prior:doc.activeElement,interrupted:false,ownAction:false,initial:true,pending:null,opener:null,menu:null,dialog:null,existing:null,closing:false,deadline:Date.now()+12000};
+   state.listener=event=>quota346LeaseEvent(state,event);
+   if(w.navigation&&typeof w.navigation.addEventListener==='function'&&typeof w.NavigateEvent==='function'&&'userInitiated' in w.NavigateEvent.prototype){
+     state.navigationApi=w.navigation;state.navigationListener=event=>quota346NavigationEvent(state,event,doc.hasFocus());state.navigationApi.addEventListener('navigate',state.navigationListener);
+   }
+   w[key]=state;for(const event of events)doc.addEventListener(event,state.listener,true);w.addEventListener('focus',state.listener,true);w.addEventListener('blur',state.listener,true);
+   state.timer=setTimeout(()=>release(state),12500);
+ }
+ const s=w[key];
+ if(!s||s.id!==id||s.href!==loc.href||Date.now()>s.deadline)return result('lease-lost');
+ if(s.navigationPrevented)return result('navigation-prevented');
+ if(s.interrupted||doc.hasFocus())return result('user-active');
+ if(generation())return result('generation-active');
+ s.click=(target,pending)=>{
+   if(s.interrupted||doc.hasFocus()||s.href!==loc.href||generation()||!target.isConnected)return false;
+   s.pending=pending;s.ownAction=true;
+   try{target.click();return true;}finally{s.ownAction=false;}
+ };
+ if(op==='begin'||op==='inspect'||op==='menu'||op==='settings'||op==='read'||op==='close'||op==='finalize'){
+   const answer=quota342ReadPage(doc,loc,op==='begin'||op==='inspect'?'read':op,s);
+   return s.navigationPrevented?result('navigation-prevented'):answer;
+ }
+ return result('lease-lost');
+}
+
+return typeof module==='object'&&module.exports?module.exports={quota342ParseUsage,quota342ReadPage,quota342SettingsHref,quota345Layout,quota345PublicAssets,quota346LeaseEvent,quota346BoundStep,quota346PopupOnly,quota346NavigationEvent}:(/*quota346-op*/'none'!=='none'?quota346BoundStep(document,location,/*quota346-step*/'none',/*quota346-id*/'none'):/*quota345-diag*/'none'==='layout'?quota345Layout(document,location):/*quota345-assets*/'none'==='assets'?quota345PublicAssets(document,location):quota342ReadPage(document,location,/*quota342-phase*/'read'));
 
 })();

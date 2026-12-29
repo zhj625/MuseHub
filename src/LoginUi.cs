@@ -127,6 +127,7 @@ partial class Hub {
     var w=tab.CoreWebView2;
     w.NavigationStarting+=(s,e)=>{
       if(!Current(state))return;
+      if(Quota346ShouldBlockProgrammaticNav(id,tab,e)){e.Cancel=true;return;}
       InvalidateBinding(id);
       state.Latest=e.NavigationId;state.Step++;state.Changed=DateTime.UtcNow;
       state.Completed=false;state.ValidDocument=false;state.Host=ShortHost(e.Uri);state.Cancelled=e.Cancel;

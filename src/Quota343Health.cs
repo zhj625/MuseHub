@@ -15,13 +15,13 @@ partial class Hub {
   long quota343BootAt;int quota343Ordinal;
   readonly HashSet<string> quota343AutoSeen=new HashSet<string>(StringComparer.Ordinal);
   int quota343StartupCount;
-  bool Quota343FixtureMode {get{return test&&(quota342||quota343||quota344||quota345)&&fixture;}}
-  bool Quota343Diagnostics {get{return !test||quota343||quota344||quota345;}}
-  bool Quota345Diagnostics {get{return !test||quota345;}}
+  bool Quota343FixtureMode {get{return test&&(quota342||quota343||quota344||quota345||quota346)&&fixture;}}
+  bool Quota343Diagnostics {get{return !test||quota343||quota344||quota345||quota346;}}
+  bool Quota345Diagnostics {get{return !test||quota345||quota346;}}
   bool Quota345StartupAvailable(){
     if(test)return quota343StartupCount<2;
     if(quota343StartupCount>=1)return false;
-    try{string d=Path.Combine(root,"build");if(Directory.Exists(d)&&(File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;return !File.Exists(Path.Combine(d,"quota345-verification.json"));}catch{return false;}
+    try{string d=Path.Combine(root,"build");if(Directory.Exists(d)&&(File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;return !File.Exists(Path.Combine(d,"quota346-verification.json"));}catch{return false;}
   }
   // The single remaining production verification is reserved before issuing normal website navigation.
   // A failed read is not silently retried after restart. Explicit later user binds/refreshes remain separate.
@@ -29,7 +29,7 @@ partial class Hub {
     if(test)return quota343StartupCount<2;
     if(!Quota345StartupAvailable())return false;
     try{string d=Path.Combine(root,"build");Directory.CreateDirectory(d);if((File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)return false;
-      using(var f=new FileStream(Path.Combine(d,"quota345-verification.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+      using(var f=new FileStream(Path.Combine(d,"quota346-verification.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
       using(var writer=new StreamWriter(f))writer.Write(js.Serialize(new{mode="live",attempted=true,timestamp=Quota342Now()}));
       return true;
     }catch{return false;}
@@ -109,7 +109,7 @@ partial class Hub {
     public int Step;
   }
   readonly HashSet<string> quota344ProofReasons=new HashSet<string>(StringComparer.Ordinal){
-    "environment-mismatch","profile-path-mismatch","private-profile","profile-inspection-failed","token-missing","owner-mismatch","view-missing","visit-not-current","visit-not-ready","area-blocked","profile-mismatch","profile-case","source-not-official","source-changed","token-changed","binding-changed","marker-missing","login-visible","editor-not-ready","proof-not-ready","proof-timeout","proof-error","awaiting-reply","busy"
+    "environment-mismatch","profile-path-mismatch","private-profile","profile-inspection-failed","token-missing","owner-mismatch","view-missing","visit-not-current","visit-not-ready","area-blocked","profile-mismatch","profile-case","source-not-official","source-changed","token-changed","binding-changed","marker-missing","login-visible","editor-not-ready","proof-not-ready","proof-timeout","proof-error","awaiting-reply","busy","user-active","generation-active","foreign-popup","lease-lost","cleanup-unavailable","visible-view"
   };
   bool quota344Proving=false;
   string Quota344Capture(string account,string slot,out Quota344Binding snapshot){
@@ -191,7 +191,7 @@ partial class Hub {
     try{
       string dir=Path.Combine(root,"build");Directory.CreateDirectory(dir);
       if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
-      string path=Path.Combine(dir,test?(quota345?"quota345-health-fixture.json":quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota345-health.json");
+      string path=Path.Combine(dir,test?(quota346?"quota346-health-fixture.json":quota345?"quota345-health-fixture.json":quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota346-health.json");
       if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return;
       string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
       string state=quota343Health.Count==0?"waiting-confirmed-bind":Str(quota343Health[quota343Health.Count-1],"result")=="pending"?"reading":"attempt-completed";
@@ -242,7 +242,7 @@ partial class Hub {
     return Task.FromResult<object>(true);
   }
   Task<object> Quota343HealthFixture(Obj a){
-    if(!test||!(quota343||quota344||quota345))throw new Exception("仅隔离验收。");
+    if(!test||!(quota343||quota344||quota345||quota346))throw new Exception("仅隔离验收。");
     return Task.FromResult<object>(new{mode="fixture",attempts=quota343Health});
   }
 }

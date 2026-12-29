@@ -91,7 +91,7 @@ partial class Hub {
   }
   async Task<object> Quota343Auto(Obj a){
     var account=Key(a);string boundSlot=Str(a,"slot"),trigger=Str(a,"trigger");
-    if((test&&!(quota343||quota344||quota345))||!(trigger=="startup"||trigger=="bind"))return Quota342Status("not-visible",account,"refresh");
+    if((test&&!(quota343||quota344||quota345||quota346))||!(trigger=="startup"||trigger=="bind"))return Quota342Status("not-visible",account,"refresh");
     if(quota342Reading||quota344Proving||active)return Quota343Reject(account,trigger,"busy","busy");
     if(!System.Text.RegularExpressions.Regex.IsMatch(boundSlot,"^[A-F0-9]{12}$"))return Quota343Reject(account,trigger,"not-visible","token-missing");
     Quota344Binding binding;var reason=Quota344Capture(account,boundSlot,out binding);
@@ -101,6 +101,7 @@ partial class Hub {
     quota344Proving=true;
     try{
       try{Emit(new{@event="quota343Progress",account=account,phase="proof"});}catch{}
+      if(Quota346BoundMode)return await Quota346BoundRead(account,trigger,binding);
       reason=await Quota344LiveProof(binding);
       if(reason!=null)return Quota343Reject(account,trigger,Quota344StatusFor(reason),reason,binding);
       if(Quota345Diagnostics){
@@ -123,6 +124,7 @@ partial class Hub {
     return await Quota342RefreshPage(account,which);
   }
   Task<object> Quota342Cancel(Obj a){
+    if(quota346Reading)quota346Cancelled=true;
     if(quota342Reader!=null&&!quota342Reader.IsDisposed)quota342Reader.Close();
     return Task.FromResult<object>(true);
   }
