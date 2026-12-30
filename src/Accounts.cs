@@ -143,7 +143,7 @@ partial class Hub {
     if(test&&(quota342||quota343||quota344||quota345||quota346||quota347)&&fixture)handlers["quota342ExistingFixture"]=Quota342ExistingFixture;
     if(test&&(quota342||quota343||quota344||quota345||quota346||quota347)&&fixture)handlers["quota342Fixture"]=Quota342Fixture;
     handlers["open"]=async a=>{
-      var id=Key(a);long seq=++openVersion;quota347PendingOpenSlot=id;
+      var id=Key(a);DirectPrivateHide();long seq=++openVersion;quota347PendingOpenSlot=id;
       for(int i=0;loading.Contains(id)&&i<300;i++)await Task.Delay(50);
       if(seq!=openVersion)return false;
       var owner=a.ContainsKey("profile")?Str(a,"profile"):id;

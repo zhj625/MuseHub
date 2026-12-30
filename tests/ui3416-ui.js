@@ -1,7 +1,7 @@
 // Actual isolated WebView2 UI scope and drawer regression. All accounts are synthetic;
 // only actual DOM event handlers are exercised, with network/open dispatch intercepted.
 async function ui3416Checks(){
- const init=await call('init');assert(mode==='--ui3416'&&init.version==='4.0.4','isolated new UI mode/version');
+ const init=await call('init');assert(mode==='--ui3416'&&init.version==='4.1.0','isolated new UI mode/version');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=true;
  while(db.accounts.length<7)db.accounts.push(makeAccount(db.accounts.length));ensureDirect(db);
  const [a,b,c,p,e,f,g]=db.accounts;

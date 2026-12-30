@@ -1,4 +1,29 @@
-# MuseHub 4.0.4 开发与测试
+# MuseHub 4.1.0 开发与测试
+
+### 4.1 官网私聊回归
+
+普通私聊完整显示官网原生 WebView；其控制器不进入旧转发槽、绑定令牌、回复监听或本地历史自动导入。账号配置与 profile 不搬移，群聊使用原独立控制器及安全确认。验收必须以本地合成官网网页覆盖账号切换、完整原生页面、窗口/弹窗布局、群聊返回及状态隔离，不在公开测试访问真实账号或发送真实消息。
+
+```powershell
+node tests/direct410-data-node.js
+node tests/privateSessions-recovery-node.js
+# 同时验证 4.0.4 源码能读取 4.1 的旧数据兼容格式
+git worktree add --detach ..\MuseHub-baseline-v4.0.4 v4.0.4
+node tests/direct410-data-node.js ..\MuseHub-baseline-v4.0.4\src
+node tests/lean33-contracts-node.js ..\MuseHub-baseline-v4.0.4\src src
+```
+
+最终 4.1.0 公开构建在确切冻结的源码和 EXE 上通过 `--official410`、`official410-group-node.js`、`privateSessions-recovery-node.js`、`sessions40-node.js`、`quota347-node.js`、`direct410-data-node.js` 与 4.0.4 完整业务差分。实际 Windows 试验证明默认官网私聊、账号独立原生页面、群组与旧记录切换、宽/窄窗口和草稿保持，未发真实请求。两种本机便携包分别通过 11/10 个文件及 SHA 完整校验，不上传包。正式私版实际正常官网文档与输入区已确认可用；没有发真实测试消息。禁止上传真实官网页面截图、用户上下文、数据、凭据或私用构建。
+
+```powershell
+.\app\MuseHub.exe --official410
+node tests/official410-group-node.js
+node tests/sessions40-node.js
+node tests/quota347-node.js
+```
+
+本版公开合成截图：宽窗 shell 1708×960、独立网页 1384×960，按经实际验证的右侧视口 (324,0) 无缩放组合；窄窗 shell 400×763、独立网页 400×715，按 (0,48) 组合。原始 shell/native PNG 保留，群聊/本地记录原图不重绘。两种组合仅为真实隔离构建的两WebView画面拼合，不是整个真实桌面的截图，也不是实际官网账号界面。
+
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 

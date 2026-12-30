@@ -548,12 +548,12 @@ function quota341Form(a){
 // Compact row reuses every existing action identifier and account scope boundary.
 function v4AccountRow(c){
  const id=c.ids[0],a=find(id),name=nameOf(c),meta=[a.group,a.role,'已收 '+(db.stats[id]||0)+' 条'].filter(Boolean).join(' · ');
- const mainText=a.provider?'私聊':'主聊天';
+ const mainText=a.provider?'私聊':'本地记录';
  return `<div class="record v4-account-row" role="listitem"><span class="v4-account-select"><input type="checkbox" ${a.provider?'disabled hidden':''} aria-label="选择 ${esc(name)}" data-batch="${esc(id)}"></span>
  ${av(c)}<div class="v4-account-identity"><h3 class="cut" title="${esc(name)}">${esc(name)}</h3><small class="cut" title="${esc(meta)}">${esc(meta)}</small></div>
  <div class="v4-account-row-state" data-state="${esc(id)}">${stateBadge(id)}</div>
  <div class="v4-account-row-quota">${quota341Compact(a)}</div>
- <div class="v4-account-row-actions">${!a.provider?`<button data-login="${esc(id)}" class="pale">打开网页</button>`:''}<button class="plain" data-v4-main-chat="${esc(c.id)}" title="打开${mainText}">${mainText}</button><button class="border" data-go="${esc(c.id)}">管理</button><button class="warn v4-account-remove" title="删除账号" aria-label="删除账号 ${esc(name)}" data-delaccount="${esc(id)}">${icon('trash')}</button></div></div>`;
+ <div class="v4-account-row-actions">${!a.provider?`<button data-login="${esc(id)}" class="pale">打开官网</button>`:''}<button class="plain" data-v4-main-chat="${esc(c.id)}" title="打开${mainText}">${mainText}</button><button class="border" data-go="${esc(c.id)}">管理</button><button class="warn v4-account-remove" title="删除账号" aria-label="删除账号 ${esc(name)}" data-delaccount="${esc(id)}">${icon('trash')}</button></div></div>`;
 }
 function workspace(to){
  const listing={people:['联系人','点击联系人直接私聊。编辑资料时可更改名称、头像边框颜色、分组和默认角色。','添加联系人',()=>editAccount()],
@@ -563,10 +563,10 @@ function workspace(to){
  inbox:['消息','先添加一个 Muse 账号。','添加账号',()=>editAccount()]};
  if(to==='settings')return settings();
  if((to==='accounts'||to==='inbox')&&!db.accounts.length){
-  panel(to==='accounts'?'账号管理':'消息',`<div class="v4-empty-account"><span class="logo" aria-hidden="true"></span><h2>先添加一个 Muse 账号</h2><p>添加后打开官网网页登录。主聊天由你手动选择接入，也可以在消息页新建独立对话。</p><div class="flex">${btn('newItem','添加账号','plus','primary')}${to==='accounts'?btn('addProvider','添加外部 AI 成员',null,'plain'):''}</div></div>`);
+  panel(to==='accounts'?'账号管理':'消息',`<div class="v4-empty-account"><span class="logo" aria-hidden="true"></span><h2>先添加一个 Muse 账号</h2><p>添加后直接打开 Muse 官网页登录并聊天，本地旧记录与群聊保留。</p><div class="flex">${btn('newItem','添加账号','plus','primary')}${to==='accounts'?btn('addProvider','添加外部 AI 成员',null,'plain'):''}</div></div>`);
   act('newItem',()=>editAccount());act('addProvider',()=>providerDialog());return;
  }
- if(to==='inbox'&&db.accounts.length)listing.inbox=['消息','从账号管理选择一位 Muse，打开主聊天或新建独立对话。','打开账号管理',()=>navigate('accounts')];
+ if(to==='inbox'&&db.accounts.length)listing.inbox=['消息','从账号管理打开官网对话，旧版聊天记录在本地记录。','打开账号管理',()=>navigate('accounts')];
  const [title,info,label,fn]=listing[to];let cards='';
  if(to==='accounts'||to==='people'||to==='groups'){
   let rows=to==='groups'?db.chats.filter(c=>c.group):db.accounts.map(m=>direct(m.id));
@@ -580,7 +580,7 @@ function workspace(to){
  act('openPacket',importHandoff);act('docOpen',readDocument);act('newItem',fn);act('upload',async()=>{if(await pickLocal())navigate('files')});
  $$('[data-go]').forEach(b=>b.onclick=()=>{const c=byId(b.dataset.go);if(to==='accounts')manageAccount(find(c.ids[0]));else enter(c)});
  $$('[data-v4-main-chat]').forEach(b=>b.onclick=()=>{const c=byId(b.dataset.v4MainChat);if(c&&!c.group&&!c.privateSession)enter(c)});
- $$('[data-login]').forEach(b=>b.onclick=()=>openMember(direct(b.dataset.login),b.dataset.login));
+ $$('[data-login]').forEach(b=>b.onclick=()=>official410Select(b.dataset.login));
 }
 function editAccount(prev){
  let i=db.accounts.length;while(db.accounts.some(a=>a.name===('Muse '+String(i+1).padStart(2,'0'))))i++;
@@ -599,7 +599,7 @@ function editAccount(prev){
    a.name=$('#nickname').value.trim();a.group=$('#category').value.trim()||'默认分组';a.note=$('#noteText').value.trim();a.role=$('#role').value.trim()||'助手';a.brief=$('#brief').value.trim();
    if(!a.name||a.name.includes('@')||db.accounts.some(m=>m.id!==a.id&&m.name.toLowerCase()===a.name.toLowerCase()))return error('昵称不能为空、重复或包含 @。');
    if(prev)Object.assign(prev,a);else{db.accounts.push(a);ensureDirect(db)}
-   await write();closePop();enter(direct(a.id))
+   await write();closePop();if(a.provider)enter(direct(a.id));else official410Select(a.id)
  })
 }
 function accountState(id){
@@ -616,11 +616,15 @@ function manageAccount(a){
   <p>${esc(a.group)} · ${esc(a.role)}</p><p>${esc(a.note||'暂无备注')}</p></div>
   <div class="record"><h3>本地统计</h3><p>自动接收 ${db.stats[a.id]||0} 条回复 · 打开 ${all.length} 个网页 · 加入 ${db.chats.filter(c=>c.group&&c.ids.includes(a.id)).length} 个群</p>
   <small>这些数字是本机活动记录，不代表官方额度。</small></div>${quota341Summary(a)}
-  <div class="flex">${btn('access','登录 / 查看网页','login','primary')}${btn('change','编辑资料','edit','border')}${btn('sleep','休眠网页',null,'border')}${btn('goDm','私聊','chat','border')}${btn('removeAccount','删除账号','trash','warn border')}</div>
+  <div class="flex">${btn('access','打开 Muse 官网','login','primary')}${btn('directCloseOfficial','关闭官网页','close','border')}${btn('change','编辑资料','edit','border')}${btn('sleep','休眠本地协作网页',null,'border')}${btn('goDm','本地记录','chat','border')}${btn('removeAccount','删除账号','trash','warn border')}</div>
   <p class="hint">${esc(slots.get(a.id)?.issue||'')} 休眠保留账号登录目录。网页未提交的内容可能丢失，请先保存。</p>`);
  act('quota341Edit',()=>quota341Form(a));
  act('quota342Read',()=>quota342ReadButton(a));
- act('access',()=>openMember(direct(a.id),a.id));act('change',()=>editAccount(a));act('goDm',()=>enter(direct(a.id)));
+ act('access',()=>official410Select(a.id));act('change',()=>editAccount(a));act('goDm',()=>enter(direct(a.id)));
+ act('directCloseOfficial',async()=>{
+  if(!confirm('关闭此账号的官网网页？登录状态保留；官网未提交的草稿可能丢失，请先保存。'))return;
+  await call('directRelease',{id:a.id});notice('已关闭该账号的官网网页，登录配置保留。');
+ });
  act('removeAccount',()=>deleteAccount(a));
  act('sleep',async()=>{
   if(batch||closingPages)return notice('请等待批量操作结束。');
@@ -663,5 +667,5 @@ function startWatch(){
 }
 function otherList(to){if(to==='files')fileList();else settingsList()}
 function guide(){
- modal('开始聊天',`<ol><li>每次启动后会分批打开账号。在账号页可暂停、继续、重试或关闭全部网页。若需验证请点「去登录」。</li><li>在账号管理打开「主聊天」，已有网页登录会沿用。在官网由你选择主聊天并手动接入。需要独立对话时，点击「新建并接入」，不会替换主聊天。</li><li>回到消息页，输入内容发送。发送群消息时会先检查本轮发言成员的群聊页。开启自动接入后会尝试为他们接入独立的新聊天。遇到登录、草稿或页面冲突时，按提示处理后再发送。</li><li>点击消息、账号或群聊页面的加号，选择「新建独立对话」「新建群聊」或「添加账号」。新建群聊先勾选至少两个 Muse，高级配置按需展开。用 @ 选人或在群设置里更换发言方式。未收到回复时先核对网页，再点原消息下方的「重试未回复成员」，勾选需要重试的人。</li><li>没有回复时先在消息下方点「找回已有回复」，或通过右上角「…」查看连接诊断。手动接力也在此处。</li><li>群聊输入框底部可选并行、交叉评审、指挥官。指挥官需要你核对分工再派发。消息列表底部可打开任务看板，项目与成果在「更多工作区」。Ctrl+K 快速搜索，Ctrl+Shift+N 打开新建菜单。</li><li>群顶部「…」中的「话题」可以切换讨论或维护群知识库；「详情」展开任务、资料和官网式额度，并保留查询入口。文件页可解析文档并保存选中文字。</li><li>点「… → 加密交接」分享当前话题节选，保管好口令。只在浏览器中打开可信来源的文件，其他文件请从「文件 → 打开加密交接」只读导入。</li><li>外部成员由你在账号页主动配置。请核对外发服务域名、资料和费用。</li></ol>`)
+ modal('开始聊天',`<ol><li>启动后直接打开选定账号的 Muse 官网；左侧切换账号，官网自己的会话、新建按钮及输入框照常使用，不需接入。</li><li>「本地记录」保留旧版主聊天、独立对话及草稿。原来的手动接入和本地新建仅在这里使用；它们不会接管官网私聊。</li><li>进入「群聊」后，使用原有群聊输入框发送。发送群消息时会先检查本轮发言成员的群聊页。开启自动接入后会尝试为他们接入独立的新聊天。遇到登录、草稿或页面冲突时，按提示处理后再发送。</li><li>点击消息、账号或群聊页面的加号，选择「新建独立对话」「新建群聊」或「添加账号」。新建群聊先勾选至少两个 Muse，高级配置按需展开。用 @ 选人或在群设置里更换发言方式。未收到回复时先核对网页，再点原消息下方的「重试未回复成员」，勾选需要重试的人。</li><li>没有回复时先在消息下方点「找回已有回复」，或通过右上角「…」查看连接诊断。手动接力也在此处。</li><li>群聊输入框底部可选并行、交叉评审、指挥官。指挥官需要你核对分工再派发。消息列表底部可打开任务看板，项目与成果在「更多工作区」。Ctrl+K 快速搜索，Ctrl+Shift+N 打开新建菜单。</li><li>群顶部「…」中的「话题」可以切换讨论或维护群知识库；「详情」展开任务、资料和官网式额度，并保留查询入口。文件页可解析文档并保存选中文字。</li><li>点「… → 加密交接」分享当前话题节选，保管好口令。只在浏览器中打开可信来源的文件，其他文件请从「文件 → 打开加密交接」只读导入。</li><li>外部成员由你在账号页主动配置。请核对外发服务域名、资料和费用。</li></ol>`)
 }

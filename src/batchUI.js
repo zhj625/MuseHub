@@ -129,12 +129,12 @@ function updateBatchUI(){
  accountBatchSyncList();
  if(typeof quota342QueueDisplay==='function')quota342QueueDisplay();
  for(const el of $$('[data-login]')){
-   el.disabled=!!privateBusy;el.textContent=directState(el.dataset.login)==='待登录或验证'?'去登录':opens.has(el.dataset.login)?'查看网页':'打开网页'
+   el.disabled=false;el.textContent='打开官网'
  }
 }
 function startupSettings(){
  return `<div class="record"><h3>应用启动</h3>
- <label class="member"><input type="checkbox" id="autoOpen" ${db.prefs.autoOpen?'checked':''}>打开 MuseHub 时自动加载全部账号</label>
+ <label class="member"><input type="checkbox" id="autoOpen" ${db.prefs.autoOpen?'checked':''}>旧版批量加载偏好（官网私聊启动仅打开当前账号）</label>
  <label class="member"><input type="checkbox" id="autoLink" ${db.prefs.autoLink?'checked':''}>群聊发送前自动接入可核实的空白发言成员（主聊天与已有独立私聊需手动接入）</label>
  <label class="member"><input type="checkbox" id="light" ${db.prefs.light?'checked':''}>轻量启动，优先打开当前会话和置顶账号</label>
  <div class="row"><span class="fill">网页保留目标</span><select id="pageCap">${[0,2,3,5,8,12,16,24].map(n=>opt(n,n?n+' 页':'不限',db.prefs.pageCap||0)).join('')}</select></div>

@@ -201,6 +201,9 @@ partial class Hub {
       if((!recovery&&restoredVersion<floor)||(recovery&&floor>=4&&restoredVersion<floor))
         throw new Exception("不能以旧备份覆盖新版独立私聊数据。请保留原记录，使用兼容版本恢复。");
       RestoreVerified(state,files,snap,json,recovery);
+      // A restored account identity must not retain an obsolete native direct controller.
+      // Close views only after the verified atomic commit; profile/login storage stays untouched.
+      DirectReleaseAll();
       stateFormatFloor=recovery&&floor<4?restoredVersion:Math.Max(floor,restoredVersion);
       tokens.Clear();stateLoaded=true;stateLoadFailed=false;
       return Task.FromResult<object>(true);

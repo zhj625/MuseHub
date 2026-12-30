@@ -48,7 +48,7 @@ function makeDom(){
 }
 function fixture(src){
  const dom=makeDom(),trace=[],profiles=new Map([[A,'fixture-localstorage-and-cookie-A'],[B,'fixture-localstorage-and-cookie-B'],[C,'fixture-localstorage-and-cookie-C']]);
- const tabs=new Map(),readbacks=new Map(),state={saved:'',failSave:false,unknownSend:false,clock:1700000000000,uid:0};
+ const tabs=new Map(),directViews=new Map(),readbacks=new Map(),state={saved:'',failSave:false,unknownSend:false,clock:1700000000000,uid:0};
  let listener;
  const webview={addEventListener(name,fn){if(name==='message')listener=fn},postMessage(m){
    const args={...m};delete args.req;delete args.op;
@@ -60,6 +60,7 @@ function fixture(src){
       case 'load': answer=state.saved;break;
       case 'open': assert.ok(profiles.has(m.profile),'unknown synthetic profile');tabs.set(m.id,m.profile);break;
       case 'release': tabs.delete(m.id);break; // intentionally preserves profile storage
+      case 'directRelease': directViews.delete(m.id);break; // direct official controller only; never remove login profile or relay tab
       case 'hide':case 'busy':case 'alert':case 'copy':break;
       case 'checkReply': answer=readbacks.get(m.code)||{};break;
       case 'page':
@@ -97,7 +98,7 @@ function fixture(src){
    for(let i=0;i<3000;i++){if(run('!jobs.size&&!dispatch31Busy()')){await tick();return}await new Promise(r=>setTimeout(r,1))}
    throw Error('synthetic pipeline did not drain')
  }
- return {context,run,init,idle,trace,profiles,tabs,readbacks,state,dom,click:id=>dom.get(id)?.click(),sendTrace:()=>trace.filter(x=>x.op==='page'&&x.args.action==='send'),openTrace:()=>trace.filter(x=>x.op==='open'),releaseTrace:()=>trace.filter(x=>x.op==='release'),readTrace:()=>trace.filter(x=>x.op==='checkReply')};
+ return {context,run,init,idle,trace,profiles,tabs,directViews,readbacks,state,dom,click:id=>dom.get(id)?.click(),sendTrace:()=>trace.filter(x=>x.op==='page'&&x.args.action==='send'),openTrace:()=>trace.filter(x=>x.op==='open'),releaseTrace:()=>trace.filter(x=>x.op==='release'),readTrace:()=>trace.filter(x=>x.op==='checkReply')};
 }
 async function accountContract(src){
  const f=fixture(src);f.init({groupMembers:[A,B]});const r=f.run;

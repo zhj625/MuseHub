@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("4.0.4.0")]
-[assembly: AssemblyFileVersion("4.0.4.0")]
+[assembly: AssemblyVersion("4.1.0.0")]
+[assembly: AssemblyFileVersion("4.1.0.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -24,7 +24,7 @@ partial class Hub : Form {
   static string refactorMode="";
   static bool ui400 {get{return refactorMode!="";}}
   static bool upgrade, runtime31, product32, product33, ui340, ui341, ui3416, quota341, quota342, quota343, quota344, quota345, quota346, quota347, private3415, private403, direct404, priorDataPresent;
-  const string AppVersion="4.0.4";
+  const string AppVersion="4.1.0";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -33,11 +33,11 @@ partial class Hub : Form {
   static bool test {get{return mode!="";}}
   [STAThread] static void Main(string[] args){
     SetProcessDPIAware();
-    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31|product32|product33|ui340|ui341|quota341|quota342|quota343|quota344|quota345|quota346|quota347|private3415|private3415-storage|side403|direct404|ui3416|shell400|accounts400|workspace400|settings400|sessions400)$"))){
+    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31|product32|product33|ui340|ui341|quota341|quota342|quota343|quota344|quota345|quota346|quota347|private3415|private3415-storage|side403|direct404|ui3416|shell400|accounts400|workspace400|settings400|sessions400|official410)$"))){
       MessageBox.Show("无法识别启动参数。请使用正常启动方式，或核对隔离测试命令。","MuseHub");Environment.ExitCode=2;return;
     }
     mode=args.Length==1?args[0]:"";
-    if(mode=="--shell400"||mode=="--accounts400"||mode=="--workspace400"||mode=="--settings400"||mode=="--sessions400")refactorMode=mode;
+    if(mode=="--shell400"||mode=="--accounts400"||mode=="--workspace400"||mode=="--settings400"||mode=="--sessions400"||mode=="--official410")refactorMode=mode;
     data=Path.Combine(root,test?"build\\sandbox-"+Guid.NewGuid().ToString("N"):"data");
     report=Path.Combine(root,"build",test?mode.Substring(2)+".log":"last-error.log");
     upgrade=mode=="--upgrade";runtime31=mode=="--runtime31";product32=mode=="--product32";product33=mode=="--product33";ui340=mode=="--ui340";ui341=mode=="--ui341";ui3416=mode=="--ui3416";quota341=mode=="--quota341";quota342=mode=="--quota342";quota343=mode=="--quota343";quota344=mode=="--quota344";quota345=mode=="--quota345";quota346=mode=="--quota346";quota347=mode=="--quota347";direct404=mode=="--direct404";private403=mode=="--side403";private3415=direct404||private403||mode=="--private3415";if(upgrade||runtime31||product32||product33||ui340||ui341||ui3416||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415||ui400)mode="--batch";
@@ -99,7 +99,7 @@ partial class Hub : Form {
       req=Str(a,"req");string op=Str(a,"op");
       if(op=="done" && test){Finish(Str(a,"result"));return;}
       object answer=true;
-      if(op=="footprint"){answer=new{mb=Environment.WorkingSet/1048576,views=tabs.Count};}
+      if(op=="footprint"){answer=new{mb=Environment.WorkingSet/1048576,views=tabs.Count+directPrivateViews.Count};}
       else if(op=="resource33"){answer=Resource33();}
       else if(op=="busy")active=Str(a,"value")=="1";
       else if(op=="init"){answer=new{mode=ui400?refactorMode:ui3416?"--ui3416":direct404?"--direct404":private403?"--side403":private3415?"--private3415":quota347?"--quota347":quota346?"--quota346":quota345?"--quota345":quota344?"--quota344":quota343?"--quota343":quota342?"--quota342":quota341?"--quota341":ui341?"--ui341":ui340?"--ui340":product33?"--product33":product32?"--product32":runtime31?"--runtime31":upgrade?"--upgrade":mode,version=AppVersion};}
@@ -120,6 +120,7 @@ partial class Hub : Form {
       if(desk!=null&&!desk.IsDisposed)views.Add(desk);
       foreach(var v in tabs.Values)if(v!=null&&!v.IsDisposed)views.Add(v);
       foreach(var v in idleProfiles.Values)if(v!=null&&!v.IsDisposed)views.Add(v);
+      foreach(var direct in directPrivateViews.Values)if(direct.View!=null&&!direct.View.IsDisposed)views.Add(direct.View);
       webviews=views.Count;
     }catch{}
     try{
@@ -170,7 +171,7 @@ partial class Hub : Form {
         w.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
         w.WebMessageReceived+=OnMessage;
         w.NavigationCompleted+=(s,e)=>{if(e.IsSuccess){ready=true;w.ExecuteScriptAsync("launch()");}else if(test)Finish("FAIL shell navigation "+e.WebErrorStatus);};
-        Accounts();Storage();Relay();Extra();Files();AddLoginCheck();BatchHandlers();Reading();Providers();Transfers();
+        Accounts();DirectPrivateInstall();Storage();Relay();Extra();Files();AddLoginCheck();BatchHandlers();Reading();Providers();Transfers();
         if(mode=="--ui"||mode=="--batch")handlers["capture"]=async a=>{
           using(var f=File.Create(Path.Combine(root,"build",Str(a,"screen")=="light-pref"?"light-pref-preview.png":Str(a,"screen")=="night"?"night-preview.png":Str(a,"screen")=="batch"?"batch-preview.png":Str(a,"screen")=="remove"?"remove-preview.png":Str(a,"screen")=="accounts"?"accounts-preview.png":Str(a,"screen")=="chat"?"chat-preview.png":"preview.png")))
             await w.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
@@ -232,7 +233,7 @@ partial class Hub : Form {
         }
         // 3.4.16 isolated narrow-window and account-scope accessibility evidence.
         if(test&&(ui3416||ui400)){
-          var names=new HashSet<string>(StringComparer.Ordinal){"account-search","account-selection","drawer-child","drawer-closed","drawer-resize","drawer-main","search","selection","drawer320","drawer390","resized","shell400-new","shell400-workspaces","accounts400-overview","accounts400-filtered","accounts400-narrow","workspace-wide","chat-detail","menu","narrow","sessions400-list","sessions400-archive","sessions400-narrow"};
+          var names=new HashSet<string>(StringComparer.Ordinal){"account-search","account-selection","drawer-child","drawer-closed","drawer-resize","drawer-main","search","selection","drawer320","drawer390","resized","shell400-new","shell400-workspaces","accounts400-overview","accounts400-filtered","accounts400-narrow","workspace-wide","chat-detail","menu","narrow","sessions400-list","sessions400-archive","sessions400-narrow","official410-wide","official410-narrow","official410-group","official410-legacy"};
           handlers["ui3416Capture"]=async a=>{
             string name=Str(a,"screen");if(!names.Contains(name))throw new Exception("未知隔离截图名称。");
             using(var f=File.Create(Path.Combine(root,"build","ui3416-"+name+".png")))await w.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
@@ -354,7 +355,8 @@ partial class Hub : Form {
           string testAsset=refactorMode=="--sessions400"?"sessions40-ui.js":refactorMode.Substring(2)+"-ui.js";
           code+=Environment.NewLine+Asset(testAsset);
         }
-        string shell="<!doctype html><html lang='zh-CN'><meta charset='utf-8'><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\"><style>"+Asset("style.css")+Asset("shell40.css")+Asset("sessions40.css")+Asset("v4.accounts.css")+Asset("workspace40.css")+Asset("v4.settings.css")+MuseStyle()+"</style><body>"+Asset("body.html")+"<script>"+code+"</script></body></html>";
+        code+=Environment.NewLine+Asset("official410.js");
+        string shell="<!doctype html><html lang='zh-CN'><meta charset='utf-8'><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\"><style>"+Asset("style.css")+Asset("shell40.css")+Asset("sessions40.css")+Asset("v4.accounts.css")+Asset("workspace40.css")+Asset("v4.settings.css")+Asset("official410.css")+MuseStyle()+"</style><body>"+Asset("body.html")+"<script>"+code+"</script></body></html>";
         // Only the desk view has this in-memory origin. Account pages use their own WebViews.
         w.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
         w.WebResourceRequested+=(s,e)=>{

@@ -1,4 +1,4 @@
-const tabs={inbox:['消息','chat'],people:['联系人','user'],groups:['群聊','users'],files:['文件','folder'],accounts:['账号','stack'],settings:['设置','cog']};
+const tabs={official:['官网私聊','chat'],groups:['群聊','users'],inbox:['本地记录','clock'],people:['联系人','user'],files:['文件','folder'],accounts:['账号','stack'],settings:['设置','cog']};
 const areaNames={files:'文件与知识库',accounts:'账号管理'};
 const btn=(id,title,i,cls='ico')=>`<button type="button" class="${cls}" id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${i?icon(i):''}${cls.includes('ico')?'':esc(title)}</button>`;
 const act=(id,f)=>{const b=$('#'+id);if(b)b.onclick=async e=>{try{return await f(e)}catch(err){error(err.message)}}};
@@ -89,6 +89,7 @@ function studioDrawerClose(restore=true){
 }
 function studioDrawerOpen(){
  if(!studioDrawerNarrow())return studioDrawerClose(false);
+ if(typeof official410Suspend==='function')official410Suspend();
  studioDrawerInstall();
  const main=$('#main');
  if(!main||!$('#left')||typeof document.body?.classList?.add!=='function')return;
@@ -141,6 +142,8 @@ function renderNav(){
   });
 }
 function navigate(to){
+  if(to!=='official'&&typeof official410Suspend==='function')official410Suspend();
+  document.body.classList.toggle('official410',to==='official');
   if(to==='people')to='accounts'; // Legacy contact routes remain valid in the unified account workspace.
   if(typeof shell40InstallShortcuts==='function')shell40InstallShortcuts();
   studioLeavePrivateCreation(activeId,to);
@@ -151,14 +154,20 @@ function navigate(to){
   if(to==='inbox')$('#listHead').insertAdjacentHTML('beforeend','<button id="quickBatch" title="账号管理与批量加载"></button>');
   if($('#query'))$('#query').oninput=e=>{filter=e.target.value.trim().toLowerCase();renderList();if(screen==='accounts')updateBatchUI()};
   act('studioDrawerClose',()=>studioDrawerClose());
-  act('add',()=>to==='files'?editMaterial():to==='settings'?guide():shell40OpenNew());
+  act('add',()=>to==='official'?editAccount():to==='files'?editMaterial():to==='settings'?guide():shell40OpenNew());
   $('#bottom').innerHTML=to==='inbox'?btn('board','任务看板','stack','pale')+`<details id="shell40Workspaces"><summary>更多工作区 ${icon('right')}</summary><div class="shell40-workspace-choices">${(typeof project32Center==='function'?btn('project32Center','项目空间','folder','plain'):'')+(typeof artifact32Center==='function'?btn('artifact32Center','成果','book','plain'):'')+btn('archive','旧版讨论记录','clock','plain')}</div></details>`:'';
   if(to==='accounts'||to==='people')$('#bottom').innerHTML=btn('removed','已删除账号（'+db.removed.length+'）','trash','plain');
   act('board',taskBoard);act('removed',removedAccounts);act('archive',()=>archive());
   if(typeof project32Center==='function')act('project32Center',project32Center);
   if(typeof artifact32Center==='function')act('artifact32Center',artifact32Center);
   renderList();updateBatchUI();
-  if(to==='inbox'&&current())showChat();
+  if(to==='official')official410Navigate();
+  else if(to==='inbox'&&current()){
+   // Entering local records is explicit; opening the official website never
+   // changes a legacy unread count, archived flag, draft or binding.
+   if(switched){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current());saveSoon()}
+   showChat();
+  }
   else if(typeof workspace==='function')workspace(to);
   else panel(areaNames[to]||tabs[to][0],'<div class="blank">从左侧选择项目</div>');
   if(switched){studioMotionReveal(true);studioSlideSelection($('#nav'),$('[data-nav].on'),fromTab)}
@@ -171,6 +180,7 @@ function panel(title,html,tools=''){
 }
 function renderList(){
   const list=$('#list');if(!list)return;
+  if(screen==='official'&&typeof official410List==='function')return official410List();
   if(['files','settings'].includes(screen)&&typeof otherList==='function')return otherList(screen);
   const active=typeof document!=='undefined'?document.activeElement:null;
   const focused=active?.dataset?.thread,menuFocus=active?.dataset?.v4SessionMenu,scopeFocus=active?.dataset?.v4SessionScope,foldFocus=active?.dataset?.v4SessionFold;
@@ -621,19 +631,19 @@ function draw(c){
   if(typeof runPanel==='function')runPanel(c);if(typeof chips==='function')chips(c);
   refreshProject32Indicator(c);privateSessionRefreshUI();
 }
-function onHost(m){if(!db)return;if(typeof handleEvent==='function')handleEvent(m)}
+function onHost(m){if(!db)return;if(m.event==='dock'&&screen==='official'){official410LegacyOverlay=!!m.id;if(m.id)official410Suspend();else official410Schedule()}if(typeof handleEvent==='function')handleEvent(m)}
 async function home(){
  let raw;
  try{raw=await call('load');db=migrate(decodeStartupState(raw));}
  catch(e){const recovery=new Error(e?.message||'本地数据读取失败');recovery.storageRecovery=true;throw recovery;}
  await loadProviders();appearance();activeId=firstVisible();
- if(current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
- await write();navigate('inbox');studioInstallGestures();studioInstallAnchors();
+ if(mode&&mode!=='--official410'&&current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
+ await write();navigate(!mode||mode==='--official410'?'official':'inbox');studioInstallGestures();studioInstallAnchors();
  if(typeof private404OutcomeRefresh==='function')private404OutcomeRefresh();
  studioDrawerInstall();
  window.addEventListener('resize',()=>{studioDraftSize($('#draft'));studioPlacePopup()});
   if(typeof matchMedia==='function')matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',studioReduceActiveMotion);
   window.addEventListener('unhandledrejection',e=>error(e.reason?.message||'操作未完成'));
  if(typeof startWatch==='function')startWatch();
- if(!mode||mode==='--batch')startupPages()
+ if(mode==='--batch')startupPages()
 }

@@ -1,19 +1,21 @@
-// Unified local navigation and creation actions. No new native RPC; private
-// session creation continues through the existing safeguarded independent flow.
+// Unified navigation: the official browser is the normal private chat, and
+// explicit legacy local conversation creation remains available separately.
 function shell40EligibleAccounts(state){
  return (state?.accounts||[]).filter(a=>a&&a.id&&!a.provider)
 }
 function shell40OpenNew(){
  if(typeof privateSessionBusy==='function'&&privateSessionBusy())return notice('已有独立会话正在新建，请先完成或取消。');
  modal('新建',`<div class="shell40-new-menu">
- <button id="shell40NewPrivate" type="button" class="shell40-new-choice">${icon('chat')}<span><b>新建独立对话</b><small>选择账号，一键新建并接入，不改变主聊天</small></span>${icon('right')}</button>
+ <button id="shell40NewOfficial" type="button" class="shell40-new-choice">${icon('chat')}<span><b>打开 Muse 官网</b><small>直接使用官网新建和切换对话，无需接入</small></span>${icon('right')}</button>
+ <button id="shell40NewPrivate" type="button" class="shell40-new-choice">${icon('clock')}<span><b>新建本地独立对话（旧版）</b><small>仅用于旧版 MuseHub 本地对话记录</small></span>${icon('right')}</button>
  <button id="shell40NewGroup" type="button" class="shell40-new-choice">${icon('users')}<span><b>新建群聊</b><small>选择参与协作的成员</small></span>${icon('right')}</button>
  <button id="shell40NewAccount" type="button" class="shell40-new-choice">${icon('plus')}<span><b>添加账号</b><small>添加独立的 Muse 登录位置</small></span>${icon('right')}</button>
  </div>`);
+ act('shell40NewOfficial',official410Pick);
  act('shell40NewPrivate',shell40PickPrivate);
  act('shell40NewGroup',()=>groupEditor());
  act('shell40NewAccount',()=>editAccount());
- $('#shell40NewPrivate')?.focus({preventScroll:true});
+ $('#shell40NewOfficial')?.focus({preventScroll:true});
 }
 function shell40PickPrivate(){
  if(typeof privateSessionBusy==='function'&&privateSessionBusy())return error('已有独立会话正在新建，请先完成或取消。');
@@ -47,7 +49,7 @@ function shell40InstallShortcuts(){
   if(key==='k'&&!e.shiftKey){
     // Search is explicit navigation. Never dispatch a message.
     let query=$('#query');
-    if(!query){navigate('inbox');query=$('#query')}
+    if(!query){navigate('official');query=$('#query')}
     if(studioDrawerNarrow())studioDrawerOpen();
     if(query){e.preventDefault();query.focus();query.select?.()}
   }else if(key==='n'&&e.shiftKey){

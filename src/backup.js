@@ -21,9 +21,9 @@ function settings(){
  <div class="record"><h3>网页资源</h3><label for="idleTime">空闲网页休眠</label><select id="idleTime">${[0,10,20,30,60,120].map(n=>opt(n,n?n+' 分钟':'不自动休眠',db.prefs.idle)).join('')}</select>
  <p class="hint">仅休眠已接入、没有输入草稿的后台空闲网页。唤醒后请核对网页并重新接入。</p></div></section>
  <section data-v4-settings-pane="storage" id="v4SettingsStorage" aria-label="数据与备份" hidden><div class="record"><div class="row"><h3 class="fill">本机加密备份</h3>${btn('createBackup','立即备份',null,'primary')}</div>
- <p class="hint">保存在项目的 data\\backups，含会话、联系人、资料、附件副本、任务运行历史、项目空间、角色配置、协作模板和明确保存的成果。仅当前 Windows 用户可在本机恢复。备份不会复制网页登录凭据，恢复不会删除账号。</p>
+ <p class="hint">保存在项目的 data\\backups，含会话、联系人、资料、附件副本、任务运行历史、项目空间、角色配置、协作模板和明确保存的成果。仅当前 Windows 用户可在本机恢复。备份保存 MuseHub 本地记录，不复制官网对话或网页登录凭据；官网私聊由 Muse 官方管理。恢复不会删除账号。</p>
  <div id="snapshots"></div></div></section>
- <div class="row v4-settings-footer"><small class="fill">MuseHub 4.0.4 · Windows</small>${btn('guide','使用说明','help','plain')}</div></div>`);
+ <div class="row v4-settings-footer"><small class="fill">MuseHub 4.1.0 · Windows</small>${btn('guide','使用说明','help','plain')}</div></div>`);
  $$('[data-v4-settings]').forEach(b=>b.onclick=()=>v4SettingsActivate(b.dataset.v4Settings));
  bindStartupSettings();
  for(const k of ['dark','large','alerts'])$('#'+k).onchange=e=>{db.prefs[k]=e.target.checked;appearance();saveSoon()};
@@ -160,7 +160,7 @@ async function previewBackup(key){
  const incoming=JSON.parse(preview.json),data=migrate(incoming);
  const added=db.accounts.filter(a=>!data.accounts.some(m=>m.id===a.id));
  modal('恢复本机备份','<div class="box">'+esc(backupLabel(key))+'</div>'+backupSummary(data,preview)+
- '<p>将会话、设置、群内角色分配和旧会话资料还原到此时。现有内容会先自动备份，之后添加的 '+added.length+' 个联系人及其私聊会保留。独立私聊按账号与会话编号核对保留（含已删除账号）；旧备份缺少的新会话不会被移除，同一会话内容冲突时取消恢复，不覆盖现有草稿或记录。现有任务运行历史、项目空间、可复用角色模板、协作模板及明确保存的成果会按身份和版本合并保留。若发现内容冲突，将阻止恢复并保留原数据。临时项目引用会清空；恢复不会安排任务、重发消息或自动导出成果。已打开的网页需重新接入，登录目录不变。</p>',btn('restoreNow','先备份再恢复',null,'primary'));
+ '<p>将会话、设置、群内角色分配和旧会话资料还原到此时。现有内容会先自动备份，之后添加的 '+added.length+' 个联系人及其私聊会保留。独立私聊按账号与会话编号核对保留（含已删除账号）；旧备份缺少的新会话不会被移除，同一会话内容冲突时取消恢复，不覆盖现有草稿或记录。现有任务运行历史、项目空间、可复用角色模板、协作模板及明确保存的成果会按身份和版本合并保留。若发现内容冲突，将阻止恢复并保留原数据。临时项目引用会清空；恢复不会安排任务、重发消息或自动导出成果。将关闭已打开的官网私聊窗口，未发送的官网草稿请先自行保存；官网对话及网页登录目录不变。本地旧记录与群聊网页仍需重新接入。</p>',btn('restoreNow','先备份再恢复',null,'primary'));
  act('restoreNow',async()=>{
    if(restoreBusy())throw Error('请先停止所有任务、接入、核对及网页批量操作。');
    const b=$('#restoreNow');b.disabled=true;$('#dismiss').disabled=true;

@@ -1,6 +1,6 @@
 // Standalone real Windows WebView2 quota view/storage fixture, no real account or external service.
 async function quota341UiChecks(){
- const v=await call('init');assert(mode==='--quota341'&&v.version==='4.0.4','isolated quota GUI fixture/version');
+ const v=await call('init');assert(mode==='--quota341'&&v.version==='4.1.0','isolated quota GUI fixture/version');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&dm,'synthetic users only');

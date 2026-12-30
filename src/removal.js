@@ -49,7 +49,7 @@ function deleteAccount(m){
  if(affected.some(c=>jobs.has(c.id)))return error('该账号所在的会话有未完成的任务或预约，请先停止。');
  if((typeof dispatch31Holding==='function'&&dispatch31Holding(id,null))||affected.some(chatDispatchHeld))return error('该账号关联网页仍在结束上一轮发送，请稍后再试。');
  confirmRemoval('删除账号「'+m.name+'」？',`<p>账号、主私聊和所有独立私聊将移到「账号 → 已删除账号」，可恢复原来的登录配置、独立会话和记录。</p>
- <p>保留网页登录数据，不注销 Muse 官方账号。请先保存相关网页中未提交的内容。</p>
+ <p>将关闭该账号的官网窗口，但保留网页登录数据，不注销 Muse 官方账号，也不会删除官网对话。请先保存相关网页中未提交的内容。</p>
  ${groups.length?`<div class="box">将退出 ${groups.length} 个群聊<br>${groups.map(c=>esc(c.title)).join('、')}</div>
  <p class="hint">群记录保留，相关群会关闭已接入的网页，重置草稿和共享资料。成员不足的群需补足两位 Muse 才能继续发言。恢复账号后需手动重新入群。</p>`:''}`,
  '确认删除',async()=>{
@@ -63,6 +63,9 @@ function deleteAccount(m){
     if(!main||liveAffected.length!==affected.length||liveAffected.some(c=>!affected.includes(c)))
       throw Error('账号关联会话已变化，请重新确认删除。');
     await releaseChats(liveAffected);
+    // The official private view is account-scoped, not a relay or legacy child slot.
+    // Dispose it only for an explicitly confirmed account removal; never delete its profile.
+    if(!owner.provider&&await call('directRelease',{id})!==true)throw Error('官网窗口无法安全关闭，已保留账号和记录。');
     if(privateRemovalBusy()||find(id)!==owner||db.chats.filter(c=>c.ids?.includes(id)).some(c=>!liveAffected.includes(c))||
        liveAffected.some(c=>byId(c.id)!==c||jobs.has(c.id)||chatDispatchHeld(c)))
       throw Error('账号关联会话或任务已变化，已保留原记录。');
@@ -95,7 +98,7 @@ function removedAccounts(){
    }
    if(privateRemovalBusy()||!db.removed.includes(entry)||find(a.id)||[dm,...side].some(c=>byId(c.id)))throw Error('账号或独立私聊已变化，请重新恢复。');
    await commitChange({v:Math.max(db.v||2,side.length?4:2),accounts:db.accounts.concat(a),chats:[dm,...side,...db.chats],removed:db.removed.filter(x=>x!==entry)},()=>{
-      navigate('accounts');notice('已恢复 '+a.name+'，请核对官网状态并重新接入。')
+      navigate('accounts');notice('已恢复 '+a.name+'，可直接打开官网私聊；本地旧记录的接入仍需手动核对。')
    })
  })
 }

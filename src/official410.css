@@ -1,0 +1,28 @@
+/* Official website region: actual native WebView occupies the space below.
+   Do not replicate or overlay any of the provider's private chat controls. */
+body.official410 #main{display:flex;flex-direction:column;position:relative;min-width:0;min-height:0;padding:0;background:#fff;overflow:hidden}
+body.official410 #nav{width:68px;padding-left:5px;padding-right:5px;gap:4px}
+body.official410 #nav button{width:56px;min-height:48px;font-size:11px;gap:2px}
+body.official410 #nav .studio-wordmark{font-size:9px}
+body.official410 #left{width:clamp(152px,14vw,194px);background:#fafbfe}
+body.official410 #listHead{padding:16px 10px 8px}
+body.official410 #listHead h1{font-size:16px;white-space:nowrap}
+body.official410 #listHead .search{margin-top:10px}
+body.official410 #list{padding:4px 6px 8px}
+body.official410 #bottom{padding:7px 9px 12px}
+body.official410 .official410-account{min-height:48px;align-items:center;gap:9px;padding:7px 8px;margin:0 0 3px;overflow:hidden}
+body.official410 .official410-account .face{width:32px;height:32px;border-radius:10px}
+body.official410 .official410-account .mid{display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0}
+body.official410 .official410-account b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+body.official410 .official410-account .quota341{font-size:10px;line-height:1.35;overflow:hidden;max-width:100%;white-space:nowrap;text-overflow:ellipsis}
+body.official410 .official410-footer{justify-content:flex-start;gap:9px;padding:8px 6px;min-height:34px;font-size:12px}
+#official410Viewport{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden;background:#fff}
+.official410-placeholder,.official410-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--studio-secondary)}
+.official410-empty{flex:1}.official410-empty .logo{width:60px;height:60px}.official410-empty h2{color:var(--studio-text)}
+.official410-mobilebar{display:none}
+@media(max-width:825px){
+ body.official410 #left{width:min(220px,calc(100vw - 68px))}
+ body.official410 .official410-mobilebar{display:flex;flex:none;min-height:38px;gap:9px;align-items:center;padding:2px 8px;border-bottom:1px solid var(--studio-border);background:#fff}
+ body.official410 .official410-mobilebar button{min-height:30px;min-width:32px;padding:5px}
+ body.official410 .official410-mobilebar strong{font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
