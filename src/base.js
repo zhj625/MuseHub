@@ -45,6 +45,8 @@ async function launch(){
  if(mode==='--quota345')return await quota345UiChecks();
  if(mode==='--quota346')return await quota346UiChecks();
  if(mode==='--quota347')return await quota347UiChecks();
+ if(mode==='--direct404')return await direct404Checks();
+ if(mode==='--side403')return await side403Checks();
  if(mode==='--private3415')return await private3415UiChecks();
  if(mode==='--private3415-storage')return await private3415StorageChecks();
     if(mode==='--smoke')return endTest('PASS local WebView2 initialized, RPC roundtrip');

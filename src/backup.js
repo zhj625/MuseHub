@@ -23,7 +23,7 @@ function settings(){
  <section data-v4-settings-pane="storage" id="v4SettingsStorage" aria-label="数据与备份" hidden><div class="record"><div class="row"><h3 class="fill">本机加密备份</h3>${btn('createBackup','立即备份',null,'primary')}</div>
  <p class="hint">保存在项目的 data\\backups，含会话、联系人、资料、附件副本、任务运行历史、项目空间、角色配置、协作模板和明确保存的成果。仅当前 Windows 用户可在本机恢复。备份不会复制网页登录凭据，恢复不会删除账号。</p>
  <div id="snapshots"></div></div></section>
- <div class="row v4-settings-footer"><small class="fill">MuseHub 4.0.2 · Windows</small>${btn('guide','使用说明','help','plain')}</div></div>`);
+ <div class="row v4-settings-footer"><small class="fill">MuseHub 4.0.4 · Windows</small>${btn('guide','使用说明','help','plain')}</div></div>`);
  $$('[data-v4-settings]').forEach(b=>b.onclick=()=>v4SettingsActivate(b.dataset.v4Settings));
  bindStartupSettings();
  for(const k of ['dark','large','alerts'])$('#'+k).onchange=e=>{db.prefs[k]=e.target.checked;appearance();saveSoon()};

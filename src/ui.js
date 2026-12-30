@@ -14,6 +14,7 @@ const studioPrivateTitle=c=>studioPrivateAccount(c)&&!studioPrivateChild(c)?name
 const studioPrivateChatSlot=c=>typeof slot==='function'?slot(c,c.ids[0]):studioPrivateChild(c)?c.id:c.ids[0];
 function studioPrivatePending(){return (typeof privateSessionPending!=='undefined'?privateSessionPending:null)||(typeof private402Queued!=='undefined'?private402Queued:null)}
 function studioLeavePrivateCreation(chatId,to='inbox'){
+ if(typeof private404BeginningRequest!=='undefined'&&private404BeginningRequest&&(to!=='inbox'||private404BeginningRequest.originChatId!==chatId))private404BeginningRequest.cancelled=true;
  const p=studioPrivatePending();
  if(p&&p.phase!=='cancelling'&&(to!=='inbox'||p.originChatId!==chatId)&&typeof cancelPrivateSessionCreate==='function'){
   try{Promise.resolve(cancelPrivateSessionCreate()).catch(()=>notice('取消新建会话未完成，请稍后核对。'))}catch{notice('取消新建会话未完成，请稍后核对。')}
@@ -23,16 +24,18 @@ function privateSessionRefreshUI(){
  const b=$('#studioPrivateNew'),cancel=$('#studioPrivateCancel'),status=$('#studioPrivateStatus');
  if(!b||screen!=='inbox')return;
  const c=current(),p=studioPrivatePending(),own=!!p&&p.originChatId===c?.id&&p.accountId===c?.ids?.[0];
- const busy=!!p;
+ const beginning=typeof private404Beginning!=='undefined'&&private404Beginning,busy=!!p||beginning;
  const label=({waiting:'正在准备新对话…',preparing:'新建并接入中…',saving:'保存新会话…',committing:'确认接入中…',cancelling:'取消中…'})[p?.phase]||'新建并接入中…';
  const message=({waiting:(p?.reason||'等待后台操作完成')+'，完成后将自动新建，无需停止原任务。',preparing:'正在新建独立会话并接入，原主聊天与草稿保持不变。',saving:'正在保存独立会话，原会话不变。',committing:'正在确认独立会话接入，不会发送消息。',cancelling:'正在取消新建，原会话保留。'})[p?.phase]||'正在处理独立会话的新建。';
- const text=own?message:p?'另一会话正在完成或取消新建，请稍候。':'';
- b.textContent=own?label:'新建并接入';
+ const latest=typeof private404OutcomeMessage==='function'?private404OutcomeMessage():'';
+ const text=own?message:p?'另一会话正在完成或取消新建，请稍候。':beginning?'正在保存本次新建记录…':latest;
+ b.textContent=own?label:beginning?'正在准备新对话…':'新建并接入';
  b.disabled=!!busy||!studioPrivateAccount(c)||typeof startPrivateSession!=='function';
  b.title=own?message:busy?'请等待当前独立会话操作结束':'为当前账号新建独立会话并自动接入，不改变主聊天';
  b.setAttribute('aria-label',b.textContent);b.setAttribute('aria-busy',String(!!busy));
  if(cancel){cancel.hidden=!p;cancel.disabled=!p||p.phase==='cancelling';cancel.setAttribute('aria-label','取消新建独立会话')}
  if(status){if(status.textContent!==text)status.textContent=text;status.hidden=!text}
+ const dismiss=$('#studioPrivateOutcomeDismiss');if(dismiss)dismiss.hidden=!!busy||!latest||typeof private404Latest==='undefined'||!private404Latest?.terminal;
  const connectButton=$('#connect');if(connectButton&&studioPrivateAccount(c))connectButton.disabled=typeof privateSessionBusy==='function'&&privateSessionBusy();
  const first=$('#first');if(first&&studioPrivateAccount(c)&&!linked.has(studioPrivateChatSlot(c)))first.disabled=typeof privateSessionBusy==='function'&&privateSessionBusy();
 }
@@ -43,7 +46,7 @@ function stateOf(c){
   if(!c.group&&find(c.ids[0]).provider)return configured.has(c.ids[0])?'外部接口 · '+configured.get(c.ids[0]).host:'请先配置外部接口';
   if(c.group)return `${c.ids.length+1} 位成员 · ${kinds[c.kind]}模式 · 本群已接入 ${c.ids.filter(id=>linked.has(find(id).provider?slot(c,id):c.slots[id])).length}/${c.ids.length}`;
   const k=studioPrivateChatSlot(c);
-  return linked.has(k)?'已接入':slots.get(k)?.status||'未接入';
+  return linked.has(k)?(typeof private403PendingAllocation==='function'&&private403PendingAllocation(c)?'独立侧聊已打开 · 首次发送后确认编号':'已接入'):slots.get(k)?.status||'未接入';
 }
 // The narrow rail is a navigation surface, not an interactive overlay over chat.
 // Keep a single owner for inert/focus, including legacy callers removing drawer.
@@ -546,7 +549,7 @@ function showChat(){
     '<button type="button" id="studioPrivateNew" class="studio-header-action plain studio-private-new" aria-describedby="studioPrivateStatus" disabled>新建并接入</button><button type="button" id="studioPrivateCancel" class="studio-header-action plain" hidden>取消新建</button>':'';
   const connectLabel=lockedGroup(c)?'添加群成员':c.group?'接入成员':find(c.ids[0]).provider?'接口配置':child?'查看 / 接入':'手动接入';
   $('#main').innerHTML=showHeader(studioPrivateTitle(c)+(c.topicName?' · '+c.topicName:''),stateOf(c),`${c.group?btn('topics','话题',null,'plain')+btn('sum','总结',null,'optional plain'):''}${btn('studioTasksTop','任务','clock','studio-header-action plain')}${btn('studioQuotaTop','额度',null,'studio-header-action plain')}${privateActions}${btn('connect',connectLabel,'login','pale')}${btn('more','会话设置','dots')}`,av(c))+
-  `<div id="studioChat"><div id="studioThread">${privateAccount?'<div id="studioPrivateStatus" role="status" aria-live="polite" hidden></div>':''}<section id="timeline" tabindex="0" aria-label="会话消息"></section><section class="composer"><div id="run" hidden></div><div class="writebox"><div id="chips"></div><div id="project32Pending" class="hint" role="status" hidden></div>
+  `<div id="studioChat"><div id="studioThread">${privateAccount?'<div id="studioPrivateStatus" role="status" aria-live="polite" hidden></div><button type="button" id="studioPrivateOutcomeDismiss" class="plain micro" title="隐藏显示，保留本地结果记录" hidden>知道了</button>':''}<section id="timeline" tabindex="0" aria-label="会话消息"></section><section class="composer"><div id="run" hidden></div><div class="writebox"><div id="chips"></div><div id="project32Pending" class="hint" role="status" hidden></div>
   <textarea id="draft" rows="2" maxlength="5000" aria-label="聊天消息" placeholder="${c.group?'有什么想交给 AI 团队完成？输入 @ 指定成员':'发消息给 '+esc(nameOf(c))}">${esc(c.draft)}</textarea>
   <div id="tools" role="group" aria-label="消息工具">${btn('attach','发送文件','clip')}<span class="studio-sep" aria-hidden="true"></span>
   ${c.group?'<button class="ico" type="button" id="mode" title="协作模式与群设置">'+icon('stack')+esc(kinds[c.kind])+'<span class="studio-chevron" aria-hidden="true">'+icon('right')+'</span></button><button class="ico" type="button" id="at" title="指定回答成员">'+icon('users')+'<span>指定成员</span></button>':''}
@@ -571,6 +574,7 @@ function showChat(){
       if(created&&screen==='inbox'&&current()===created&&studioPrivateChild(created)&&!$('#popup')?.open)$('#draft')?.focus({preventScroll:true});
     });
     act('studioPrivateCancel',()=>{if(typeof cancelPrivateSessionCreate==='function')return cancelPrivateSessionCreate()});
+    act('studioPrivateOutcomeDismiss',()=>{if(typeof private404OutcomeDismiss==='function')return private404OutcomeDismiss()});
     act('studioPrivateMain',()=>{const main=direct(c.ids[0]);if(main&&main!==c){enter(main);if(screen==='inbox'&&current()===main&&!$('#popup')?.open)$('#draft')?.focus({preventScroll:true})}});
   }
   act('topics',()=>topicsMenu(c));act('sum',()=>summarize(c));act('mode',()=>studioOpenMode(c));act('at',()=>studioOpenAnchored($('#at'),()=>mentions(c)));
@@ -609,7 +613,7 @@ function draw(c){
   let box=$('#timeline');
   if(!c.msgs.length){
     const child=studioPrivateChild(c),privateAccount=studioPrivateAccount(c),ready=!c.group&&linked.has(studioPrivateChatSlot(c));
-    const heroText=c.group?'发送时会为本轮成员检查独立的群聊页面。':ready?(child?'独立会话已接入，发送第一条消息吧。':'会话已接入，发送第一条消息吧。'):find(c.ids[0]).provider?'请先配置外部文字接口。':child?'此独立会话尚未接入，请核对其网页后接入。':'在 Muse 网页登录后，由你手动选择官网会话并接入主聊天。';
+    const heroText=c.group?'发送时会为本轮成员检查独立的群聊页面。':ready?(child?(typeof private403PendingAllocation==='function'&&private403PendingAllocation(c)?'独立侧聊已打开。首次实际发送文字后，官网会分配会话编号。':'独立会话已接入，发送第一条消息吧。'):'会话已接入，发送第一条消息吧。'):find(c.ids[0]).provider?'请先配置外部文字接口。':child?'此独立会话尚未接入，请核对其网页后接入。':'在 Muse 网页登录后，由你手动选择官网会话并接入主聊天。';
     box.innerHTML=`<div class="hero">${av(c)}<h2>${esc(studioPrivateTitle(c))}</h2><p>${heroText}</p>
     ${btn('first',lockedGroup(c)?'添加群成员':c.group?'接入群成员':ready?'写消息':find(c.ids[0]).provider?'配置接口':child?'查看 / 接入本会话':privateAccount?'打开网页并手动接入':'打开 Muse 登录页',null,'primary')}</div>`;
     act('first',()=>lockedGroup(c)?groupEditor(c):ready?$('#draft').focus():privateAccount&&typeof privateSessionBusy==='function'&&privateSessionBusy()?notice('请先完成或取消当前新建会话操作。'):connect(c))
@@ -625,6 +629,7 @@ async function home(){
  await loadProviders();appearance();activeId=firstVisible();
  if(current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
  await write();navigate('inbox');studioInstallGestures();studioInstallAnchors();
+ if(typeof private404OutcomeRefresh==='function')private404OutcomeRefresh();
  studioDrawerInstall();
  window.addEventListener('resize',()=>{studioDraftSize($('#draft'));studioPlacePopup()});
   if(typeof matchMedia==='function')matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',studioReduceActiveMotion);

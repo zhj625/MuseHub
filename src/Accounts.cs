@@ -59,7 +59,7 @@ partial class Hub {
     if(v.Parent!=parent){v.Visible=false;parent.Controls.Add(v);}
     v.TabStop=tabStop;v.Visible=true;v.BringToFront();
   }
-  async Task<WebView2> OpenTab(string id,string account=null,bool background=false,string kind=null,bool preserveIdle=false){
+  async Task<WebView2> OpenTab(string id,string account=null,bool background=false,string kind=null,bool preserveIdle=false,bool directSide=false){
     if(tabs.ContainsKey(id)){
       if(account!=null&&owners[id]!=account)throw new Exception("会话账号不匹配。");
       if(kind!=null)Private3415RegisterKind(id,owners[id],kind,false);
@@ -78,10 +78,10 @@ partial class Hub {
       var w=view.CoreWebView2;
       LockBrowser(w);
       if(test&&quota347&&fixture)Quota347InstallFixture(view);
-      else if(fixture)w.SetVirtualHostNameToFolderMapping("fixture.example",Path.Combine(root,"tests"),CoreWebView2HostResourceAccessKind.DenyCors);
+      else if(fixture&&!directSide)w.SetVirtualHostNameToFolderMapping("fixture.example",Path.Combine(root,"tests"),CoreWebView2HostResourceAccessKind.DenyCors);
       w.NewWindowRequested+=async (s,e)=>{
         e.Handled=true;
-        if(fixture||!e.IsUserInitiated||!Allowed(e.Uri))return;
+        if(directSide&&private3415Run!=null&&private3415Run.Id==id||fixture||!e.IsUserInitiated||!Allowed(e.Uri))return;
         var hold=e.GetDeferral();
         var popup=new Form{Icon=this.Icon,Width=620,Height=760,StartPosition=FormStartPosition.CenterParent,Text="MuseHub 登录"};
         try{
@@ -96,7 +96,7 @@ partial class Hub {
         }catch{popup.Close();}finally{hold.Complete();}
       };
       Private3415RegisterKind(id,account,kind,true);owners[id]=account;tabs[id]=view;
-      WatchLogin(id,view);
+      WatchLogin(id,view,directSide);
       WebView2 idle;
       if(!preserveIdle&&idleProfiles.TryGetValue(account,out idle)){
         idleProfiles.Remove(account);idle.Dispose();

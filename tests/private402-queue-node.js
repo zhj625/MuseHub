@@ -15,17 +15,27 @@ function fixture(){
   drain:async()=>{for(let i=0;i<24;i++)await Promise.resolve()}
  });
  const run=s=>vm.runInContext(s,ctx);
- run("const uid=()=>crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();const linked=new Set();const uiNodes=Object.create(null);const $=s=>uiNodes[s]||null;const $$=()=>[];let docked='',batch=null,closingPages=false,freeing=false,quota342Pending=false,quota342QueueRunning=false,quota343Running=false,holdOwner='';function project32Migrate(){};function dispatch31Holding(id){return holdOwner===id};");
+ run("const uid=()=>crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();const linked=new Set();const uiNodes=Object.create(null);const $=s=>uiNodes[s]||null;const $$=()=>[];let mode='--private3415',docked='',batch=null,closingPages=false,freeing=false,quota342Pending=false,quota342QueueRunning=false,quota343Running=false,holdOwner='';function project32Migrate(){};function dispatch31Holding(id){return holdOwner===id};");
  // Load the real queue/transaction and real navigation cancellation hook.
- for(const file of ['messages','flow','delivery','privateSessions','ui'])run(source(file));
+ for(const file of ['messages','flow','delivery','private404Outcome','privateSessions','ui','removal'])run(source(file));
  run(`
- let notices=[],rpc=[],saves=[],refreshes=0,readyStatus='ready',dockVersion='1',deferReadiness=false,deferPrepare=false,prepareAck='ok',resolveReadiness=null,resolvePrepare=null,lastReady=null;
+ let notices=[],rpc=[],saves=[],refreshes=0,readyStatus='ready',dockVersion='1',deferReadiness=false,deferPrepare=false,prepareAck='ok',prepareSideType='',resolveReadiness=null,resolvePrepare=null,lastReady=null;
+ let beginFail=false,deferBegin=false,resolveBegin=null,stepFailReason='',directFailReason='',intentValue='0123456789abcdef0123456789abcdef',receipt={schema:1,phase:'none',outcome:'none',reason:'none',terminal:true,at:0,dismissed:false};
+ const receiptSet=(phase,outcome,reason,terminal=false)=>{receipt={schema:1,phase,outcome,reason,terminal,at:Date.now(),dismissed:false}};
  notice=s=>{notices.push(s);return false};
  update=()=>{refreshes++};
  enter=c=>{activeId=c.id;screen='inbox'};
  write=async()=>{saves.push(JSON.stringify(db));return true};
  async function call(op,args={}){
   rpc.push({op,...structuredClone(args)});
+  if(op==='private404OutcomeBegin'){assert.deepEqual(Object.keys(args),[]);if(deferBegin)await new Promise(r=>resolveBegin=r);if(beginFail)return {status:'unavailable'};receiptSet('intent','pending','requested');return {status:'ready',intent:intentValue}}
+  if(op==='private404OutcomeStep'){assert.deepEqual(Object.keys(args).sort(),['intent','phase','reason','status']);assert.equal(args.intent,intentValue);
+   if(args.reason===stepFailReason)return {status:'unavailable'};if(receipt.terminal&&args.phase==='cleanup')return {status:'ok'};
+   receiptSet(args.phase,args.status,args.reason,args.phase==='cleanup'||args.phase==='wait'&&args.status==='before-action');return {status:'ok'};
+  }
+  if(op==='private404OutcomeLatest')return structuredClone(receipt);
+  if(op==='private404OutcomeDismiss'){assert(receipt.terminal);receipt.dismissed=true;return {status:'ok'}}
+
   if(op==='privateSessionReadiness'){
    assert.equal(args.profile,a.id);assert.equal(typeof args.expectedDock,'string');
    if(deferReadiness)await new Promise(r=>resolveReadiness=r);
@@ -42,12 +52,15 @@ function fixture(){
    dockVersion=postVersion;
    if(deferPrepare)await new Promise(r=>resolvePrepare=r);
    const result={status:'ready',lease:'synthetic-lease',hasServerIdentity:false,dockEmpty:true,dockVersion:postVersion};
+   if(mode==='--direct404'){assert.equal(args.intent,intentValue);result.directLoad=true;result.directAttempted=true;result.privateSideNew=true;if(directFailReason){receiptSet('cleanup','open-possible',directFailReason,true);return {status:'blocked',phase:'possible-create',directLoad:true,directAttempted:true,message:'fixed blocked'}}receiptSet('verified-blank','open-possible','verified')}
+   if(prepareSideType==='side-new')result.privateSideNew=true;
+   if(prepareSideType==='contradictory'){result.privateSideNew=true;result.hasServerIdentity=true;}
    if(prepareAck==='missing')delete result.dockEmpty;
    if(prepareAck==='wrong-version')result.dockVersion=(BigInt(postVersion)+1n).toString();
    if(prepareAck==='not-empty')result.dockEmpty=false;
    return result
   }
-  if(op==='privateSessionCommit'){linked.add(args.id);opens.add(args.id);return {status:'bound'}}
+  if(op==='privateSessionCommit'){if(mode==='--direct404'){assert.equal(args.intent,intentValue);receiptSet('commit','bound','committed',true)}linked.add(args.id);opens.add(args.id);return {status:'bound'}}
   if(op==='privateSessionCancel'){linked.delete(args.id);opens.delete(args.id);return {status:'cancelled'}}
   throw Error('Unexpected host action '+op)
  }
@@ -216,6 +229,52 @@ async function execute(label,body){
  `);
  await execute('release without explicit New never creates',`
   jobs.set(main.id,{});await tick(250);jobs.delete(main.id);await tick(250);noCreate();assert(!private402Queued);assert.equal(rpc.length,0);
+ `);
+ await execute('4.0.3 verified side-new stays transient until exact allocated event; no DB schema change',`
+  prepareSideType='side-new'; const child=createdOnce(await startPrivateSession(a.id));
+  assert(private403PendingAllocation(child));assert(!private403PendingAllocation(main));assert(stateOf(child).includes('首次发送'));assert(stateOf(main)==='已接入');
+  assert(!Object.prototype.hasOwnProperty.call(child,'privateSideNew'));assert(!JSON.parse(saves[0]).chats.find(x=>x.id===child.id).privateSideNew);
+  globalThis.inspectStatus=()=>{};handleEvent({event:'privateSideAllocated',id:main.id,hasServerIdentity:true});assert(private403PendingAllocation(child));assert(!mainSlot.privateSideNew);
+  handleEvent({event:'privateSideAllocated',id:child.id,hasServerIdentity:false});assert(private403PendingAllocation(child));
+  handleEvent({event:'privateSideAllocated',id:child.id,hasServerIdentity:true});assert(!private403PendingAllocation(child));assert(stateOf(child)==='已接入');originalIntact();assert.equal(saves.length,1);
+ `);
+ await execute('4.0.3 side-new unbind clears transient status and never binds main',`
+  prepareSideType='side-new';const child=createdOnce(await startPrivateSession(a.id));globalThis.inspectStatus=()=>{};
+  linked.delete(child.id);handleEvent({event:'unbind',id:child.id});assert(!private403PendingAllocation(child));assert(stateOf(child)==='需重新接入');originalIntact();
+  handleEvent({event:'privateSideAllocated',id:child.id,hasServerIdentity:true});assert(!linked.has(child.id));assert(stateOf(child)==='需重新接入');originalIntact();
+ `);
+ await execute('4.0.3 pre-ID attachment and scheduled request preserve actual draft and file; no network',`
+  prepareSideType='side-new';const child=createdOnce(await startPrivateSession(a.id));
+  const file={key:'F',name:'synthetic.txt',size:3};child.attachment=file;child.draft='actual text';const before=JSON.stringify(child),n=rpc.length;
+  await sendDraft(child);assert.equal(JSON.stringify(child),before);assert.equal(child.attachment,file);assert.equal(rpc.length,n);assert.equal(saves.length,1);
+  assert.equal(await sendText(child,'actual scheduled text',{when:Date.now()+10000}),false);assert.equal(JSON.stringify(child),before);assert.equal(rpc.length,n);assert.equal(saves.length,1);originalIntact();
+ `);
+ await execute('4.0.3 inconsistent side-new and server identity does not persist or commit',`
+  prepareSideType='contradictory';assert.equal(await startPrivateSession(a.id),false);
+  assert.equal(calls('privateSessionPrepare').length,1);assert.equal(calls('privateSessionCommit').length,0);assert.equal(calls('privateSessionCancel').length,1);assert.equal(saves.length,0);assert.equal(db.chats.length,countBefore);originalIntact();
+ `);
+ await execute('4.0.4 durable begin failure prevents any route or local record',`
+  mode='--direct404';beginFail=true;assert.equal(await startPrivateSession(a.id),false);noCreate();assert.equal(calls('private404OutcomeBegin').length,1);assert(private404OutcomeMessage().includes('暂不可用'));
+ `);
+ await execute('4.0.4 direct open durable phases, same intent, persistent sanitized result and dismiss',`
+  mode='--direct404';const child=createdOnce(await startPrivateSession(a.id));assert(private403PendingAllocation(child));assert.equal(receipt.outcome,'bound');
+  assert.equal(rpc[0].op,'private404OutcomeBegin');assert.equal(calls('privateSessionPrepare')[0].intent,intentValue);assert.equal(calls('privateSessionCommit')[0].intent,intentValue);
+  assert.deepEqual(calls('private404OutcomeStep').map(x=>x.phase+':'+x.status),['wait:pending','save:open-possible','save:created-local','commit:created-local','cleanup:bound']);
+  assert(!JSON.stringify(receipt).includes(a.id)&&!JSON.stringify(receipt).includes(child.id)&&!JSON.stringify(receipt).includes(intentValue));
+  assert(private404OutcomeMessage().includes('已打开并保存'));await private404OutcomeDismiss();assert.equal(private404OutcomeMessage(),'');assert(receipt.dismissed);originalIntact();
+ `);
+ await execute('4.0.4 navigation away and back before durable begin returns never opens a side page',`
+  mode='--direct404';deferBegin=true;const pending=startPrivateSession(a.id);await drain();assert(private404Beginning&&resolveBegin);assert.equal(await startPrivateSession(a.id),false);
+  studioLeavePrivateCreation(peer.id,'inbox');activeId=peer.id;activeId=main.id;resolveBegin();assert.equal(await pending,false);noCreate();assert.equal(receipt.outcome,'before-action');assert.equal(receipt.reason,'changed');
+ `);
+ await execute('4.0.4 before-save receipt failure leaves original data and no local record',`
+  mode='--direct404';stepFailReason='saving';assert.equal(await startPrivateSession(a.id),false);assert.equal(calls('privateSessionPrepare').length,1);assert.equal(calls('privateSessionCommit').length,0);assert.equal(saves.length,0);assert.equal(db.chats.length,countBefore);originalIntact();assert.equal(receipt.outcome,'open-possible');
+ `);
+ await execute('4.0.4 after-save receipt failure preserves saved child but never commits or retries',`
+  mode='--direct404';stepFailReason='saved';assert.equal(await startPrivateSession(a.id),false);assert.equal(calls('privateSessionPrepare').length,1);assert.equal(calls('privateSessionCommit').length,0);assert.equal(saves.length,1);assert.equal(db.chats.length,countBefore+1);originalIntact();assert(receipt.terminal);
+ `);
+ await execute('4.0.4 native specific durable failure persists after toast; no repeated route',`
+  mode='--direct404';directFailReason='route-failed';assert.equal(await startPrivateSession(a.id),false);assert.equal(calls('privateSessionPrepare').length,1);assert.equal(calls('privateSessionCommit').length,0);assert.equal(saves.length,0);assert.equal(receipt.reason,'route-failed');assert(private404OutcomeMessage().includes('侧聊地址未确认'));assert(private404OutcomeMessage().includes('不会自动重试'));originalIntact();
  `);
  { // Exercise the real WebView message listener as well as the real observer.
   let listener,postCount=0;const eventContext=vm.createContext({crypto,assert,setTimeout,clearTimeout,document:{querySelector:()=>null,querySelectorAll:()=>[]},window:{chrome:{webview:{addEventListener:(type,cb)=>{assert.equal(type,'message');listener=cb},postMessage:()=>{postCount++}}}}});

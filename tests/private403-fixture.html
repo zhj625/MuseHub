@@ -1,0 +1,59 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Isolated 4.0.3 side-chat fixture</title>
+<style>body{margin:24px;color:#202330;background:#fff;font:16px system-ui}nav{display:flex;gap:12px;margin-bottom:16px}button{min-width:70px;min-height:42px;padding:10px}main{max-width:700px}textarea{width:340px;height:80px;display:block;margin:12px 0}</style>
+<nav id="controls"></nav><main><header id="sideheader"></header><section id="history" role="log"></section><div id="editor"></div><div id="sendbox"></div></main>
+<script>
+(()=>{"use strict";
+let scene='side403-normal',clicks=0,menuClicks=0,sends=0,created=0,editorGeneration=0;
+const controls=document.querySelector('#controls'),historyBoard=document.querySelector('#history'),editor=document.querySelector('#editor'),head=document.querySelector('#sideheader'),sendbox=document.querySelector('#sendbox');
+const perView=crypto.randomUUID();
+const setPath=p=>history.replaceState(null,'',p);
+function makeEditor(){const e=document.createElement('textarea');e.setAttribute('aria-label','Message Muse');e.setAttribute('data-testid','chat-composer');editor.replaceChildren(e);editorGeneration++;return e}
+function row(role,value){const e=document.createElement('article');e.setAttribute('data-message-id','fixture-'+role+'-'+crypto.randomUUID());e.setAttribute('data-message-author-role',role);e.innerText=value;historyBoard.append(e);return e}
+function button(label,action){const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);b.textContent=label;b.onclick=action;return b}
+function sendOnce(){
+ const e=editor.querySelector('textarea');const prompt=e?.value||'';if(!prompt)return;sends++;
+ if(scene==='side403-full-nav'){location.href='/private403-fixture.html';return}
+ if(scene==='side403-invalid-id'){setPath('/');return}
+ const code=(prompt.match(/RT([A-F0-9]{12})/)||[])[1]||'DEADDEADDEAD';
+ e.value='';const first=location.pathname==='/thread/new',reply=()=>row('assistant','RT'+code+'\nSYNTH_SIDE_REPLY\nEND'+code);
+ if(!first){row('user',prompt);reply();return}
+ if(scene==='side403-post-only'){setPath('/thread/'+perView);setTimeout(()=>{row('user',prompt);reply()},80);return}
+ // Model actual own row appearing while still /thread/new, before SPA allocation.
+ row('user',scene==='side403-no-marker'?'SYNTH_OTHER_PROMPT':prompt);
+ setTimeout(()=>setPath('/thread/'+perView),scene==='side403-delayed'?9000:80);
+ setTimeout(reply,scene==='side403-delayed'?12000:200);
+}
+function createClick(){
+ clicks++;created++;
+ if(scene==='side403-root-redirect'){setPath('/');historyBoard.replaceChildren();makeEditor();return}
+ setPath('/thread/new');head.textContent='新旁聊';head.setAttribute('data-testid','side-chat-header');
+ if(scene!=='side403-old-history')historyBoard.replaceChildren();
+ makeEditor();if(scene==='side403-draft')editor.querySelector('textarea').value='SYNTH_OLD_DRAFT';
+ controls.replaceChildren();sendbox.replaceChildren(button('Send',sendOnce));
+}
+function compose(){const b=button('New side chat',createClick);b.setAttribute('data-testid','hatch-chat-compose');return b}
+function configure(name){
+ scene=String(name||'side403-normal');clicks=menuClicks=sends=created=editorGeneration=0;
+ setPath('/');head.textContent='';head.removeAttribute('data-testid');controls.replaceChildren();historyBoard.replaceChildren();editor.replaceChildren();sendbox.replaceChildren();
+ row('assistant','SYNTH_MAIN_ONLY');makeEditor();
+ if(scene==='side403-menu'){
+   const b=button('Open chat switcher',()=>{menuClicks++;controls.append(compose())});
+   b.setAttribute('data-testid','hatch-chat-switcher-trigger');controls.append(b);
+ }else {controls.append(compose());if(scene==='side403-ambiguous')controls.append(compose())}
+}
+function configureDirect(name){
+ scene=name==='direct404-post-only'?'side403-post-only':name==='direct404-delayed'?'side403-delayed':name;
+ clicks=menuClicks=sends=created=editorGeneration=0;
+ head.textContent='新旁聊';head.setAttribute('data-testid','side-chat-header');controls.replaceChildren();historyBoard.replaceChildren();makeEditor();sendbox.replaceChildren(button('Send',sendOnce));
+ if(name==='direct404-root-redirect')setTimeout(()=>setPath('/'),100);
+ if(name==='direct404-old-history')row('assistant','SYNTH_OLD_HISTORY');
+ if(name==='direct404-late-history')setTimeout(()=>row('assistant','SYNTH_LATE_HISTORY'),5000);
+ if(name==='direct404-draft')editor.querySelector('textarea').value='SYNTH_OLD_DRAFT';
+ if(name==='direct404-ambiguous'){const extra=editor.querySelector('textarea').cloneNode();editor.append(extra)}
+ if(name==='direct404-hydrate'){let loading=document.createElement('div');loading.setAttribute('aria-busy','true');loading.textContent='Loading';loading.style.cssText='width:80px;height:40px';document.querySelector('main').append(loading);setTimeout(()=>loading.remove(),5000)}
+}
+window.private3415Fixture=configure;
+window.private3415Inspect=()=>({clicks,menuClicks,sends,created,editorGeneration,hasHistory:!!historyBoard.firstElementChild,hasDraft:!!editor.querySelector('textarea')?.value,pathIsSideNew:location.pathname==='/thread/new',pathIsSideId:/^\/thread\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(location.pathname)});
+configure('side403-normal');
+})();
+</script></html>

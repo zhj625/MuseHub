@@ -17,13 +17,23 @@ partial class Hub {
     return output;
   }
   readonly Dictionary<string,string> awaitingReply=new Dictionary<string,string>();
-  async Task CheckDestination(string id,bool sending=false){
+  async Task CheckDestination(string id,bool sending=false,bool manual=false){
     if(!tabs.ContainsKey(id))throw new Exception("请先打开对应网页。");
     var view=tabs[id];var url=new Uri(view.CoreWebView2.Source);
+    Private403Binding side;private403Bindings.TryGetValue(id,out side);
+    if(!manual&&side!=null&&(!Private403NativeCurrent(side)||!side.Allocated&&side.Attempted))throw new Exception("独立侧聊尚未确认，请手动核对，不会自动重发。");
     foreach(string other in new List<string>(tokens.Keys)){
       if(other==id||!tabs.ContainsKey(other)||owners[other]!=owners[id])continue;
       var sibling=tabs[other];var existing=new Uri(sibling.CoreWebView2.Source);
-      if(existing.GetLeftPart(UriPartial.Path)!=url.GetLeftPart(UriPartial.Path)||existing.Query!=url.Query)continue;
+      if(Private403SameIdentity(url.AbsoluteUri,existing.AbsoluteUri))throw new Exception("此独立侧聊地址已在另一会话使用，已停止发送。");
+      bool bothSideNew=Private403NewRoute(url.AbsoluteUri)&&Private403NewRoute(existing.AbsoluteUri);
+      if(!bothSideNew&&(existing.GetLeftPart(UriPartial.Path)!=url.GetLeftPart(UriPartial.Path)||existing.Query!=url.Query))continue;
+      if(Private403NewRoute(url.AbsoluteUri)||Private403NewRoute(existing.AbsoluteUri)){
+        string peerToken;
+        if(manual||side==null||side.Attempted||side.Allocated||!Private403NativeCurrent(side)||!tokens.TryGetValue(other,out peerToken)||view==sibling||!await Private403PeerProof(other,peerToken)||!Private403NativeCurrent(side)||view.CoreWebView2.Source!=url.AbsoluteUri||sibling.CoreWebView2.Source!=existing.AbsoluteUri)
+          throw new Exception("未能确认两个独立空白侧聊，请手动核对。");
+        continue;
+      }
       // Never share a controller or a conversation URL. A pair of clean
       // landing pages may have the same URL until the first question.
       string t,peer;
@@ -74,11 +84,11 @@ partial class Hub {
     long version=openVersion;int step=st.Step;string source=view.CoreWebView2.Source;
     Func<bool> same=()=>Current(st)&&tabs.ContainsKey(id)&&tabs[id]==view&&owners.ContainsKey(id)&&owners[id]==owner&&
       st.Step==step&&view.CoreWebView2.Source==source&&(fixtureSetup||openVersion==version&&shown==id&&pane.Visible&&view.Visible);
-    await CheckDestination(id);if(!same())throw new Exception("页面已变化，请重新手动确认。");
+    await CheckDestination(id,false,true);if(!same())throw new Exception("页面已变化，请重新手动确认。");
     string token=Guid.NewGuid().ToString("N");
     await PageAction(id,"bind",new{token=token});
     if(!same()){InvalidateBinding(id);throw new Exception("页面已变化，请重新手动确认。");}
-    tokens[id]=token;Private3415RecordBinding(id);Emit(new{@event="bind",id=id});return true;
+    tokens[id]=token;private403Bindings.Remove(id);Private3415RecordBinding(id);Emit(new{@event="bind",id=id});return true;
     }finally{private402BindingOperations--;}
   }
   partial void Relay(){
@@ -89,6 +99,7 @@ partial class Hub {
       if(!Regex.IsMatch(code,@"\A[A-F0-9]{12}\z")||!owners.ContainsKey(id)||owners[id]!=Str(a,"profile"))
         throw new Exception("请打开原成员的聊天页，再找回回复。");
       string token;tokens.TryGetValue(id,out token);
+      Private403Binding tracked;if(private403Bindings.TryGetValue(id,out tracked))return await Private403ReadAllocated(tracked,code);
       return await PageAction(id,"read",new{token=token,code=code});
     };
     handlers["page"]=async a=>{
@@ -98,13 +109,27 @@ partial class Hub {
       bool active=awaitingReply.TryGetValue(id,out turn)&&turn==code;
       if(!Regex.IsMatch(op,"^(check|fill|send|ack|read|fileReady)$")||(receipt&&!active))throw new Exception("当前回合已结束。");
       if(!tokens.TryGetValue(id,out token)&&!receipt)throw new Exception("请在网页点击输入框并接入对话。");
-      if(!receipt)await CheckDestination(id,op=="send");
-      if(op=="ack"&&token==null)return new{cleared=true};
       if(prompt.Length>35000)throw new Exception("发言太长，请缩短共享资料。");
       if(op!="check"&&op!="fileReady"&&!Regex.IsMatch(code,"^[A-F0-9]{12}$"))throw new Exception("无效的回合。");
+      Private403Binding side;private403Bindings.TryGetValue(id,out side);
+      if(side!=null&&op=="ack"&&(!side.Allocated||side.Invalid||side.FirstTurn==code)){
+        // Read-only outgoing evidence; a long assistant reply is not a failure.
+        Obj ack=null;try{ack=await Private403Acknowledge(side,code);}catch{}
+        if(ack!=null&&ack.ContainsKey("cleared")&&true.Equals(ack["cleared"]))return ack;
+        side.Invalid=true;InvalidateBinding(id);if(active)awaitingReply.Remove(id);return new{cleared=false};
+      }
+      if(!receipt)await CheckDestination(id,op=="send");
+      if(op=="ack"&&token==null)return new{cleared=true};
+      if(side!=null&&!side.Allocated&&!receipt){
+        if(op!="check"&&op!="fill"&&op!="send")throw new Exception("请先发送一条纯文字消息确认此独立侧聊，再使用附件。");
+        await Private403FirstProof(side,op,code,prompt);
+        if(op=="send"){side.Attempted=true;side.FirstTurn=code;}
+      }
       if(op=="send")awaitingReply[id]=code;
-      var result=await PageAction(id,op,new{token=token,prompt=prompt,code=code});
-      if(op=="read"&&result.ContainsKey("text")&&awaitingReply.TryGetValue(id,out turn)&&turn==code)awaitingReply.Remove(id);
+      Obj result;
+      try{result=side!=null&&op=="read"?await Private403ReadAllocated(side,code):await PageAction(id,op,new{token=token,prompt=prompt,code=code});}
+      catch{if(side!=null&&(op=="read"||op=="send")){side.Invalid=true;InvalidateBinding(id);}throw;}
+      if(side!=null&&!Private403NativeCurrent(side)){side.Invalid=true;InvalidateBinding(id);throw new Exception("侧聊页面已经变化，请手动核对；不会自动重发。");}      if(op=="read"&&result.ContainsKey("text")&&awaitingReply.TryGetValue(id,out turn)&&turn==code)awaitingReply.Remove(id);
       return result;
     };
   }

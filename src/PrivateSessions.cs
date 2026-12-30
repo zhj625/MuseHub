@@ -23,7 +23,7 @@ partial class Hub {
     public LoginState Visit;
     public int BeforeStep,ReadyStep,PreflightPolls;
     public ulong BeforeNav,ReadyNav;
-    public bool Cancelled,Ready,ClickAcknowledged,ActivationUncertain,Handed;
+    public bool Cancelled,Ready,ClickAcknowledged,ActivationUncertain,Handed,Side403,Direct404,DirectAttempted,DirectNavStarted,DirectRouteChanged; public ulong DirectNavId; public string DirectSource,Intent,DirectFailure;
     public Task Cleanup;
     public DateTime Deadline;
   }
@@ -104,7 +104,7 @@ partial class Hub {
   }
   bool Private3415Ready(Private3415Run r){
     return Private3415Current(r)&&r.Ready&&r.Visit.Step==r.ReadyStep&&r.Visit.Latest==r.ReadyNav&&
-      r.View.CoreWebView2.Source==r.ReadySource&&r.Visit.Area=="editor"&&!r.Visit.Initial;
+      r.View.CoreWebView2.Source==r.ReadySource&&r.Visit.Area=="editor"&&!r.Visit.Initial&&(!r.Side403||Private403NewRoute(r.ReadySource)&&r.Visit.ValidDocument&&r.Visit.Completed);
   }
   object Private3415Status(string status,string message){return new{status=status,message=message};}
   // Normalize only fixed local categories; never forward page-controlled strings.
@@ -114,7 +114,7 @@ partial class Hub {
       case "verification-visible":case "login-visible":case "modal-visible":case "draft-or-attachment":
       case "editor-ambiguous":case "new-control-ambiguous":case "menu-ambiguous":case "document-loading":case "page-busy":
       case "editor-unrecognized":case "editor-missing":case "new-control-missing":case "view-changed":
-      case "lease-busy":case "direct-ready":case "menu-ready":return reason;
+      case "lease-busy":case "direct-ready":case "menu-ready":case "history-present":case "blank-unverified":return reason;
       default:return "";
     }
   }
@@ -153,7 +153,7 @@ partial class Hub {
   async Task<Obj> Private3415WaitPreflight(Private3415Run r,bool menu){
     // Read-only polling with an absolute budget. No click, no menu retry, no
     // browser navigation; reserve time for proof within the original lease.
-    var until=DateTime.UtcNow.AddMilliseconds(test?2200:3500);
+    var until=DateTime.UtcNow.AddMilliseconds(test?2200:r.Side403?(menu?8000:22000):3500);
     var reserve=r.Deadline.AddSeconds(-6);if(reserve<until)until=reserve;
     Obj last=new Obj{{"status","waiting"},{"reason","document-loading"}};
     bool first=true;
@@ -162,7 +162,7 @@ partial class Hub {
       if(!Private3415Current(r)||r.Visit.Area!="editor"||r.Visit.Initial||
          (menu&&(r.Visit.Step!=r.BeforeStep||r.View.CoreWebView2.Source!=r.BeforeSource)))
         return new Obj{{"status","blocked"},{"reason","view-changed"}};
-      r.PreflightPolls++;last=await PageAction(r.Id,menu?"private3415MenuPreflight":"private3415Preflight",new{lease=r.Lease});
+      r.PreflightPolls++;last=await PageAction(r.Id,r.Side403?(menu?"private403SideMenuPreflight":"private403SidePreflight"):(menu?"private3415MenuPreflight":"private3415Preflight"),new{lease=r.Lease});
       if(!Private3415Current(r)||r.Visit.Area!="editor"||r.Visit.Initial||
          (menu&&(r.Visit.Step!=r.BeforeStep||r.View.CoreWebView2.Source!=r.BeforeSource)))
         return new Obj{{"status","blocked"},{"reason","view-changed"}};
@@ -187,12 +187,14 @@ partial class Hub {
       if(other==r.Id||!tabs.ContainsKey(other)||!owners.ContainsKey(other)||owners[other]!=r.Account)continue;
       var v=tabs[other];if(v==r.View||v.IsDisposed||v.CoreWebView2==null)return false;
       string otherSource=v.CoreWebView2.Source,otherToken=tokens[other];
-      if(!Private3415SamePath(source,otherSource))continue;
+      if(r.Side403&&Private403SameIdentity(source,otherSource))return false;
+      if(!Private3415SamePath(source,otherSource)&&!(r.Side403&&Private403NewRoute(source)&&Private403NewRoute(otherSource)))continue;
       // A duplicate permanent URL is never a new session. Separate fresh roots
       // may coexist, but inspect only the peer's structural native marker; no
       // peer input values or discussion text are read for this creation.
-      if(!Private3415Root(source)||!Private3415Root(otherSource))return false;
-      Obj peer;try{peer=await PageAction(other,"private3415Peer",new{token=otherToken});}catch{return false;}
+      if(r.Side403){if(!Private403NewRoute(source)||!Private403NewRoute(otherSource)||!await Private403PeerProof(other,otherToken))return false;}
+      else if(!Private3415Root(source)||!Private3415Root(otherSource))return false;
+      Obj peer;try{peer=r.Side403?new Obj{{"ok",true}}:await PageAction(other,"private3415Peer",new{token=otherToken});}catch{return false;}
       if(!Private3415Current(r)||r.View.CoreWebView2.Source!=source||!tabs.ContainsKey(other)||tabs[other]!=v||
          !tokens.ContainsKey(other)||tokens[other]!=otherToken||v.CoreWebView2.Source!=otherSource||
          !peer.ContainsKey("ok")||!true.Equals(peer["ok"]))return false;
@@ -213,6 +215,7 @@ partial class Hub {
     result["owner"]=owner;result["viewExists"]=exists;result["bound"]=tokens.ContainsKey(id);result["hasToken"]=tokens.ContainsKey(id);
     result["distinctFromMain"]=distinct;result["viewGeneration"]=private3415ViewOrdinals.ContainsKey(id)?private3415ViewOrdinals[id]:0;
     result["bindingVersion"]=private3415TokenOrdinals.ContainsKey(id)?private3415TokenOrdinals[id]:0;
+    Private403Binding side;if(private403Bindings.TryGetValue(id,out side)){result["privateSideNew"]=!side.Allocated;result["sideAllocated"]=side.Allocated;result["sideAttempted"]=side.Attempted;result["sideInvalid"]=side.Invalid;}
     if(id==private3415LastId)result["lastAttempt"]=true;
     return result;
   }
@@ -221,7 +224,7 @@ partial class Hub {
     if(r.Cleanup!=null)return r.Cleanup;
     r.Cancelled=true;return r.Cleanup=Private3415CleanupCore(r);
   }
-  async Task Private3415CleanupCore(Private3415Run r){
+  async Task Private3415CleanupCore(Private3415Run r){ if(r.Direct404&&r.View!=null&&!r.View.IsDisposed&&r.View.CoreWebView2!=null&&Private403NewRoute(r.View.CoreWebView2.Source)){try{var releasing=PageAction(r.Id,"private404DirectRelease",new{lease=r.Lease});if(await Task.WhenAny(releasing,Task.Delay(1200))==releasing)await releasing;}catch{}}
     if(private3415&&fixture&&tabs.ContainsKey(r.Id)){
       try{private3415FixtureReceipts[r.Id]=await Private3415FixtureInspectCore(r.Id);}catch{}
     }
@@ -231,14 +234,14 @@ partial class Hub {
       // existing last-controller retention semantics. Never release main/peer.
       InvalidateBinding(r.Id);awaitingReply.Remove(r.Id);visits.Remove(r.Id);tabs.Remove(r.Id);owners.Remove(r.Id);
       try{
-        if(owners.ContainsValue(owner)||idleProfiles.ContainsKey(owner))v.Dispose();
+        if(r.Direct404||owners.ContainsValue(owner)||idleProfiles.ContainsKey(owner))v.Dispose();
         else{v.Visible=false;idleProfiles[owner]=v;try{v.CoreWebView2.Navigate("about:blank");}catch{idleProfiles.Remove(owner);v.Dispose();}}
       }catch{}
     }
-    if(private3415Run==r)private3415Run=null;
+    if(r.Direct404&&Private404OutcomeValid(r.Intent))Private404OutcomeRecord(r.Intent,"cleanup",r.DirectAttempted?"open-possible":"before-action",r.DirectFailure??(r.Handed?"commit-failed":"cancelled"),true); if(private3415Run==r)private3415Run=null;
   }
   async Task<object> PrivateSessionPrepare3415(Obj a){
-    var id=Key(a);var account=Str(a,"profile");
+    var id=Key(a);var account=Str(a,"profile"); bool directPath=!test||direct404; string intent=Str(a,"intent"); if(directPath&&!Private404OutcomeValid(intent))return new{status="invalid",reason="invalid",phase="before-create",directLoad=true,directAttempted=false};
     if(!Private3415Id(account)||id==account||tabs.ContainsKey(id)||tokens.ContainsKey(id)||private3415Owners.ContainsKey(id))
       return Private3415PrepareFailure("invalid",false);
     if(!a.ContainsKey("dockVersion")||!(a["dockVersion"] is string)||Str(a,"dockVersion")!=Private402DockVersion())
@@ -251,9 +254,9 @@ partial class Hub {
     // No await between this CAS, the hide acknowledgement and the new-run snapshot.
     if(shown!="")ClosePane();
     if(shown!=""||pane.Visible)return Private3415PrepareFailure("blocked",false,"view-changed");
-    var r=new Private3415Run{Id=id,Account=account,Lease=Guid.NewGuid().ToString("N"),ShownAt=shown,Version=openVersion,Deadline=DateTime.UtcNow.AddSeconds(26)};
+    var r=new Private3415Run{Id=id,Account=account,Lease=Guid.NewGuid().ToString("N"),ShownAt=shown,Version=openVersion,Deadline=DateTime.UtcNow.AddSeconds(!test||private403||direct404?60:26),Side403=!test||private403||direct404,Direct404=directPath,Intent=intent};
     private3415Run=r;
-    object result=await PrivateSessionPrepareCore3415(r);
+    object result=r.Direct404?await Private404Prepare(r):await PrivateSessionPrepareCore3415(r);
     if(!r.Handed)await Private3415Cleanup(r);
     return result;
   }
@@ -266,7 +269,7 @@ partial class Hub {
       if(!Private3415Basic(r)){failure="cancelled";return Private3415PrepareFailure(failure,false);}
       if(private3415&&fixture){
         private3415LastId=id;string scene=private3415NextScene;
-        r.View.CoreWebView2.Navigate("https://fixture.example/private3415-fixture.html");
+        r.View.CoreWebView2.Navigate(r.Side403?"https://fixture.example/private403-fixture.html":"https://fixture.example/private3415-fixture.html");
         bool fixtureReady=false;
         for(int i=0;i<40&&Private3415Basic(r);i++){
           await Task.Delay(100);
@@ -295,7 +298,7 @@ partial class Hub {
       // Snapshot immediately before the one potentially mutating action.
       r.BeforeSource=r.View.CoreWebView2.Source;r.BeforeStep=r.Visit.Step;r.BeforeNav=r.Visit.Latest;
       r.ActivationUncertain=true;
-      var first=await PageAction(id,"private3415Begin",new{lease=r.Lease});
+      var first=await PageAction(id,r.Side403?"private403SideBegin":"private3415Begin",new{lease=r.Lease});
       status=Str(first,"status");reason=Private3415SafeReason(first);
       if(status=="clicked")r.ClickAcknowledged=true;
       else if(Private3415NoCreateStatus(status))r.ActivationUncertain=false;
@@ -309,7 +312,7 @@ partial class Hub {
         if(DateTime.UtcNow>=r.Deadline.AddSeconds(-6))return Private3415PrepareFailure("missing",false,"document-loading");
         if(r.Visit.Step!=r.BeforeStep||r.View.CoreWebView2.Source!=r.BeforeSource)return Private3415PrepareFailure("blocked",false,"view-changed");
         r.ActivationUncertain=true;
-        var choose=await PageAction(id,"private3415Choose",new{lease=r.Lease});
+        var choose=await PageAction(id,r.Side403?"private403SideChoose":"private3415Choose",new{lease=r.Lease});
         status=Str(choose,"status");reason=Private3415SafeReason(choose);
         if(status=="clicked")r.ClickAcknowledged=true;
         else if(Private3415NoCreateStatus(status))r.ActivationUncertain=false;
@@ -324,12 +327,12 @@ partial class Hub {
         await Task.Delay(test?50:120);
         if(!Private3415Current(r))continue;
         if(r.Visit.Area=="form"){failure="login";break;}
-        string proofAction="private3415Check";
+        string proofAction=r.Side403?"private403SideCheck":"private3415Check";
         // Acknowledged click plus a distinct completed native document
         // navigation in this inaccessible background view; never trust an
         // unchanged document/URL or a mere empty editor.
         if(r.Visit.Step!=r.BeforeStep&&r.Visit.Latest!=r.BeforeNav&&r.Visit.ValidDocument&&r.Visit.Area=="editor"&&
-           r.View.CoreWebView2.Source!=r.BeforeSource)proofAction="private3415NewDocument";
+           r.View.CoreWebView2.Source!=r.BeforeSource)proofAction=r.Side403?"private403SideNewDocument":"private3415NewDocument";
         try{proof=await PageAction(id,proofAction,new{lease=r.Lease});}catch{continue;}
         if(!Private3415Current(r))continue;
         status=Str(proof,"status");
@@ -337,12 +340,13 @@ partial class Hub {
         if(status=="blocked"||status=="changed"||status=="cancelled"){failure=status;break;}
         proof=null;
       }
-      if(!Private3415Current(r)||proof==null||Str(proof,"status")!="ready"){
+      if(!Private3415Current(r)||proof==null||Str(proof,"status")!="ready"||r.Side403&&(!Private403NewRoute(r.View.CoreWebView2.Source)||!proof.ContainsKey("sideNew")||!true.Equals(proof["sideNew"])||!proof.ContainsKey("hasServerIdentity")||!false.Equals(proof["hasServerIdentity"]))){
         if(!Private3415Basic(r))failure="cancelled";return Private3415PrepareFailure(failure,true);
       }
       r.Ready=true;r.ReadyStep=r.Visit.Step;r.ReadyNav=r.Visit.Latest;r.ReadySource=r.View.CoreWebView2.Source;
       if(!Private3415Ready(r)||!await Private3415Distinct(r)||!Private3415Ready(r)){failure="unknown";return Private3415PrepareFailure(failure,true);}
       r.Handed=true;Private3415ExpirePrepared(r);
+      if(r.Side403)return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=false,privateSideNew=true,dockEmpty=true,dockVersion=Private402DockVersion(),preflightPolls=r.PreflightPolls};
       if(private3415&&fixture)return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"]),dockEmpty=true,dockVersion=Private402DockVersion(),preflightPolls=r.PreflightPolls};
       return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"]),dockEmpty=true,dockVersion=Private402DockVersion()};
     }catch{
@@ -358,7 +362,7 @@ partial class Hub {
   }
   async Task<object> PrivateSessionCommit3415(Obj a){
     var id=Key(a);var owner=Str(a,"profile");var nonce=Str(a,"lease");var r=private3415Run;
-    if(r==null||r.Id!=id||r.Account!=owner||r.Lease!=nonce)return Private3415Status("cancelled",Private3415FailureMessage("cancelled",true));
+    if(r==null||r.Id!=id||r.Account!=owner||r.Lease!=nonce||r.Direct404&&(Str(a,"intent")!=r.Intent||!Private404OutcomeValid(r.Intent)))return Private3415Status("cancelled",Private3415FailureMessage("cancelled",true));
     object result=await PrivateSessionCommitCore3415(r);
     if(private3415Run==r)await Private3415Cleanup(r);
     return result;
@@ -368,9 +372,10 @@ partial class Hub {
     try{
       if(!Private3415Ready(r)||!await Private3415Distinct(r)||!Private3415Ready(r))return Private3415Status("changed",Private3415FailureMessage("unknown",true));
       var token=Guid.NewGuid().ToString("N");
-      var proof=await PageAction(id,"private3415Bind",new{lease=r.Lease,token=token});
-      if(Str(proof,"status")!="bound"||!Private3415Ready(r))return Private3415Status("changed",Private3415FailureMessage("unknown",true));
-      tokens[id]=token;Private3415RecordBinding(id);private3415Run=null;
+      if(r.Direct404&&!Private404OutcomeRecord(r.Intent,"commit","created-local","committing",false)){r.DirectFailure="receipt-write-failed";return Private3415Status("changed","新侧聊的本地保存尚未通过核验，已停止接入。");} var proof=await PageAction(id,r.Direct404?"private404DirectBind":r.Side403?"private403SideBind":"private3415Bind",new{lease=r.Lease,token=token});
+      if(Str(proof,"status")!="bound"||!Private3415Ready(r)||r.Side403&&(!proof.ContainsKey("sideNew")||!true.Equals(proof["sideNew"])||!proof.ContainsKey("hasServerIdentity")||!false.Equals(proof["hasServerIdentity"])))return Private3415Status("changed",Private3415FailureMessage("unknown",true));
+      if(r.Direct404&&(!proof.ContainsKey("directLoad")||!true.Equals(proof["directLoad"])||!Private404OutcomeValid(r.Intent)))return Private3415Status("changed","无法确认新侧聊接入，请保留已有本地记录。"); tokens[id]=token;Private3415RecordBinding(id);if(r.Side403)Private403Remember(r,token);if(r.Direct404&&!Private404OutcomeRecord(r.Intent,"commit","bound","committed",true)){Private403Invalidate(id);InvalidateBinding(id);r.DirectFailure="receipt-write-failed";return Private3415Status("unknown","新侧聊接入回执未能保存；请保留已有本地记录，不要重复新建。");}private3415Run=null; if(r.Direct404)MonitorLogin(r.Visit);
+      if(r.Side403){Emit(new{@event="bind",id=id,automatic=true,privateSessionCreated=true,privateSideNew=true});return new{status="bound",hasServerIdentity=false,privateSideNew=true,directLoad=r.Direct404};}
       Emit(new{@event="bind",id=id,automatic=true,privateSessionCreated=true});
       return new{status="bound",hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"])};
     }catch{return Private3415Status("unknown",Private3415FailureMessage("unknown",true));}
@@ -384,7 +389,7 @@ partial class Hub {
     if(r.Handed)await Private3415Cleanup(r);
     return new{status="cancelled"};
   }
-  void InstallPrivateSessions3415(){
+  void InstallPrivateSessions3415(){ Private404OutcomeInstall();
     handlers["privateSessionReadiness"]=a=>Task.FromResult<object>(Private402ReadinessResult(a));
     handlers["privateSessionPrepare"]=PrivateSessionPrepare3415;
     handlers["privateSessionCommit"]=PrivateSessionCommit3415;
@@ -402,7 +407,7 @@ partial class Hub {
         };
         handlers["private3415Fixture"]=a=>{
           string scene=Str(a,"scene");
-          if(!Regex.IsMatch(scene,@"\A(normal|blank|normal-blank|same-editor|same-identity|old-history|old-draft|challenge-after|login-after|ambiguous-editor|blank-no-change|never|timeout|delayed|slow|missing|ambiguous|disabled|hidden|initial-draft|login|challenge|history-label|preflight-busy|preflight-busy-ready|preflight-control-ready|preflight-menu-delayed|preflight-modal|preflight-modal-busy|preflight-draft-busy|preflight-ambiguous-editor|preflight-missing-editor|preflight-unrecognized-editor)\z"))throw new Exception("Unknown synthetic private chat fixture.");
+          if(!Regex.IsMatch(scene,@"\A(normal|blank|normal-blank|same-editor|same-identity|old-history|old-draft|challenge-after|login-after|ambiguous-editor|blank-no-change|never|timeout|delayed|slow|missing|ambiguous|disabled|hidden|initial-draft|login|challenge|history-label|preflight-busy|preflight-busy-ready|preflight-control-ready|preflight-menu-delayed|preflight-modal|preflight-modal-busy|preflight-draft-busy|preflight-ambiguous-editor|preflight-missing-editor|preflight-unrecognized-editor|side403-normal|side403-menu|side403-root-redirect|side403-old-history|side403-draft|side403-ambiguous|side403-invalid-id|side403-no-marker|side403-full-nav|side403-post-only|side403-delayed|direct404-normal|direct404-hydrate|direct404-root-redirect|direct404-old-history|direct404-late-history|direct404-draft|direct404-ambiguous|direct404-post-only|direct404-delayed)\z"))throw new Exception("Unknown synthetic private chat fixture.");
           if(private3415Run!=null)throw new Exception("Synthetic creation in progress.");private3415NextScene=scene;return Task.FromResult<object>(true);
         };
         handlers["private3415Inspect"]=async a=>{string id=Str(a,"id");if(String.IsNullOrEmpty(id))id=private3415LastId;if(!Private3415Id(id))throw new Exception("Unknown synthetic slot.");return await Private3415FixtureInspectCore(id);};

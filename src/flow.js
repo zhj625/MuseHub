@@ -68,8 +68,9 @@ function onDispatch31Idle(){if(!flowBusy31())call('busy',{value:'0'}).catch(()=>
 function handleEvent(m){
   const state=slots.get(m.id);
   if(state){
-    if(m.event==='bind'){state.status='已接入';state.used=Date.now();if(!m.automatic)notice('当前聊天已接入')}
-    if(m.event==='unbind')state.status='需重新接入';
+    if(m.event==='bind'){if(m.privateSideNew===true&&typeof isPrivateSession==='function'&&isPrivateSession(byId(m.id)))state.privateSideNew=true;else if(state.privateSideNew===true)delete state.privateSideNew;state.status=state.privateSideNew?'独立侧聊已打开 · 首次发送后确认编号':'已接入';state.used=Date.now();if(!m.automatic)notice('当前聊天已接入')}
+    if(m.event==='privateSideAllocated'&&m.hasServerIdentity===true&&state.privateSideNew===true&&linked.has(m.id)&&typeof isPrivateSession==='function'&&isPrivateSession(byId(m.id))){delete state.privateSideNew;state.status='已接入'}
+    if(m.event==='unbind'){if(state.privateSideNew===true)delete state.privateSideNew;state.status='需重新接入';}
     if(m.event==='web')state.status=m.status;
     inspectStatus(m,state);
   }
@@ -282,6 +283,11 @@ async function sendDraft(c){
 }
 async function sendText(c,text,opts={}){
   if(closingPages)return false;
+  // No artificial attachment-only prompt or scheduled first send may allocate a side chat.
+  // Return before creating the local send record, so the actual draft/file stays intact.
+  if(typeof private403PendingAllocation==='function'&&private403PendingAllocation(c)&&(opts.attachment||opts.when)){
+    notice('此独立侧聊尚未分配官网会话编号。请先发送一条不含附件的实际文字；本次文字和附件均保留，编号确认后可以正常发送附件或定时消息。');return false;
+  }
   if(typeof privateSessionBusy==='function'&&privateSessionBusy()&&c.ids.includes(privateSessionPending.accountId)){notice('该账号正在新建独立会话，请稍候或取消。草稿仍保留。');return false}
   if(jobs.has(c.id)||preparing.has(c.id)||checking.has(c.id)){notice('该会话有任务进行中');return false}
   if(lockedGroup(c)){notice('请先添加群成员。');return false}

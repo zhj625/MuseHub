@@ -1,4 +1,4 @@
-# MuseHub 4.0.2 开发与测试
+# MuseHub 4.0.4 开发与测试
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 
@@ -154,3 +154,15 @@ accountScope3416-node.js 直接验证真实账户筛选/选择函数；--ui3416 
 - 公开构建与私版生产源一致；合成测试不调用真实官网或使用真实账号，不保证当前官网控件兼容。旧七张截图来自 4.0.0 的实际合成界面，保持原样，不冒称新截图。
 
 - Private: 7 Windows + 26 Node; Public: 6 Windows + 3 Node, including 43 deterministic queued scenarios. Both local portable archives verified; GitHub source only.
+
+### 4.0.4 独立空白侧聊正常入口
+
+- 独立新建改为在该账号的独立网页槽打开已观察到的官网正常空白侧聊地址 `/thread/new`，不点击旧主聊天的切换控件；严格确认同源地址、空白编辑器、无既有历史/草稿及网页槽身份，不回退主聊天、不盲猜、不自动重试。
+- 本地新侧聊有独立历史、草稿及网页绑定；同一账号共享服务商自身的上下文记忆和额度，不能将独立网页误认为服务商记忆隔离。主聊天仍手动接入，原绑定和数据保持。
+- 空白侧聊可能尚无官网会话编号，本地显示已打开、首次发送后确认编号。未分配编号前仅支持用户正常文字发送，不发送附件或定时消息；软件不自动发测试消息，不新增额度请求。首条发送必须以准确新路由与对应文本证据核对编号，结果不明时停止、提示核对，不自动重发。真实首条发送与第二次发送尚未验证，合成测试不代表实际官网回应。
+- 本机正式 4.0.4 实际验证：一次用户明确要求的新建操作成功建立并接入独立空白侧聊，并持续显示等待首次正常发送编号的状态。没有自动重试、测试消息或附件发送；真实首次发送未验证。
+- 最近一次新建结果以有限、匿名、固定原因代码留在本地；不记录真实聊天、账号内容或凭据，不自动上传。等待其他操作自然完成的 120 秒边界及安全收起已核验空闲面板规则继续保留。
+
+- 新增 `--direct404` 真实 Windows 隔离合成模式和 `tests/private404-direct-node.js`，覆盖两个独立空白侧聊、零旧控件点击、异常重定向拒绝、合成首条验证编号；没有真实测试发送。
+
+- Private: final 28 Node and 9 isolated Windows (direct + legacy); Public: 7 isolated Windows and 5 related Node, both portable archives validated. No real test message; real blank side verified once on installed private exact version. GitHub release source only.

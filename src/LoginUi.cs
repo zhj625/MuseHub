@@ -121,14 +121,14 @@ partial class Hub {
       state.Tab.CoreWebView2.Navigate(url);
     }catch{state.Initial=false;state.Area="failed";state.Failure="页面初始化失败";RepaintPage(state);}
   }
-  void WatchLogin(string id,WebView2 tab){
+  void WatchLogin(string id,WebView2 tab,bool directSide=false){
     var state=new LoginState{Id=id,Tab=tab};
     visits[id]=state;
     var w=tab.CoreWebView2;
     w.NavigationStarting+=(s,e)=>{
       if(!Current(state))return;
-      if(Quota346ShouldBlockProgrammaticNav(id,tab,e)){e.Cancel=true;return;}
-      InvalidateBinding(id);
+      if(directSide&&!Private404NavigationStarting(id,tab,e)){e.Cancel=true;return;} if(Quota346ShouldBlockProgrammaticNav(id,tab,e)){e.Cancel=true;return;}
+      Private403Invalidate(id);InvalidateBinding(id);
       state.Latest=e.NavigationId;state.Step++;state.Changed=DateTime.UtcNow;
       state.Completed=false;state.ValidDocument=false;state.Host=ShortHost(e.Uri);state.Cancelled=e.Cancel;
       state.Failure=e.Cancel?"blocked":"";
@@ -138,7 +138,7 @@ partial class Hub {
       if(test)File.AppendAllText(report,id[0]+" "+state.Host+" locked="+state.Locked+" redirected="+e.IsRedirected+" allowed="+(!e.Cancel)+"\n");
       RepaintPage(state);
     };
-    w.SourceChanged+=(s,e)=>{if(Current(state)){state.Host=ShortHost(w.Source);RepaintPage(state);}};
+    w.SourceChanged+=(s,e)=>{if(Current(state)){if(directSide)Private404ObserveDirectSource(id,tab);Private403ObserveSource(id);state.Host=ShortHost(w.Source);RepaintPage(state);}};
     w.NavigationCompleted+=(s,e)=>{
       if(!Current(state)||e.NavigationId!=state.Latest)return;
       state.Completed=true;state.ValidDocument=e.IsSuccess&&!state.Cancelled;state.Changed=DateTime.UtcNow;
@@ -150,12 +150,12 @@ partial class Hub {
     };
     w.ProcessFailed+=(s,e)=>{
       if(!Current(state))return;
-      InvalidateBinding(id);
+      Private403Invalidate(id);InvalidateBinding(id);
       if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited){
         state.Failure="页面进程已退出";state.Locked=false;state.Area="failed";state.Initial=false;RepaintPage(state);
       }
     };
-    if(fixture&&mode!="--recovery"&&mode!="--batch"){state.Area="page";state.Initial=false;w.Navigate(startUrl);return;}
+    if(directSide){Private404StartInitial(id,tab,state);return;} if(fixture&&mode!="--recovery"&&mode!="--batch"){state.Area="page";state.Initial=false;w.Navigate(startUrl);return;}
     BeginLogin(state);MonitorLogin(state);
   }
   bool CanRetry(string reason){

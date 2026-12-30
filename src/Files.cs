@@ -44,7 +44,9 @@ partial class Hub {
       }
     };
     handlers["attach"]=async a=>{
-      string id=Key(a);await CheckDestination(id);
+      string id=Key(a);Private403Binding side;
+      if(private403Bindings.TryGetValue(id,out side)&&!side.Allocated)throw new Exception("请先发送一条纯文字消息确认此独立侧聊，再使用附件。已保留附件。");
+      await CheckDestination(id);
       if(!tokens.ContainsKey(id))throw new Exception("请先接入对话。");
       var name=CleanName(Str(a,"name"));
       var raw=ReadAttachment(Str(a,"key"));
