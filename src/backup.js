@@ -1,15 +1,30 @@
 function settingsList(){
- $('#list').innerHTML=`<button id="preferences" class="item">${icon('cog')}聊天与存储</button><button id="manual" class="item">${icon('help')}使用说明</button>`;
- act('manual',guide);act('preferences',()=>{document.body.classList.remove('drawer');settings()})
+ $('#list').innerHTML=`<button id="preferences" class="item">${icon('cog')}设置中心</button><button id="manual" class="item">${icon('help')}使用说明</button>`;
+ act('manual',guide);act('preferences',()=>{if(typeof studioDrawerClose==='function')studioDrawerClose();else document.body.classList.remove('drawer');settings()})
+}
+// Visual navigation only: all original preference inputs remain mounted, with their original save handlers.
+function v4SettingsActivate(key){
+ const pane=$('[data-v4-settings-pane="'+key+'"]');if(!pane)return;
+ $$('[data-v4-settings-pane]').forEach(el=>el.hidden=el!==pane);
+ $$('[data-v4-settings]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v4Settings===key)));
 }
 function settings(){
- panel('设置',`${startupSettings()}<div class="record"><h3>聊天偏好</h3>${readingPrefs()}<div class="split"><div><label>发送快捷键</label>
- <select id="enterMode">${opt(1,'Enter 发送',+db.prefs.enter)}${opt(0,'Ctrl + Enter 发送',+db.prefs.enter)}</select></div>
- <div><label>空闲网页休眠</label><select id="idleTime">${[0,10,20,30,60,120].map(n=>opt(n,n?n+' 分钟':'不自动休眠',db.prefs.idle)).join('')}</select></div></div>
- <p class="hint">Shift + Enter 换行。仅休眠已接入、没有输入草稿的后台空闲网页。唤醒后请核对网页并重新接入。</p></div>
- <div class="record"><div class="row"><h3 class="fill">本机加密备份</h3>${btn('createBackup','立即备份',null,'primary')}</div>
+ panel('设置',`<div class="v4-settings"><div class="v4-settings-header"><p>管理你的聊天体验、网页资源和本机数据。</p>
+ <div class="v4-settings-nav" role="group" aria-label="设置分类">
+ <button type="button" class="plain" data-v4-settings="chat" aria-controls="v4SettingsChat" aria-pressed="true">聊天与通知</button>
+ <button type="button" class="plain" data-v4-settings="advanced" aria-controls="v4SettingsAdvanced" aria-pressed="false">高级 · 网页与启动</button>
+ <button type="button" class="plain" data-v4-settings="storage" aria-controls="v4SettingsStorage" aria-pressed="false">数据与备份</button></div></div>
+ <section data-v4-settings-pane="chat" id="v4SettingsChat" aria-label="聊天与通知"><div class="record"><h3>聊天体验</h3>${readingPrefs()}
+ <label for="enterMode">发送快捷键</label><select id="enterMode">${opt(1,'Enter 发送',+db.prefs.enter)}${opt(0,'Ctrl + Enter 发送',+db.prefs.enter)}</select>
+ <p class="hint">Shift + Enter 换行。</p></div></section>
+ <section data-v4-settings-pane="advanced" id="v4SettingsAdvanced" aria-label="高级 · 网页与启动" hidden>${startupSettings()}
+ <div class="record"><h3>网页资源</h3><label for="idleTime">空闲网页休眠</label><select id="idleTime">${[0,10,20,30,60,120].map(n=>opt(n,n?n+' 分钟':'不自动休眠',db.prefs.idle)).join('')}</select>
+ <p class="hint">仅休眠已接入、没有输入草稿的后台空闲网页。唤醒后请核对网页并重新接入。</p></div></section>
+ <section data-v4-settings-pane="storage" id="v4SettingsStorage" aria-label="数据与备份" hidden><div class="record"><div class="row"><h3 class="fill">本机加密备份</h3>${btn('createBackup','立即备份',null,'primary')}</div>
  <p class="hint">保存在项目的 data\\backups，含会话、联系人、资料、附件副本、任务运行历史、项目空间、角色配置、协作模板和明确保存的成果。仅当前 Windows 用户可在本机恢复。备份不会复制网页登录凭据，恢复不会删除账号。</p>
- <div id="snapshots"></div></div><div class="row"><small class="fill">MuseHub 3.2.0 · Windows</small>${btn('guide','使用说明','help','plain')}</div>`);
+ <div id="snapshots"></div></div></section>
+ <div class="row v4-settings-footer"><small class="fill">MuseHub 4.0.0 · Windows</small>${btn('guide','使用说明','help','plain')}</div></div>`);
+ $$('[data-v4-settings]').forEach(b=>b.onclick=()=>v4SettingsActivate(b.dataset.v4Settings));
  bindStartupSettings();
  for(const k of ['dark','large','alerts'])$('#'+k).onchange=e=>{db.prefs[k]=e.target.checked;appearance();saveSoon()};
  $('#enterMode').onchange=e=>{db.prefs.enter=!!+e.target.value;saveSoon()};
@@ -19,8 +34,7 @@ function settings(){
    try{await makeBackup();await listBackups();notice('加密备份已保存')}finally{b.disabled=false}
  });
  listBackups().catch(e=>error(e.message))
-}
-async function makeBackup(){await write();return call('backupCreate')}
+}async function makeBackup(){await write();return call('backupCreate')}
 const backupLabel=k=>{const old=k.replace(/-m1$/,'');return old.slice(0,4)+'-'+old.slice(4,6)+'-'+old.slice(6,8)+' '+old.slice(9,11)+':'+old.slice(11,13)+':'+old.slice(13,15)+' · '+old.slice(-4)};
 const backupIntegrity=p=>p.manifest?'已通过加密清单与附件校验':'旧版备份 · 无校验清单，已检查本机解密及附件引用';
 function backupSummary(data,p){
@@ -121,6 +135,7 @@ function prepareBackupRestore(data,current){
   }
  }
  next.removed=[...bins.values()];ensureDirect(next);
+ if(typeof v4SessionMerge==='function')v4SessionMerge(next,current);
  if(typeof runtime31MergeHistory==='function')runtime31MergeHistory(next,current);
  else if(current.taskRuntime31||data.taskRuntime31)throw Error('任务历史恢复模块未加载，已保留原数据。');
  // Keep explicitly saved product records across backups; model validators

@@ -1,0 +1,24 @@
+/* 4.0 local conversation organization; uses existing icon and light palette. */
+.v4-session-scopes{display:flex;align-items:center;gap:4px;margin:2px 5px 9px;padding:3px;border:1px solid #e4e8ee;border-radius:8px;background:#f8fafc}
+.v4-session-scope{flex:1;min-width:0;padding:6px 7px;border:0;border-radius:5px;background:transparent;color:#526174;font-size:12px;white-space:normal;line-height:16px;text-align:center}
+.v4-session-scope[aria-pressed="true"]{background:white;color:#243447;box-shadow:0 1px 3px #23334b15;font-weight:600}
+.v4-session-group{margin:2px 0 3px}
+.v4-session-group-label{width:100%;display:flex;align-items:center;gap:6px;min-width:0;padding:3px 8px;min-height:24px;border:0;background:transparent;color:#526174;text-align:left;font-size:12px}
+.v4-session-group-label .v4-session-fold{width:13px;height:13px;flex:none;display:grid;place-items:center;font-size:12px;transform:rotate(0deg);transition:transform .12s ease}
+.v4-session-group-label[aria-expanded="false"] .v4-session-fold{transform:rotate(-90deg)}
+.v4-session-group-label .v4-session-group-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.v4-session-group-label .v4-session-count{flex:none;color:#64748b;font-size:11px;font-variant-numeric:tabular-nums}
+.v4-session-row{display:flex;align-items:center;gap:2px;min-width:0;position:relative}
+body #list .v4-session-row>.item{flex:1;min-width:0;width:auto;min-height:46px;padding:6px 8px;gap:8px;margin-bottom:1px}
+body #list .v4-session-row>.item .face,body #list .v4-session-row>.item .groupFace{height:30px;width:30px;min-width:30px;border-radius:9px}
+body #list .v4-session-row>.item .mid b{font-size:13px;line-height:18px}
+body #list .v4-session-row>.item .mid small{font-size:12px;line-height:16px}
+body #list .v4-session-row>.item .mid>.row{gap:4px}
+body #list .v4-session-row>.item .mid .studio-private-kind{font-size:10.5px;line-height:14px}
+body #list .v4-session-group .v4-session-row>.item{padding-left:10px}
+.v4-session-actions{display:grid;place-items:center;flex:none;width:28px;height:32px;border:0;border-radius:6px;background:transparent;color:#687789}
+.v4-session-actions:hover,.v4-session-actions:focus-visible,.v4-session-group-label:hover,.v4-session-scope:hover{background:#eef2f6;color:#243447}
+.v4-session-actions svg{width:16px;height:16px}
+.v4-session-scope:focus-visible,.v4-session-group-label:focus-visible,.v4-session-actions:focus-visible{outline:2px solid #547bc5;outline-offset:-2px}
+.v4-session-scopes+ .v4-session-empty{padding:28px 8px;color:#64748b;text-align:center;font-size:13px}
+@media (prefers-reduced-motion:reduce){.v4-session-group-label .v4-session-fold{transition:none}}

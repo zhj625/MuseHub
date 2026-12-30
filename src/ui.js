@@ -128,7 +128,7 @@ let studioNavElement=null,studioNavMarkup=null;
 function renderNav(){
   const focused=document.activeElement?.dataset?.nav;
   const n=db.chats.reduce((a,c)=>a+c.unread,0);
-  const rail=$('#nav'),html=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub"></div><span class="studio-wordmark" aria-hidden="true">MuseHub</span>`+Object.entries(tabs).map(([k,[label,i]])=>
+  const rail=$('#nav'),html=`<div class="logo" role="img" aria-label="MuseHub" title="MuseHub"></div><span class="studio-wordmark" aria-hidden="true">MuseHub</span>`+Object.entries(tabs).filter(([key])=>key!=='people').map(([k,[label,i]])=>
     (k==='settings'?'<div class="fill"></div>':'')+`<button title="${areaNames[k]||label}" data-nav="${k}" class="${k===screen?'on':''}" aria-current="${k===screen?'page':'false'}">${icon(i)}${label}${k==='inbox'&&n?`<span class="badge" style="position:absolute;right:0;top:1px">${n}</span>`:''}</button>`).join('');
   if(rail===studioNavElement&&html===studioNavMarkup&&rail.firstElementChild)return;
   rail.innerHTML=html;studioNavElement=rail;studioNavMarkup=html;
@@ -138,16 +138,18 @@ function renderNav(){
   });
 }
 function navigate(to){
+  if(to==='people')to='accounts'; // Legacy contact routes remain valid in the unified account workspace.
+  if(typeof shell40InstallShortcuts==='function')shell40InstallShortcuts();
   studioLeavePrivateCreation(activeId,to);
   const switched=screen!==to,fromTab=switched?studioSelectionSnapshot($('#nav'),$('[data-nav].on')):null;
   screen=to;filter='';renderNav();
-  $('#listHead').innerHTML=`<div class="row"><h1 class="fill">${areaNames[to]||tabs[to][0]}</h1><button id="add" class="primary" title="${['people','accounts'].includes(to)?'添加账号':to==='files'?'添加资料':to==='settings'?'使用说明':'新建群聊'}">${icon(to==='settings'?'help':'plus')}</button>${btn('studioDrawerClose','关闭导航与会话列表','close')}</div>
-   ${to==='settings'?'':`<div class="search">${icon('search')}<input id="query" placeholder="${to==='inbox'?'搜索会话与消息':'搜索'}"></div>`}`;
+  $('#listHead').innerHTML=`<div class="row"><h1 class="fill shell40-heading">${areaNames[to]||tabs[to][0]}</h1><button id="add" type="button" class="primary" title="${to==='files'?'添加资料':to==='settings'?'使用说明':'新建（Ctrl+Shift+N）'}" aria-label="${to==='files'?'添加资料':to==='settings'?'使用说明':'新建'}">${icon(to==='settings'?'help':'plus')}</button>${btn('studioDrawerClose','关闭导航与会话列表','close')}</div>
+   ${to==='settings'?'':`<div class="search">${icon('search')}<input id="query" aria-label="${to==='inbox'?'搜索会话与消息':'搜索'}" placeholder="${to==='inbox'?'搜索会话与消息':'搜索'}" title="快速搜索 Ctrl+K"></div>`}`;
   if(to==='inbox')$('#listHead').insertAdjacentHTML('beforeend','<button id="quickBatch" title="账号管理与批量加载"></button>');
   if($('#query'))$('#query').oninput=e=>{filter=e.target.value.trim().toLowerCase();renderList();if(screen==='accounts')updateBatchUI()};
   act('studioDrawerClose',()=>studioDrawerClose());
-  act('add',()=>['accounts','people'].includes(to)?editAccount():to==='files'?editMaterial():to==='settings'?guide():groupEditor());
-  $('#bottom').innerHTML=to==='inbox'?btn('board','任务看板','stack','pale')+(typeof project32Center==='function'?btn('project32Center','项目空间','folder','plain'):'')+(typeof artifact32Center==='function'?btn('artifact32Center','成果','book','plain'):'')+btn('archive','旧版讨论记录','clock','plain'):'';
+  act('add',()=>to==='files'?editMaterial():to==='settings'?guide():shell40OpenNew());
+  $('#bottom').innerHTML=to==='inbox'?btn('board','任务看板','stack','pale')+`<details id="shell40Workspaces"><summary>更多工作区 ${icon('right')}</summary><div class="shell40-workspace-choices">${(typeof project32Center==='function'?btn('project32Center','项目空间','folder','plain'):'')+(typeof artifact32Center==='function'?btn('artifact32Center','成果','book','plain'):'')+btn('archive','旧版讨论记录','clock','plain')}</div></details>`:'';
   if(to==='accounts'||to==='people')$('#bottom').innerHTML=btn('removed','已删除账号（'+db.removed.length+'）','trash','plain');
   act('board',taskBoard);act('removed',removedAccounts);act('archive',()=>archive());
   if(typeof project32Center==='function')act('project32Center',project32Center);
@@ -168,18 +170,34 @@ function renderList(){
   const list=$('#list');if(!list)return;
   if(['files','settings'].includes(screen)&&typeof otherList==='function')return otherList(screen);
   const active=typeof document!=='undefined'?document.activeElement:null;
-  const focused=active?.dataset?.thread;
-  const pending=studioPrivatePending();
+  const focused=active?.dataset?.thread,menuFocus=active?.dataset?.v4SessionMenu,scopeFocus=active?.dataset?.v4SessionScope,foldFocus=active?.dataset?.v4SessionFold;
+  const pending=studioPrivatePending(),organized=screen==='inbox'&&typeof v4SessionGrouped==='function';
   let rows=db.chats.filter(c=>!(pending&&c.id===pending.id&&!pending.persisted)&&(screen==='groups'?c.group:screen==='inbox'?!c.hidden:!c.group&&!studioPrivateChild(c)));
   if(screen==='inbox')rows.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.when-a.when);
   const match=s=>String(s||'').toLowerCase().includes(filter);
-  list.innerHTML=rows.filter(c=>screen==='accounts'&&typeof accountBatchMatches==='function'?accountBatchMatches(find(c.ids[0])):match(nameOf(c))||(screen==='inbox'&&studioPrivateAccount(c)&&match(studioPrivateKind(c)))||(!c.group&&match([find(c.ids[0]).group,find(c.ids[0]).role,find(c.ids[0]).note].join(' ')))||screen==='inbox'&&c.msgs.some(p=>match(p.text))).map(c=>{
+  const filtered=organized?v4SessionVisibleRows(rows,filter):rows.filter(c=>screen==='accounts'&&typeof accountBatchMatches==='function'?accountBatchMatches(find(c.ids[0])):match(nameOf(c))||(screen==='inbox'&&studioPrivateAccount(c)&&match(studioPrivateKind(c)))||(!c.group&&match([find(c.ids[0]).group,find(c.ids[0]).role,find(c.ids[0]).note].join(' ')))||screen==='inbox'&&c.msgs.some(p=>match(p.text)));
+  const renderRow=(c,standalone=false)=>{
     const a=c.group?null:find(c.ids[0]),p=c.msgs.at(-1);
     const preview=screen==='people'||screen==='accounts'?`${a.group} · ${a.role}`:c.draft?'[草稿] '+c.draft:p?(p.author==='me'?'我：':p.author==='sys'?'':p.name+'：')+p.text:stateOf(c);
     const privateRow=screen==='inbox'&&studioPrivateAccount(c),kind=privateRow?studioPrivateKind(c):'';
-    const marker=privateRow?`<small class="studio-private-kind" data-private-kind="${studioPrivateChild(c)?'child':'main'}" title="${esc(kind)}">${esc(kind)}</small>`:'';
-    return `<button class="item ${activeId===c.id&&screen==='inbox'?'active':''}" data-thread="${c.id}"${privateRow?` data-private-session="${studioPrivateChild(c)?'child':'main'}" title="${esc(studioPrivateTitle(c))}"`:''}>${av(c)}<span class="mid"><span class="row"><b class="cut fill">${esc(privateRow?a.name:nameOf(c))}</b>${marker}${c.pinned?icon('pin'):''}<small>${stamp(c.when)}</small></span><span class="row"><small class="cut fill">${screen==='accounts'?`<span data-state="${a.id}">${stateBadge(a.id)}</span>`:esc(preview)}</small>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span>${screen==='accounts'&&typeof quota341Compact==='function'?quota341Compact(a):''}</span></button>`
-  }).join('')||'<div class="blank">暂无匹配内容</div>';
+    const alias=organized?v4SessionAlias(c):'',label=organized&&privateRow?(standalone?v4SessionDisplayName(c):(alias||(studioPrivateChild(c)?c.title:'主聊天'))):privateRow?a.name:nameOf(c);
+    const marker=privateRow?`<small class="studio-private-kind" data-private-kind="${studioPrivateChild(c)?'child':'main'}" title="${esc(kind)}">${esc(organized?(studioPrivateChild(c)?'独立':'主') :kind)}</small>`:'';
+    const row=`<button class="item ${activeId===c.id&&screen==='inbox'?'active':''}" data-thread="${esc(c.id)}"${privateRow?` data-private-session="${studioPrivateChild(c)?'child':'main'}" title="${esc(studioPrivateTitle(c))}"`:''}>${av(c)}<span class="mid"><span class="row"><b class="cut fill">${esc(label)}</b>${marker}${c.pinned?icon('pin'):''}<small>${stamp(c.when)}</small></span><span class="row"><small class="${screen==='accounts'?'v4-account-rail-state fill':'cut fill'}">${screen==='accounts'?`<span data-state="${a.id}">${stateBadge(a.id)}</span>`:esc(preview)}</small>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span>${screen==='accounts'&&typeof quota341Compact==='function'?quota341Compact(a):''}</span></button>`;
+    return organized?`<div class="v4-session-row">${row}<button class="v4-session-actions" data-v4-session-menu="${esc(c.id)}" aria-label="${esc(v4SessionDisplayName(c)+' 会话操作')}" title="会话操作">${icon('cog')}</button></div>`:row
+  };
+  if(organized){
+    const archivedRows=rows.filter(c=>v4SessionArchived(c)),archived=archivedRows.length,archiveUnread=archivedRows.reduce((n,c)=>n+(Number(c.unread)||0),0),groups=v4SessionGrouped(filtered),scopeAccounts=new Map();
+    for(const c of v4SessionVisibleRows(rows,''))if(!c.group)scopeAccounts.set(c.ids[0],(scopeAccounts.get(c.ids[0])||0)+1);
+    list.innerHTML=`<div class="v4-session-scopes" role="group" aria-label="会话视图"><button class="v4-session-scope" data-v4-session-scope="active" aria-pressed="${v4SessionView==='active'}">消息 ${rows.length-archived}</button><button class="v4-session-scope" data-v4-session-scope="archived" aria-pressed="${v4SessionView==='archived'}">已归档 ${archived}${archiveUnread?' · '+archiveUnread+' 未读':''}</button></div>`+(groups.map(g=>{
+      if(!g.account)return g.rows.map(c=>renderRow(c)).join('');
+      if(scopeAccounts.get(g.account.id)===1)return renderRow(g.rows[0],true);
+      const expanded=v4SessionExpanded(g,filter);
+      return `<section class="v4-session-group"><button class="v4-session-group-label" data-v4-session-fold="${esc(g.key)}" aria-expanded="${expanded}" aria-label="${esc(g.account.name+' · '+g.rows.length+' 个会话')}"><span class="v4-session-fold" aria-hidden="true">⌄</span><span class="v4-session-group-name">${esc(g.account.name)}</span><span class="v4-session-count">${g.rows.length} 个${g.unread?' · '+g.unread+' 未读':''}</span></button>${expanded?g.rows.map(c=>renderRow(c)).join(''):''}</section>`
+    }).join('')||`<div class="v4-session-empty">${filter?'暂无匹配内容':v4SessionView==='archived'?'暂无已归档会话':'暂无会话'}</div>`);
+    $$('[data-v4-session-scope]').forEach(b=>{if(b.dataset.v4SessionScope===scopeFocus)b.focus({preventScroll:true});b.onclick=()=>{v4SessionView=b.dataset.v4SessionScope;renderList()}});
+    $$('[data-v4-session-fold]').forEach(b=>{if(b.dataset.v4SessionFold===foldFocus)b.focus({preventScroll:true});b.onclick=()=>{if(filter)return notice('搜索期间保持匹配会话展开。');v4SessionToggleFold(b.dataset.v4SessionFold);renderList()}});
+    $$('[data-v4-session-menu]').forEach(b=>{if(b.dataset.v4SessionMenu===menuFocus)b.focus({preventScroll:true});b.onclick=()=>v4SessionMenu(byId(b.dataset.v4SessionMenu))})
+  }else list.innerHTML=filtered.map(c=>renderRow(c)).join('')||'<div class="blank">暂无匹配内容</div>';
   $$('[data-thread]').forEach(b=>{
     b.oncontextmenu=e=>{e.preventDefault();threadMenu(byId(b.dataset.thread))};
     if(focused&&b.dataset.thread===focused)b.focus?.({preventScroll:true});
@@ -198,7 +216,7 @@ function enter(c,hit){
   studioLeavePrivateCreation(c.id);
   const switched=screen==='inbox'&&activeId!==c.id,fromThread=switched?studioSelectionSnapshot($('#list'),$('#list .item.active')):null;
   if(docked)call('hide');studioDrawerClose(false);
-  c.hidden=false;activeId=db.last=c.id;c.unread=0;navigate('inbox');saveSoon();
+  c.hidden=false;activeId=db.last=c.id;c.unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(c);navigate('inbox');saveSoon();
   if(switched){studioMotionReveal(false);studioSlideSelection($('#list'),$('#list .item.active'),fromThread)}
   if(hit){const b=$('[data-msg="'+hit+'"]');if(b){b.scrollIntoView({block:'center'});b.classList.add('mark')}}
   if(typeof wake==='function')wake(c)
@@ -581,6 +599,9 @@ function showChat(){
   area.addEventListener('compositionstart',()=>{composing=true;studioDraftMotions.get(area)?.cancel();studioDraftMotions.delete(area)});
   area.addEventListener('compositionend',()=>{composing=false});
   area.onkeydown=e=>{if(!composing&&!e.isComposing&&e.keyCode!==229&&e.key==='Enter'&&!e.shiftKey&&(db.prefs.enter||e.ctrlKey)){e.preventDefault();$('#send').click()}};
+  // Mount the final layout before rendering posts, so the initial latest
+  // scroll position is computed against the actual chat width/height.
+  if(typeof workspace40Mount==='function')workspace40Mount(c);
   studioDraftSize(area);draw(c);
 }
 function draw(c){
@@ -602,7 +623,7 @@ async function home(){
  try{raw=await call('load');db=migrate(decodeStartupState(raw));}
  catch(e){const recovery=new Error(e?.message||'本地数据读取失败');recovery.storageRecovery=true;throw recovery;}
  await loadProviders();appearance();activeId=firstVisible();
- if(current())current().unread=0;
+ if(current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
  await write();navigate('inbox');studioInstallGestures();studioInstallAnchors();
  studioDrawerInstall();
  window.addEventListener('resize',()=>{studioDraftSize($('#draft'));studioPlacePopup()});

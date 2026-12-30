@@ -1,4 +1,8 @@
 // 3.3 local fixture only. Never use actual accounts, websites or real APIs.
+function product33OpenWorkflow(){
+ const t=$('#workspace40ToolsToggle'),m=$('#workspace40ToolsMenu');assert(t&&m&&t.getClientRects().length,'actual portable workflow menu trigger reachable');
+ if(m.hidden)t.click();const b=$('#workflow32');assert(!m.hidden&&b&&!b.disabled&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden','original portable workflow action visible');b.click()
+}
 async function product33Checks(){
  assert(mode==='--product33','product33 mode required');
  await product33CompatChecks();
@@ -71,7 +75,7 @@ async function product33TemplateCase(x){
  const p=project32Project('合成工作流资料');project32Item(p,null,'本地资料',projectText,{kind:'manual',label:'合成来源'});
  g.shared='SYNTH_PRIVATE_GROUP_RULE';g.roles[a]={role:'本地角色',brief:privateText};g.roles[b]={role:'保留角色',brief:'保留职责'};
  await write();
- enter(g);$('#workflow32').click();assert($('#template33ExportCurrent'),'portable export entry');$('#template33ExportCurrent').click();
+ enter(g);product33OpenWorkflow();assert($('#template33ExportCurrent'),'portable export entry');$('#template33ExportCurrent').click();
  assert($$('[data-template33-role]:checked').length===0&&$$('[data-template33-brief]:checked').length===0,'role and brief text opt-in, default unchecked');
  $('#template33Preview').click();
  const raw=$('#template33Raw').value,exported=template33Parse(raw,template33LocalTerms());
@@ -83,7 +87,7 @@ async function product33TemplateCase(x){
  // member is explicitly mapped and the user confirms the application.
  const incoming=JSON.stringify({...exported,mode:'review',members:[{role:'复核员'},{}]});
  const before=JSON.stringify({kind:g.kind,rounds:g.rounds,host:g.host,roles:g.roles,ids:g.ids,shared:g.shared});
- function imported(){enter(g);$('#workflow32').click();$('#template33Import').click();$('#template33Paste').value=incoming;$('#template33Parse').click()}
+ function imported(){enter(g);product33OpenWorkflow();$('#template33Import').click();$('#template33Paste').value=incoming;$('#template33Parse').click()}
  imported();
  assert($('#template33Apply')&&$$('[data-template33-member]').every(v=>v.value===''),'mapping preview starts blank');
  assert(JSON.stringify({kind:g.kind,rounds:g.rounds,host:g.host,roles:g.roles,ids:g.ids,shared:g.shared})===before,'parse preview is non-mutating');

@@ -6,15 +6,45 @@ function directState(id){
  if(batch?.queue.some(t=>t.k===id))return '排队中';
  return s?.status||'未打开'
 }
+// Three separate, display-only dimensions: browser evidence, main binding,
+// and saved independent private slots. No read, open, bind or send RPC.
+function accountConnectionSnapshot(id){
+ const a=find(id),mainStatus=directState(id),provider=!!a?.provider;
+ if(provider)return {provider:true,mainStatus,mainLinked:false,childTotal:0,childLinked:0,loginCode:'external',loginLabel:'外部接口'};
+ const chats=Array.isArray(db?.chats)?db.chats:[],children=chats.filter(c=>!c.group&&c.privateSession===true&&c.ids?.length===1&&c.ids[0]===id&&c.id!==id);
+ const childKeys=new Set(children.map(c=>c.id));
+ const keys=new Set([id,...childKeys,...chats.filter(c=>c.group&&c.ids?.includes(id)).map(c=>c.slots?.[id]).filter(Boolean)]);
+ const mainLinked=mainStatus==='已接入';
+ let browserReady=mainLinked,verify=false;
+ for(const k of keys){
+  const s=slots.get(k);
+  if(s&&s.account!==undefined&&s.account!==id)continue;
+  if(linked.has(k))browserReady=true;
+  if(opens.has(k)&&s){
+   if(s.status==='待登录或验证')verify=true;
+   else if(s.status==='待接入')browserReady=true;
+  }
+ }
+ const childLinked=[...childKeys].filter(k=>linked.has(k)&&(!slots.has(k)||slots.get(k).account===undefined||slots.get(k).account===id)).length;
+ const loginCode=browserReady&&verify?'conflict':verify?'verify':browserReady?'usable':'unknown';
+ const loginLabel=({usable:'聊天页可用',verify:'待登录/验证',conflict:'状态待核对',unknown:'未独立确认'})[loginCode];
+ return {provider:false,mainStatus,mainLinked,childTotal:childKeys.size,childLinked,loginCode,loginLabel};
+}
 function stateBadge(id){
- const status=directState(id),s=slots.get(id);
+ const v=accountConnectionSnapshot(id),status=v.mainStatus,s=slots.get(id);
  const tone=({'连接中':'blue','加载中':'blue','待接入':'green','待登录或验证':'gold','网页异常':'red','已接入':'violet','待确认':'gold','需重新接入':'gold'})[status]||'gray';
- return `<span class="pageState ${tone}" title="${esc(s?.issue||status)}"><i></i>${esc(status)}</span>${status==='网页异常'&&s?.issue?`<span class="failureNote">${esc(s.issue.slice(0,66))}</span>`:''}`
+ if(v.provider)return `<span class="pageState ${tone}" title="外部接口，与 Muse 网页登录无关"><i></i>${esc(status)}</span>`;
+ const mainLabel=status==='待接入'?'待手动接入':status==='未打开'||status==='已休眠'?'未接入':status;
+ const loginTone=({usable:'green',conflict:'gold',verify:'gold',unknown:'gray'})[v.loginCode];
+ return `<span class="v4-account-status"><span class="v4-account-login ${loginTone}" title="只依据当前可用聊天页或明确登录验证提示，未独立确认官网登录"><i></i>登录 · ${esc(v.loginLabel)}</span><span class="pageState ${tone}" title="${esc(s?.issue||status)}"><i></i>主聊天 · ${esc(mainLabel)}</span><span class="v4-account-child" title="已接入的独立私聊 / 已保存的独立私聊（包括归档）">独立对话 · <b>${v.childLinked}/${v.childTotal}</b></span></span>${status==='网页异常'&&s?.issue?`<span class="failureNote">${esc(s.issue.slice(0,66))}</span>`:''}`
 }
 function statsNow(){
- const states=db.accounts.map(a=>directState(a.id));
+ const rows=db.accounts.map(a=>accountConnectionSnapshot(a.id)),states=rows.map(v=>v.mainStatus);
  const n=(...keys)=>states.filter(x=>keys.includes(x)).length;
- return {total:states.length,linked:n('已接入'),verify:n('待登录或验证'),check:n('待确认','待接入','需重新接入'),fail:n('网页异常'),loading:n('连接中','加载中','排队中'),closed:n('未打开','已休眠')}
+ const web=rows.filter(v=>!v.provider);
+ return {total:states.length,linked:n('已接入'),verify:n('待登录或验证'),check:n('待确认','待接入','需重新接入'),fail:n('网页异常'),loading:n('连接中','加载中','排队中'),closed:n('未打开','已休眠'),
+ loginUsable:web.filter(v=>v.loginCode==='usable').length,loginVerify:web.filter(v=>v.loginCode==='verify'||v.loginCode==='conflict').length,loginUnknown:web.filter(v=>v.loginCode==='unknown').length,
+ childLinked:web.reduce((sum,v)=>sum+v.childLinked,0),childTotal:web.reduce((sum,v)=>sum+v.childTotal,0)};
 }
 // One filter/selection boundary for the account workspace. Hidden checkboxes
 // retain explicit local selections but are never part of a scoped batch.
@@ -24,6 +54,8 @@ function accountBatchMatches(a){
  const matched=!text||String(a.name||'').toLowerCase().includes(text)||[a.group,a.role,a.note].join(' ').toLowerCase().includes(text);
  if(!matched)return false;
  const scope=$('#scopeFilter')?.value||'all',status=directState(a.id),idle=['已休眠','未打开'].includes(status);
+ if(scope==='children')return !a.provider&&accountConnectionSnapshot(a.id).childLinked>0;
+ if(scope==='login')return !a.provider&&['verify','conflict'].includes(accountConnectionSnapshot(a.id).loginCode);
  return scope==='all'||(scope==='ready'?status==='已接入':scope==='idle'?idle:scope==='needs'&&!idle&&!['连接中','加载中','排队中','已接入'].includes(status));
 }
 function accountBatchBoxes(){
@@ -70,12 +102,14 @@ function updateBatchUI(){
  const stats=statsNow(),b=batch||lastBatch,privateBusy=typeof privateSessionBusy==='function'&&privateSessionBusy();
  const quick=$('#quickBatch');
  if(quick){
-   quick.innerHTML=`<span class="row"><b class="fill">${batch?esc(progressLabel(batch)):'账号概览'}</b>${icon('right')}</span><small>${stats.total} 个账号 · 私聊已接入 ${stats.linked}${stats.verify?' · '+stats.verify+' 待登录':''}${stats.fail?' · '+stats.fail+' 异常':''}</small>`;
+   const summary=`${stats.total} 个账号 · 登录页可用 ${stats.loginUsable} · 主聊天已接入 ${stats.linked} · 独立对话 ${stats.childLinked}/${stats.childTotal}${stats.loginVerify?' · '+stats.loginVerify+' 待登录核对':''}${stats.fail?' · '+stats.fail+' 主聊天异常':''}`;
+   quick.title=summary;quick.setAttribute('aria-label','账号管理，'+summary+(batch?'，'+progressLabel(batch):''));
+   quick.innerHTML=`<span class="row"><b class="cut fill">${batch?esc(progressLabel(batch)):'账号管理'}</b><small>${stats.total} 个</small>${icon('right')}</span>`;
    quick.onclick=()=>{if(typeof studioDrawerClose==='function')studioDrawerClose(false);else document.body.classList.remove('drawer');navigate('accounts')}
  }
  for(const el of $$('[data-state]'))el.innerHTML=stateBadge(el.dataset.state);
  if(!$('#counts'))return;
- $('#counts').innerHTML=[['全部',stats.total],['加载中',stats.loading],['已接入',stats.linked],['待登录',stats.verify],['待确认',stats.check],['异常',stats.fail],['未打开',stats.closed]].map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('');
+ $('#counts').innerHTML=[['全部账号',stats.total],['聊天页可用',stats.loginUsable],['主聊天已接入',stats.linked],['独立已接入 / 总数',stats.childLinked+'/'+stats.childTotal],['待登录核对',stats.loginVerify],['登录未确认',stats.loginUnknown],['主聊天加载中',stats.loading],['主聊天待确认',stats.check],['主聊天异常',stats.fail],['主聊天未打开',stats.closed]].map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('');
  $('#batchProgress').innerHTML=b?`<div class="row"><span class="fill cut">${esc(progressLabel(b))}</span><small>${b.skipped} 跳过 · ${b.failed} 异常</small></div><progress max="${b.total}" value="${b.done}"></progress>`:'';
  filterResources();
  for(const el of $$('[data-batch]')){

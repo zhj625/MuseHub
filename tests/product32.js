@@ -1,4 +1,16 @@
 // Local fixture only. No actual site, external provider, credentials or real data.
+// Reach the original handlers through the actual 4.0 visible disclosures.
+function product32RevealMenu(toggle,menu,action){
+ const t=$(toggle),m=$(menu);assert(t&&m&&t.getClientRects().length,'actual menu trigger reachable '+toggle);
+ if(m.hidden)t.click();const b=$(action);
+ assert(!m.hidden&&b&&!b.disabled&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden','original menu action visible '+action);return b
+}
+function product32OpenWorkflow(){product32RevealMenu('#workspace40ToolsToggle','#workspace40ToolsMenu','#workflow32').click()}
+function product32WorkspaceAction(id){
+ if(studioDrawerNarrow()&&!studioDrawerShown())studioDrawerOpen();
+ const d=$('#shell40Workspaces'),s=d?.querySelector('summary');assert(s&&s.getClientRects().length,'actual More Workspaces disclosure reachable');
+ if(!d.open)d.open=true;const b=$(id);assert(d.open&&b&&!b.disabled&&b.getClientRects().length,'original workspace action visible '+id);return b
+}
 async function product32Checks(){
  assert(mode==='--product32','product32 mode required');
  await product32CompatChecks();
@@ -51,7 +63,7 @@ async function product32ProjectCase(x){
  const {g,h,dm,a,b,ga,gb,counts,dispatches,origin,link}=x;
  const selected='SYNTH_PROJECT_SELECTED_V1',revised='SYNTH_PROJECT_SELECTED_V2',excluded='SYNTH_PROJECT_NOT_SELECTED';
  enter(g);assert($('#project32Center'),'project center entry');
- await $('#project32Center').onclick();
+ await product32WorkspaceAction('#project32Center').onclick();
  $('#project32Name').value='合成项目空间';await $('#project32Add').onclick();
  const p=db.projects32.projects.at(-1);
  assert(p.versions.length===1&&p.items.length===0,'project saved locally');
@@ -64,7 +76,7 @@ async function product32ProjectCase(x){
  assert(p.items.length===2&&item.versions.length===1&&other.versions.length===1,'two versioned local items');
  closePop();enter(g);
  function choose(){
-   $('#more').click();assert($('#project32ScopeMenu'),'scope menu entry');$('#project32ScopeMenu').click();
+   product32RevealMenu('#workspace40MoreToggle','#workspace40HeaderMenu','#more').click();assert($('#project32ScopeMenu'),'scope menu entry');$('#project32ScopeMenu').click();
    const boxes=$$('[data-project-ref]');assert(boxes.length===2,'scope lists both items');
    boxes.forEach((box,i)=>box.checked=i===0);
    $('#projectScopeKeep').click();
@@ -136,24 +148,24 @@ async function product32RoleCase(x){
  assert(g.roles[a].role==='核对员'&&g.roles[a].brief===t.brief&&!g.roles[b],'only selected group member changed');
  assert(JSON.stringify(db.accounts)===originalAccounts,'role template does not modify accounts');
  for(const mode of ['parallel','review','command']){
-   enter(g);assert($('#workflow32'),'workflow entry');$('#workflow32').click();
+   enter(g);assert($('#workflow32'),'workflow entry');product32OpenWorkflow();
    assert($$('[data-workflow32-mode]').length===3,'three shortcuts');
    await $('[data-workflow32-mode="'+mode+'"]').onclick();
    assert(g.kind===mode,'shortcut selection saves mode')
  }
- $('#workflow32').click();$('#workflow32Advanced').click();
+ product32OpenWorkflow();$('#workflow32Advanced').click();const advanced=$('#v4GroupAdvanced');assert(advanced&&advanced.getClientRects().length,'full group advanced disclosure reachable');if(advanced.getAttribute('aria-expanded')!=='true')advanced.click();assert($('#kind').getClientRects().length,'all legacy modes physically reachable');
  assert($('#kind')&&Array.from($('#kind').options,x=>x.value).sort().join()===Object.keys(kinds).sort().join()&&Object.keys(kinds).length===11,'all eleven legacy modes remain selectable');
- closePop();$('#workflow32').click();$('#workflow32Name').value='合成协作模板';await $('#workflow32Save').onclick();
+ closePop();product32OpenWorkflow();$('#workflow32Name').value='合成协作模板';await $('#workflow32Save').onclick();
  const w=db.workflows32.templates.at(-1);
  assert(w.mode==='command'&&w.members.join()===g.ids.join(),'template records explicit roster and mode');
- closePop();$('#workflow32').click();await $('[data-workflow32-mode="parallel"]').onclick();
+ closePop();product32OpenWorkflow();await $('[data-workflow32-mode="parallel"]').onclick();
  assert(g.kind==='parallel','change mode without dispatch');
- $('#workflow32').click();$('[data-workflow32-apply="'+w.id+'"]').click();
+ product32OpenWorkflow();$('[data-workflow32-apply="'+w.id+'"]').click();
  assert($('#workflow32Apply')&&g.kind==='parallel','preview does not apply');
  await $('#workflow32Apply').onclick();assert(g.kind==='command','explicit apply changes current group setting');
- enter(h);$('#workflow32').click();
+ enter(h);product32OpenWorkflow();
  assert($('[data-workflow32-apply="'+w.id+'"]').disabled,'mismatched roster cannot apply template');
- closePop();enter(g);$('#workflow32').click();await $('[data-workflow32-mode="parallel"]').onclick();
+ closePop();enter(g);product32OpenWorkflow();await $('[data-workflow32-mode="parallel"]').onclick();
  assert(JSON.stringify(db.accounts)===originalAccounts&&await counts()===baseline,'no send or account change from role and workflow actions');
  const saved=JSON.parse(await call('load'));
  assert(saved.roles32.templates.some(v=>v.id===t.id)&&saved.workflows32.templates.some(v=>v.id===w.id),'actual C# persistence of templates');
@@ -212,7 +224,7 @@ async function product32ArtifactCase(x){
  const saved=JSON.parse(await call('load'));
  const acceptedAgain=saved.artifacts32.items.find(v=>v.id===accepted.id),manualAgain=saved.artifacts32.items.find(v=>v.id===manualCard.id);
  assert(acceptedAgain.status==='accepted'&&acceptedAgain.steps.flatMap(s=>s.attempts.flatMap(q=>q.outputs)).some(o=>o.availability==='verified')&&manualAgain.status==='draft','actual C# persistence of accepted source and manual draft');
- enter(dm);assert($('#artifact32Center'),'artifact center entry');$('#artifact32Center').click();
+ enter(dm);assert($('#artifact32Center'),'artifact center entry');product32WorkspaceAction('#artifact32Center').click();
  assert($$('[data-artifact32-open]').length===initial+2,'artifact center shows saved cards only');closePop();
 }
 

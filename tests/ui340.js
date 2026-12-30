@@ -19,7 +19,7 @@ function ui340LightSurface(el){
 }
 async function ui340Checks(){
  assert(mode==='--ui340','ui340 fixture required');
- const info=await call('init');assert(info.version==='3.4.16','current UI build version');
+ const info=await call('init');assert(info.version==='4.0.0','current UI build version');
  await home();
  const [a,b,d]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&d&&dm,'three synthetic members');
@@ -37,15 +37,22 @@ async function ui340Checks(){
    const e=$('#'+id);if(vis(e))assert(!overlap(e.getBoundingClientRect()),label+' toast obscures '+id)
   }
  };
+ const openMore=()=>{if($('#workspace40HeaderMenu').hidden)$('#workspace40MoreToggle').click()};
+ const openPlus=()=>{if($('#workspace40ToolsMenu').hidden)$('#workspace40ToolsToggle').click()};
+ const openDetail=()=>{if($('#studioInspector').hidden)$('#workspace40DetailsToggle').click()};
+ const closeDetail=()=>{if(!$('#studioInspector').hidden)$('#workspace40DetailsToggle').click()};
+ const openWorkspace=async()=>{if(studioDrawerNarrow()&&!studioDrawerShown())studioDrawerOpen();const d=$('#shell40Workspaces');assert(d&&vis(d.querySelector('summary')),'More Workspaces disclosure visible');if(!d.open)d.open=true;await sleep(70);assert(d.open,'workspace expanded')};
  const checkTools=label=>{
-  for(const id of ['attach','lib','studioProjectScope','send','studioTasksTop'])assert(vis($('#'+id)),label+' accessible '+id);
+  for(const id of ['workspace40ToolsToggle','workspace40MoreToggle','send'])assert(vis($('#'+id)),label+' accessible '+id);
+  openPlus();for(const id of ['attach','lib','studioProjectScope'])assert(vis($('#'+id)),label+' actual visible menu action '+id);$('#workspace40ToolsToggle').click();
+  openMore();assert(vis($('#studioTasksTop')),label+' actual task action visible');$('#workspace40MoreToggle').click();
   const tools=$('#tools');assert(tools&&tools.scrollWidth<=tools.clientWidth+2,label+' composer toolbar fits');
  };
  await call('ui340Resize',{preset:'wide'});
  await until(()=>innerWidth>=1281,'wide logical viewport');
- assert($$('[data-nav]').length===6&&$$('symbol[id^="i-"]').length===24,'six original destinations, 24 SVG symbols');
+ assert($$('[data-nav]').length===5&&!$('[data-nav="people"]')&&$('[data-nav="accounts"]')&&$$('symbol[id^="i-"]').length===24,'unified five destinations, original 24 SVG symbols');
  assert(art($('nav .logo')).includes('data:image/webp;base64,')&&getComputedStyle($('nav .logo')).backgroundSize==='contain','original Muse full artwork');
- assert(vis($('#studioInspector'))&&vis($('#studioTasksTop')),'wide studio inspector and tasks');
+ assert(!vis($('#studioInspector'))&&vis($('#workspace40DetailsToggle')),'wide inspector intentionally collapsed with reachable trigger');openDetail();assert(vis($('#studioInspector')),'opened wide inspector visible');
  checkTools('wide private');fit('wide empty');
  await shot('overview');
  // All states below are created in this test-only sandbox, never real profiles.
@@ -91,7 +98,7 @@ async function ui340Checks(){
   assert(area.value==='合成草稿，切换后应保留','keyboard routing does not change synthetic draft');
  }finally{send.onclick=oldClick;db.prefs.enter=oldEnter}
  // Create real locally versioned project and two references via existing UI.
- await $('#project32Center').onclick();$('#project32Name').value='研究项目 · 合成样例';await $('#project32Add').onclick();
+ await openWorkspace();assert(vis($('#project32Center')),'actual project workspace accessible');await $('#project32Center').onclick();$('#project32Name').value='研究项目 · 合成样例';await $('#project32Add').onclick();
  const p=db.projects32.projects.at(-1);assert(p&&p.items.length===0,'actual project created');
  async function addItem(title,body){
   $('#projectNewItem').click();$('#project32Title').value=title;$('#project32Body').value=body;
@@ -101,7 +108,7 @@ async function ui340Checks(){
  await addItem('本轮不使用的记录','SYNTH_UI340_NOT_SELECTED');
  assert(p.items.length===2,'actual local project items');await shot('projects');
  closePop();enter(g);
- assert(vis($('#studioProjectScope'))&&vis($('#studioScopeSide')),'two real scope entrances wide');
+ openDetail();openPlus();assert(vis($('#studioProjectScope'))&&vis($('#studioScopeSide')),'two real scope entrances wide');$('#workspace40ToolsToggle').click();
  $('#studioScopeSide').click();assert($('#popup').open&&$$('[data-project-ref]').length===2,'side scope opens real picker');
  $$('[data-project-ref]').forEach((x,i)=>x.checked=i===0);
  await shot('approval');$('#projectScopeKeep').click();
@@ -132,7 +139,7 @@ async function ui340Checks(){
   window.confirm=s=>{confirmations.push(String(s));return true};
   await $('#send').onclick();
   await until(()=>jobs.has(g.id)&&readHeld,'real run is active');
-  const pbar=$('#studioProgress');assert(vis(pbar)&&!$('#studioProgressLabel').hidden&&$('#studioJobTitle').textContent!=='当前会话无运行中任务','actual running task displayed');
+  openDetail();const pbar=$('#studioProgress');assert(vis(pbar)&&!$('#studioProgressLabel').hidden&&$('#studioJobTitle').textContent!=='当前会话无运行中任务','actual running task displayed');
   assert(vis($('#run'))&&vis($('#stop')),'actual stop action accessible');
    assert($('#studioJobTitle').classList.contains('studio-running')&&$('#run').classList.contains('studio-running'),'true active fixture run displays bounded motion status');
   await noticeSafe('running');await shot('chat');
@@ -144,20 +151,20 @@ async function ui340Checks(){
    assert(!$('#studioJobTitle').classList.contains('studio-running')&&!$('#run').classList.contains('studio-running'),'settled run never retains active motion');
  }finally{release();call=nativeCall;window.confirm=nativeConfirm}
  // Every new visual shortcut uses the existing real task/project/role handlers.
- enter(g);$('#studioTasksTop').focus();assert(document.activeElement===$('#studioTasksTop'),'task shortcut keyboard focus');
+ enter(g);openMore();$('#studioTasksTop').focus();assert(document.activeElement===$('#studioTasksTop'),'task shortcut keyboard focus');
  $('#studioTasksTop').click();assert($('#popup').open&&$('#popup').textContent.includes('任务看板'),'actual task board shortcut');await shot('tasks');closePop();
- $('#studioMembersSide').click();assert($('#popup').open&&$('#gname'),'actual group editor');closePop();
- $('#workflow32').click();assert($('#popup').open,'existing workflow chooser');await shot('workflow');closePop();
- $('#artifact32Center').click();assert($('#popup').open&&$('#popup').textContent.includes('成果'),'actual artifact center');await shot('artifacts');closePop();
+ openDetail();$('#studioMembersSide').click();assert($('#popup').open&&$('#gname'),'actual group editor');closePop();
+ openPlus();$('#workflow32').click();assert($('#popup').open,'existing workflow chooser');await shot('workflow');closePop();
+ await openWorkspace();assert(vis($('#artifact32Center')),'actual artifact workspace accessible');$('#artifact32Center').click();assert($('#popup').open&&$('#popup').textContent.includes('成果'),'actual artifact center');await shot('artifacts');closePop();
  // Normal and narrow windows use the real responsive controls, not an absent
  // inspector or hidden fake switches.
- await call('ui340Resize',{preset:'normal'});await sleep(100);
- checkTools('normal');fit('normal');assert(vis($('#studioTasksTop')),'normal task entry');
+ closeDetail();await call('ui340Resize',{preset:'normal'});await sleep(100);
+ checkTools('normal');fit('normal');openMore();assert(vis($('#studioTasksTop')),'normal task entry');$('#workspace40MoreToggle').click();
  await call('ui340Resize',{preset:'narrow'});await until(()=>innerWidth<=825,'narrow logical viewport');
- assert(!vis($('#studioInspector'))&&vis($('#studioTasksTop'))&&vis($('#studioProjectScope')),'narrow scope/tasks remain reachable');
+ assert(!vis($('#studioInspector'))&&vis($('#workspace40MoreToggle'))&&vis($('#workspace40ToolsToggle')),'narrow scope/tasks disclosures remain reachable');
  assert(vis($('#back')),'narrow navigation drawer trigger');$('#back').click();
  assert(document.body.classList.contains('drawer')&&vis($('#left')),'narrow drawer opens');
- $('#back').click();assert(!document.body.classList.contains('drawer'),'drawer closes');
+ $('#studioDrawerClose').click();assert(!document.body.classList.contains('drawer'),'drawer closes');
  checkTools('narrow');fit('narrow');
  await noticeSafe('narrow');await shot('narrow');
  // Every modal footer action must be wholly visible and actually hit-testable,
@@ -177,7 +184,7 @@ async function ui340Checks(){
   assert(rect.width<=innerWidth+1&&rect.height<=innerHeight+1,label+' dialog fits')
  }
  const narrowBefore=await counts();
- const openScope=()=>{$('#studioProjectScope').click();assert($('#popup').open&&$$('[data-project-ref]').length===2,'scope opens actual two-item picker')};
+ const openScope=()=>{openPlus();assert(vis($('#studioProjectScope')),'scope actual control visible');$('#studioProjectScope').click();assert($('#popup').open&&$$('[data-project-ref]').length===2,'scope opens actual two-item picker')};
  openScope();scopeFooter('narrow');
  $$('[data-project-ref]')[0].checked=true;await shot('narrow-approval');
  $('#projectScopeKeep').click();assert(!$('#popup').open&&project32Active(g)?.refs.length===1,'narrow visible save actually selects scoped reference');
@@ -185,7 +192,7 @@ async function ui340Checks(){
  openScope();scopeFooter('narrow project center');$('#projectScopeCenter').click();assert($('#popup').open&&$('#popup').textContent.includes('项目空间'),'narrow visible project center opened');closePop();
  await call('ui340Resize',{preset:'short'});await sleep(100);
  assert(innerWidth<=825&&innerHeight<=500,'short logical viewport');
- assert(vis($('#studioProjectScope')),'short scope entrance visible');openScope();scopeFooter('short');
+ assert(vis($('#workspace40ToolsToggle')),'short scope disclosure visible');openScope();scopeFooter('short');
  $$('[data-project-ref]')[0].checked=true;await shot('short-approval');
  $('#dismiss').click();assert(!$('#popup').open&&!project32Active(g),'short visible Cancel leaves scope unsaved');
  openScope();scopeFooter('short save');$$('[data-project-ref]')[0].checked=true;$('#projectScopeKeep').click();
@@ -207,6 +214,10 @@ async function ui340Checks(){
  await call('ui340Resize',{preset:'wide'});await sleep(100);
  navigate('accounts');assert($('#scopeFilter')&&$('#resource33')&&$('[data-delaccount]'),'actual account controls retained');await shot('accounts');
  navigate('settings');settings();assert($('#createBackup')&&$('#enterMode'),'actual settings controls retained');
+ assert(!$('[data-v4-settings-pane="chat"]').hidden&&$('[data-v4-settings-pane="advanced"]').hidden,'advanced settings intentionally collapsed on entry');
+ assert($('#enterMode').getBoundingClientRect().height>0&&$('#pageCap').getBoundingClientRect().height===0,'ordinary controls exposed; advanced inputs not focusable/visible on entry');
+ $('[data-v4-settings="storage"]').click();assert($('#createBackup').getBoundingClientRect().height>0&&$('#snapshots')&&$('[data-v4-settings-pane="chat"]').hidden,'backup category exposes original controls without changing preferences');
+ $('[data-v4-settings="advanced"]').click();assert(!$('[data-v4-settings-pane="advanced"]').hidden,'advanced controls deliberately revealed');
  settingsRowLayout('pageCap',true);settingsRowLayout('parallel',true);await shot('settings');
  const prevCap=Number(db.prefs.pageCap)||0,chosen=prevCap===8?5:8;
  $('#pageCap').value=String(chosen);$('#pageCap').dispatchEvent(new Event('change',{bubbles:true}));
@@ -217,6 +228,15 @@ async function ui340Checks(){
  settingsRowLayout('pageCap',false);settingsRowLayout('parallel',false);
  $('#pageCap').scrollIntoView({block:'center'});await sleep(80);
  fullyVisible($('#pageCap'),$('.cnt'),'narrow actual settings select reachable');await shot('narrow-settings');
+ const beforeGroupCount=db.chats.length;groupEditor();
+ assert(($('#roster').compareDocumentPosition($('#gname'))&Node.DOCUMENT_POSITION_FOLLOWING)!==0&&getComputedStyle($('#gopts')).display==='none','member picker precedes optional name; advanced collapsed by default');
+ const invites=$$('[data-invite]');invites[0].click();invites[1].click();
+ assert($('#gcount').textContent.includes('2')&&$$('[data-detail]:not([hidden])').length===2,'selected members retain role controls');
+ $('#v4GroupAdvanced').click();
+ assert($('#v4GroupAdvanced').getAttribute('aria-expanded')==='true'&&getComputedStyle($('#gopts')).display!=='none'&&[...$('#kind').options].map(x=>x.value).sort().join()===Object.keys(kinds).sort().join()&&$('#host')&&$('#shared')&&$('#autoSummary'),'all 11 modes plus host, shared material and summary controls retained');
+ $('#kind').value='round';$('#kind').dispatchEvent(new Event('change',{bubbles:true}));$('#rounds').value='3';$('#rounds').dispatchEvent(new Event('change',{bubbles:true}));
+ $('#v4GroupAdvanced').click();$('#v4GroupAdvanced').click();assert($('#kind').value==='round'&&$('#rounds').value==='3','advanced collapse preserves configured mode and rounds');
+ closePop();assert(db.chats.length===beforeGroupCount,'cancelled group editor did not create a conversation');
  await call('ui340Resize',{preset:'wide'});await sleep(100);
  const previousDark=db.prefs.dark;
  db.prefs.dark=true;appearance();enter(g);

@@ -13,7 +13,7 @@ foreach($name in $allow){
   if($item.PSIsContainer -or !$item.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Invalid application file: $name"}
 }
 $version=[Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PSScriptRoot 'app\MuseHub.exe')).FileVersion
-if($version -ne '3.4.16.0'){throw "Expected a newly compiled 3.4.16 application; found $version"}
+if($version -ne '4.0.0.0'){throw "Expected a newly compiled 4.0.0 application; found $version"}
 # Inspect only embedded resources; never execute the application.
 $assembly=[Reflection.Assembly]::ReflectionOnlyLoadFrom((Join-Path $PSScriptRoot 'app\MuseHub.exe'))
 $resources=@($assembly.GetManifestResourceNames())
@@ -30,7 +30,7 @@ foreach($directory in 'build','build\packages'){
   if(!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Refusing linked output directory: $directory"}
 }
 if((Get-FileHash -LiteralPath 'assets\Muse.ico' -Algorithm SHA256).Hash -ne 'D9A8E93F462F2896922FF1632A32C382AC0E4C35E4847894A185AE42C23C299D' -or (Get-FileHash -LiteralPath 'build\app.ico' -Algorithm SHA256).Hash -ne 'D9A8E93F462F2896922FF1632A32C382AC0E4C35E4847894A185AE42C23C299D'){throw 'Original Windows icon differs from approved source'}
-$stem='MuseHub-3.4.16-'+$Mode+'-win-x64'
+$stem='MuseHub-4.0.0-'+$Mode+'-win-x64'
 $dest=Join-Path 'build\packages' ($stem+'.zip')
 $hashDest=$dest+'.sha256'
 if((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath $hashDest)){throw 'Output already exists; preserve it or move it manually before packaging again.'}
@@ -70,7 +70,7 @@ for %%F in (MuseHub.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.W
 start "" "%~dp0app\MuseHub.exe"
 '@ | Set-Content -LiteralPath (Join-Path $stage 'Start-MuseHub.cmd') -Encoding ASCII
     $guide=@'
-MuseHub 3.4.16 - New User package
+MuseHub 4.0.0 - New User package
 Independent third-party project; source code is MIT. See LICENSE.
 Artwork is separately addressed in ASSET-NOTICE.md; no additional rights are granted.
 WebView2 SDK license/notice are included in the app directory.
@@ -88,7 +88,7 @@ SHA256SUMS.txt lists hashes of the included files (except itself).
 '@
   }else{
     $guide=@'
-MuseHub 3.4.16 - Application-only upgrade package
+MuseHub 4.0.0 - Application-only upgrade package
 Independent third-party project; source code is MIT. See LICENSE.
 Artwork is separately addressed in ASSET-NOTICE.md; no additional rights are granted.
 WebView2 SDK license/notice are included in the app directory.
@@ -100,7 +100,7 @@ This is NOT a standalone new-user package; there is no launcher.
    corresponding files under the existing MuseHub app directory.
    Do NOT copy, move, overwrite or remove its data directory or shortcut.
 5. Launch via the original shortcut after the replacement succeeds.
-   Check the 3.4.16 title, existing account list and local chat history.
+   Check the 4.0.0 title, existing account list and local chat history.
 Portable workflow exchange defaults to structure only. Review any selected
 role text and explicitly map existing members before applying. Local
 aggregate diagnostics do not represent real model-generation speed.
@@ -117,6 +117,12 @@ Preserve the full data and login directories; use a 3.2-compatible version
 or a separately verified, semantically safe recovery. Keeping the old app
 copy is not permission to downgrade current data. This state protection
 does not migrate website login credentials or browser profiles.
+Once an independent private conversation is durably saved, local data
+uses format v4. 3.4.14 and earlier must not open that data. 4.0 also
+stores local aliases and archive preferences; prior releases may not
+preserve those preferences. Keep a complete separate copy of newer
+data and backups. Only restore a verified old-compatible pre-upgrade
+backup to an independent old installation; never overwrite current data.
 Requires Windows x64, .NET Framework 4.8 and WebView2 Runtime.
 https://developer.microsoft.com/microsoft-edge/webview2/
 Nothing is installed or downloaded automatically by this package.

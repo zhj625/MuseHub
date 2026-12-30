@@ -1,0 +1,42 @@
+/* MuseHub 4.0 chat: clear primary conversation, detail disclosure and
+   compact controls. Existing brand palette, SVG assets and quota metrics. */
+body #main header.workspace40-header{min-height:66px;padding-block:10px;gap:10px}
+.workspace40-header-actions{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none;min-width:0}
+body header .workspace40-header-actions button{min-height:34px}
+body header #workspace40MoreToggle,body header #workspace40DetailsToggle{color:var(--studio-secondary);padding:7px 9px}
+body header #workspace40DetailsToggle[aria-expanded="true"],body header #workspace40MoreToggle[aria-expanded="true"]{color:var(--studio-accent);background:var(--studio-accent-soft)}
+.workspace40-menu-anchor{position:relative;flex:none}
+.workspace40-menu{position:absolute;z-index:8;display:flex;flex-direction:column;gap:3px;width:220px;max-width:calc(100vw - 24px);padding:6px;background:var(--studio-surface);border:1px solid var(--studio-border);border-radius:11px;box-shadow:0 9px 28px #25304d23;max-height:min(350px,48vh);overflow:auto;animation:workspace40MenuEnter 125ms ease-out}
+.workspace40-menu-header{top:calc(100% + 7px);right:0}
+.workspace40-menu-composer{bottom:calc(100% + 7px);left:0}
+body #main header .workspace40-menu button,body #tools .workspace40-menu button:not(#send),body #tools .workspace40-menu #attach{width:100%;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:34px;padding:7px 10px;font-size:13px;gap:8px;border-radius:6px;color:var(--studio-secondary);background:transparent}
+body #main header .workspace40-menu button:not(:disabled):hover,body #tools .workspace40-menu button:not(:disabled):hover{background:var(--studio-hover);color:var(--studio-accent)}
+body #main header .workspace40-menu #studioQuotaTop{display:flex}
+body #main header .workspace40-menu [hidden],body #tools .workspace40-menu[hidden]{display:none!important}
+body #tools #workspace40ToolsToggle{width:35px;min-width:35px;height:35px;padding:7px}
+body #tools #workspace40ToolsToggle svg{width:18px;height:18px}
+body #tools #workspace40ToolsToggle[aria-expanded="true"]{background:var(--studio-accent-soft);color:var(--studio-accent)}
+#studioChat #studioInspector[hidden]{display:none!important}
+#studioChat.workspace40-detail-open #studioInspector{display:block;width:clamp(285px,23vw,340px);padding:14px 18px 20px}
+.workspace40-inspector-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:17px;padding-bottom:8px;border-bottom:1px solid var(--studio-border)}
+.workspace40-inspector-heading h3{font-size:15px;font-weight:650}
+body #studioInspector #workspace40DetailsClose{margin:0;min-width:32px;padding:6px;justify-content:center}
+body #studioInspector #workspace40DetailsClose:hover{background:var(--studio-hover)}
+/* In the desktop default state the conversation occupies all available main
+   space; limit the text measure instead of adding an empty right rail. */
+#studioThread .composer{width:min(100%,920px);align-self:center}
+#studioThread #timeline{padding-left:max(16px,calc((100% - 850px)/2));padding-right:max(16px,calc((100% - 850px)/2))}
+@media(max-width:1180px){
+ #studioChat.workspace40-detail-open #studioInspector{width:100%;border-left:0;padding:14px clamp(12px,4vw,25px) 20px}
+ #studioChat.workspace40-detail-open #studioThread{display:none}
+}
+@media(max-width:560px){
+ body #main header.workspace40-header{padding:7px 9px;gap:5px;min-height:56px;flex-wrap:wrap}
+ body #main header.workspace40-header .title{flex:1 1 calc(100% - 95px);min-width:0}
+ .workspace40-header-actions{flex:1 1 100%;justify-content:flex-end;gap:4px}
+ body header #workspace40MoreToggle,body header #workspace40DetailsToggle{min-height:32px;padding:5px 7px}
+ body header .workspace40-header-actions button{min-height:32px;font-size:12px;padding:5px 7px}
+ body #tools #workspace40ToolsToggle{width:30px;min-width:30px;height:30px}
+}
+@keyframes workspace40MenuEnter{from{opacity:.72;translate:0 3px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){.workspace40-menu{animation:none}}

@@ -2,22 +2,26 @@ function groupEditor(existing=null){
  if(existing&&jobs.has(existing.id))return notice('请先结束本群的任务再修改成员。');
  const c=existing?structuredClone(existing):thread(true,[]);
  const ids=c.ids.slice();
- modal(existing?'群聊设置':'新建群聊',`<label>群名称</label><input id="gname" placeholder="例如，产品讨论群" maxlength="36" value="${esc(c.title)}">
- <div class="row" style="margin:15px 0 4px"><b class="fill">选择群成员</b><small id="gcount"></small></div>
- <small>你是群主，按选择顺序加入至少两位 Muse。</small>
- <div id="roster">${db.accounts.map(a=>`<div class="personrow"><label class="member"><input type="checkbox" data-invite="${a.id}" ${ids.includes(a.id)?'checked':''}>${face(a)}<b class="fill cut">${esc(a.name)}</b><small>${esc(a.group)}</small></label>
+ modal(existing?'群聊设置':'新建群聊',`<div class="row v4-group-selection"><h3 class="fill">选择群成员</h3><small id="gcount" aria-live="polite"></small></div>
+ <p class="hint v4-group-hint">你是群主，按选择顺序加入至少两位 Muse。</p>
+ <div id="roster" class="v4-group-roster">${db.accounts.map(a=>`<div class="personrow"><label class="member"><input type="checkbox" data-invite="${a.id}" ${ids.includes(a.id)?'checked':''}>${face(a)}<b class="fill cut">${esc(a.name)}</b><small>${esc(a.group)}</small></label>
  <details data-detail="${a.id}" ${ids.includes(a.id)?'':'hidden'}><summary>群内角色与分工</summary>
  <input data-name="${a.id}" value="${esc(c.roles[a.id]?.role||a.role)}" placeholder="在这个群里的角色" maxlength="24">
  <textarea data-desc="${a.id}" rows="2" maxlength="400" placeholder="职责">${esc(c.roles[a.id]?.brief??a.brief)}</textarea>
  <input data-task="${a.id}" maxlength="300" placeholder="在本群负责什么任务" value="${esc(c.tasks[a.id])}"></details></div>`).join('')}</div>
- <div id="gopts"></div><p class="hint">角色仅在这个群生效。成员变化后从新一段开始，原记录仍可回看。请为新成员组合接入新的聊天页。</p>`,btn('saveGroup',existing?'保存设置':'创建群聊',null,'primary'));
+ <label for="gname" class="v4-group-name">群名称（可选）</label><input id="gname" placeholder="不填写时自动使用成员名称" maxlength="36" value="${esc(c.title)}">
+ <button type="button" id="v4GroupAdvanced" class="plain v4-group-disclosure" aria-expanded="false" aria-controls="gopts"><span class="fill">协作设置 <small id="v4GroupMode"></small></span>${icon('right')}</button>
+ <div id="gopts" class="v4-group-options"></div><p class="hint">角色仅在这个群生效。成员变化后从新一段开始，原记录仍可回看。请为新成员组合接入新的聊天页。</p>`,btn('saveGroup',existing?'保存设置':'创建群聊',null,'primary'));
+ const reflectMode=()=>{$('#v4GroupMode').textContent=kinds[c.kind]||''};
+ const advanced=$('#v4GroupAdvanced'),options=$('#gopts');
+ advanced.onclick=()=>{const open=advanced.getAttribute('aria-expanded')!=='true';advanced.setAttribute('aria-expanded',String(open));options.classList.toggle('v4-group-open',open);reflectMode()};
+ options.addEventListener('change',reflectMode);
  const refreshMembers=()=>{
   $('#gcount').textContent='已选择 '+ids.length+' 位';
   $$('[data-detail]').forEach(d=>d.hidden=!ids.includes(d.dataset.detail));
-  if(typeof groupOptions==='function')groupOptions(c,ids)
+  if(typeof groupOptions==='function')groupOptions(c,ids);reflectMode()
  };
- $$('[data-invite]').forEach(b=>b.onchange=()=>{if(b.checked)ids.push(b.dataset.invite);else ids.splice(ids.indexOf(b.dataset.invite),1);refreshMembers()});refreshMembers();
- act('saveGroup',async()=>{
+ $$('[data-invite]').forEach(b=>b.onchange=()=>{if(b.checked)ids.push(b.dataset.invite);else ids.splice(ids.indexOf(b.dataset.invite),1);refreshMembers()});refreshMembers(); act('saveGroup',async()=>{
   if(ids.length<2)return error('请选择至少两个 Muse。');
   if(existing&&jobs.has(existing.id))return error('请先停止当前任务。');
   c.title=$('#gname').value.trim()||ids.map(id=>find(id).name).join('、').slice(0,36);

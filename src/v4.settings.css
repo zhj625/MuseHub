@@ -1,0 +1,36 @@
+/* Settings and group editor — scoped v4 presentation only; the model and native handlers are unchanged. */
+.v4-settings{max-width:860px;margin:0 auto}
+.v4-settings-header>p{margin:0 0 14px;color:var(--studio-secondary);font-size:14px;line-height:1.65}
+.v4-settings-nav{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 16px;padding:4px;border:1px solid var(--studio-border);border-radius:10px;background:#f6f7fa}
+body .v4-settings-nav button{flex:1 1 max-content;min-width:0;padding:9px 13px;border-radius:7px;white-space:normal;text-align:center;color:var(--studio-secondary);font-size:13px;line-height:1.45}
+body .v4-settings-nav button[aria-pressed="true"]{font-weight:600;color:var(--studio-accent);background:white;box-shadow:0 1px 3px #25315a14}
+body .v4-settings-nav button:focus-visible,body .v4-group-disclosure:focus-visible{outline:2px solid var(--studio-focus);outline-offset:2px}
+.v4-settings [data-v4-settings-pane][hidden]{display:none!important}
+.v4-settings [data-v4-settings-pane]>.record{padding:17px 20px;margin-bottom:12px}
+.v4-settings [data-v4-settings-pane] h3{font-size:15px;line-height:1.5;margin-bottom:12px}
+.v4-settings #enterMode,.v4-settings #idleTime{max-width:270px;width:100%}
+.v4-settings-footer{margin-top:15px;padding:2px 4px}
+#popup .v4-group-selection{margin:0 0 2px;align-items:center}
+#popup .v4-group-selection h3{margin:0;font-size:15px}
+#popup .v4-group-selection small{flex:none;font-size:13px;color:var(--studio-accent);font-weight:600}
+#popup .v4-group-hint{margin:3px 0 8px}
+#popup .v4-group-roster{border:1px solid var(--studio-border);border-radius:10px;padding:0 8px;max-height:242px;overflow:auto;overscroll-behavior:contain}
+#popup .v4-group-roster .personrow:last-child{border-bottom:0}
+#popup .v4-group-roster .personrow{padding:4px 3px}
+#popup .v4-group-roster .personrow .member{margin:2px 0;min-height:36px}
+#popup .v4-group-roster .personrow details{margin-top:2px}
+#popup .v4-group-roster details[hidden]{display:none!important}
+#popup .v4-group-name{display:block;margin-top:14px}
+body #popup .v4-group-disclosure{display:flex;align-items:center;width:100%;min-height:40px;margin:10px 0 0;padding:9px 10px;text-align:left;background:#f5f6f9;border-radius:8px}
+body #popup .v4-group-disclosure small{margin-left:7px;color:var(--studio-secondary);font-size:12px}
+#popup .v4-group-disclosure svg{transition:transform 140ms ease}
+#popup .v4-group-disclosure[aria-expanded="true"] svg{transform:rotate(90deg)}
+/* Compact mode has always used the original options container; do not hide its rounds/tip. */
+#popup:not(.studio-mode-compact) .v4-group-options:not(.v4-group-open){display:none}
+#popup:not(.studio-mode-compact) .v4-group-options.v4-group-open{padding:12px 2px 0}
+@media(max-width:560px){
+ .v4-settings [data-v4-settings-pane]>.record{padding:14px}
+ body .v4-settings-nav button{padding:8px 6px;font-size:12px}
+ #popup .v4-group-roster{max-height:210px}
+}
+@media(prefers-reduced-motion:reduce){#popup .v4-group-disclosure svg{transition:none}}

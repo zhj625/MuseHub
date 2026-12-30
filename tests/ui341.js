@@ -2,13 +2,17 @@
 // Never loads a real account, sends a real message, or relies on external services.
 async function ui341Checks(){
  const info=await call('init');
- assert(mode==='--ui341'&&info.version==='3.4.16','exact ui341 fixture/version');
+ assert(mode==='--ui341'&&info.version==='4.0.0','exact ui341 fixture/version');
  await home();
  const [a,b]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&dm,'synthetic fixture has accounts');
  const until=async(fn,label,tries=80)=>{for(let i=0;i<tries;i++){if(await fn())return;await sleep(35)}throw Error('UI341 timeout: '+label)};
  const vis=el=>!!el&&!el.hidden&&getComputedStyle(el).display!=='none'&&getComputedStyle(el).visibility!=='hidden'&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
  const hit=el=>{if(!vis(el))return false;const r=el.getBoundingClientRect();const at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!at&&(at===el||el.contains(at))};
+ const openMore=()=>{if($('#workspace40HeaderMenu').hidden)$('#workspace40MoreToggle').click()};
+ const openPlus=()=>{if($('#workspace40ToolsMenu').hidden)$('#workspace40ToolsToggle').click()};
+ const openDetail=()=>{if($('#studioInspector').hidden)$('#workspace40DetailsToggle').click()};
+ const closeDetail=()=>{if(!$('#studioInspector').hidden)$('#workspace40DetailsToggle').click()};
  const shot=async(name,delay=235)=>{if(delay)await sleep(delay);await call('ui341Capture',{screen:name})};
  const bottom=box=>box.scrollHeight-box.clientHeight-box.scrollTop;
  const anims=el=>el?.getAnimations?.().filter(x=>x.playState==='running'||x.playState==='pending')||[];
@@ -84,7 +88,7 @@ async function ui341Checks(){
  assert(anims(area).length===0,'IME composition uses immediate sizing without animation');
  area.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
  await shot('composer');
- const task=$('#studioTasksTop'),taskBefore=tone(task);
+ openMore();const task=$('#studioTasksTop'),taskBefore=tone(task);
  await pointerAt(task,'mouseMoved');await sleep(140);const taskHover=tone(task);
  assert(task.matches(':hover')&&taskBefore!==taskHover,'native hover reaches and changes actual task surface');
  await pointerAt(task,'mousePressed');await sleep(110);
@@ -130,10 +134,10 @@ async function ui341Checks(){
    await shot('members-anchor');$('#pickAt').click();
    assert(!popup.open&&g.mentions.length===1&&g.mentions[0]===b&&document.activeElement===$('#draft'),'original selected-member save, exact recipient, restores editor focus');
    const beforeDraft=g.draft;db.library.push({name:'合成资料',text:'SYNTH_UI341_LOCAL_LIBRARY'});
-   $('#lib').click();assert(popup.open&&popup.classList.contains('studio-anchored')&&$('[data-text="'+(db.library.length-1)+'"]'),'actual local library picker anchored');
+   openPlus();$('#lib').click();assert(popup.open&&popup.classList.contains('studio-anchored')&&$('[data-text="'+(db.library.length-1)+'"]'),'actual local library picker anchored');
    await shot('library-anchor');$('[data-text="'+(db.library.length-1)+'"]').click();
    assert(!popup.open&&g.draft===beforeDraft+'\nSYNTH_UI341_LOCAL_LIBRARY','original local material inserted in draft only');
-   $('#studioProjectScope').click();assert(popup.open&&!popup.classList.contains('studio-anchored')&&!popup.classList.contains('studio-mode-compact'),'scope remains full safe dialog, not a compact menu');await shot('scope-full');closePop();
+   openPlus();$('#studioProjectScope').click();assert(popup.open&&!popup.classList.contains('studio-anchored')&&!popup.classList.contains('studio-mode-compact'),'scope remains full safe dialog, not a compact menu');await shot('scope-full');closePop();
    await call('ui340Resize',{preset:'short'});await sleep(160);$('#mode').click();await sleep(230);
    const pr=popup.getBoundingClientRect();assert(popup.open&&pr.top>=0&&pr.bottom<=innerHeight&&pr.left>=0&&pr.right<=innerWidth+1&&hit($('#saveGroup'))&&hit($('#dismiss'))&&hit($('#studioModeFull')),'short screen menu or center fallback keeps all actions visible');
    await shot('mode-short');$('#dismiss').click();assert(!popup.open,'short menu cancel immediate');
@@ -189,13 +193,13 @@ async function ui341Checks(){
  assert(!styleMotion($('#send'))&&anims($('#main header .title')).length===0,'reduced motion disables control and heading motion');
  reduced.focus();draft(reduced,'减少动效第1行\n减少动效第2行\n减少动效第3行');
  assert(anims(reduced).length===0&&document.activeElement===reduced,'reduced motion immediate input sizing');
- const reducedTask=$('#studioTasksTop');await pointerAt(reducedTask,'mouseMoved');await pointerAt(reducedTask,'mousePressed');
+ openMore();const reducedTask=$('#studioTasksTop');await pointerAt(reducedTask,'mouseMoved');await pointerAt(reducedTask,'mousePressed');
  assert(Math.abs(scale(reducedTask)-1)<.01&&!styleMotion(reducedTask),'reduced motion native press stays static without animation');
  await pointerAt(reducedTask,'mouseReleased');assert($('#popup').open&&getComputedStyle($('#popup')).animationName==='none'&&hit($('#dismiss')),'reduced-motion native click opens modal immediately without animation');
  $('#dismiss').click();assert(!$('#popup').open,'reduced motion cancel remains immediate');
  await shot('reduced-motion');
  await call('ui340Resize',{preset:'narrow'});await sleep(150);
- assert(vis($('#send'))&&vis($('#studioTasksTop'))&&vis($('#studioProjectScope')),'narrow send/task/scope controls remain reachable');
+ assert(vis($('#send'))&&vis($('#workspace40MoreToggle'))&&vis($('#workspace40ToolsToggle')),'narrow send/task/scope disclosures remain reachable');openMore();assert(vis($('#studioTasksTop')),'narrow task menu actual item');$('#workspace40MoreToggle').click();openPlus();assert(vis($('#studioProjectScope')),'narrow scope menu actual item');$('#workspace40ToolsToggle').click();
  assert(document.documentElement.scrollWidth<=innerWidth+1,'no narrow overflow');
  await shot('narrow-controls');
  assert(ui340LightSurface($('main'))&&ui340LightSurface($('.writebox')),'actual light-only surfaces continue');
@@ -215,8 +219,8 @@ async function ui341Checks(){
   const sideKeys=()=>$$('#studioQuotaSide [data-studio-quota-account]').map(el=>el.dataset.studioQuotaAccount);
   const badge=(scope,id)=>$(scope+' [data-quota341-key="'+id+'"]');
   const same=(keys,want)=>JSON.stringify(keys.slice().sort())===JSON.stringify(want.slice().sort());
-  enter(dm);await sleep(80);
-  assert(vis($('#studioInspector'))&&$('#studioInspector').firstElementChild.id==='studioQuotaSide','quota at top of visible wide private inspector');
+  enter(dm);await sleep(80);assert($('#studioInspector').hidden,'new private detail defaults collapsed');openDetail();
+  assert(vis($('#studioInspector'))&&$('#studioInspector').querySelector('.studio-side-section').id==='studioQuotaSide','quota at top of opened wide private inspector');
   assert(same(sideKeys(),[a])&&!badge('#studioQuotaSide',b)&&!badge('#studioQuotaSide',outside.id),'private quota only current account');
   assert(badge('#studioQuotaSide',a).dataset.quotaState==='official'&&badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',a).textContent.includes('37.5%')&&badge('#studioQuotaSide',a).title.includes('官网订阅读取'),'direct cached source remaining and used exact');
   const detailed=badge('#studioQuotaSide',a),valueLabel=detailed.querySelector('.quota349-value'),metaLabel=detailed.querySelector('[data-quota3412-block="weekly"] .quota3412-meta');
@@ -225,8 +229,8 @@ async function ui341Checks(){
   assert(parseFloat(getComputedStyle($('#studioQuotaTitle')).fontSize)>=14&&$('#studioInspector').getBoundingClientRect().width>=260,'larger readable sidebar title and appropriate column width');
   const meter=detailed.querySelector('.quota349-progress');assert(meter?.tagName==='PROGRESS'&&meter.max===100&&meter.value===37.5&&meter.getAttribute('aria-label').includes('已使用'),'official-style exact used-percent meter with matching explicit label');
   assert(!quota341Compact(first).includes('data-quota341-variant="chat-detail"'),'ordinary account cards keep original compact presentation');
-  assert(vis($('#studioTasksTop'))&&vis($('#studioProjectScope')),'existing task and project scope kept');await shot('inspector-private',100);
-  enter(g);await sleep(80);
+  assert(vis($('#studioTasksSide'))&&vis($('#studioScopeSide')),'existing task and project scope kept');await shot('inspector-private',100);
+  enter(g);await sleep(80);openDetail();
   assert(same(sideKeys(),g.ids)&&!badge('#studioQuotaSide',outside.id),'group precisely current members');
   assert(badge('#studioQuotaSide',a).textContent.includes('62.5%')&&badge('#studioQuotaSide',b).textContent.includes('25%')&&badge('#studioQuotaSide',b).textContent.includes('手记'),'distinct direct and manual sources');
   first.quota347={...first.quota347,value:40,at:Date.now()};quota342UpdateVisible(first);
@@ -234,7 +238,7 @@ async function ui341Checks(){
   assert(badge('#studioQuotaSide',a).dataset.quota341Variant==='chat-detail'&&badge('#studioQuotaSide',a).querySelector('.quota349-value').textContent.includes('40'),'cached update preserves official used-number detail variant and remaining text');
   const stale=makeAccount(db.accounts.length);stale.name='合成过期成员';stale.quota342={source:'official-page',account:stale.id,kind:'usedPct',value:15,period:'week',at:Date.now()-1000000,resetAt:null};db.accounts.push(stale);
   const unknown=makeAccount(db.accounts.length);unknown.name='合成未知成员';db.accounts.push(unknown);
-  const members=[a,b,stale.id,unknown.id],group=thread(true,members,'额度布局 · 合成群');db.chats.push(group);ensureDirect(db);enter(group);await sleep(100);
+  const members=[a,b,stale.id,unknown.id],group=thread(true,members,'额度布局 · 合成群');db.chats.push(group);ensureDirect(db);enter(group);await sleep(100);openDetail();
   assert(same(sideKeys(),members)&&!badge('#studioQuotaSide',outside.id),'multi-member scope stable');
   assert(badge('#studioQuotaSide',stale.id).dataset.quotaState==='stale'&&badge('#studioQuotaSide',stale.id).textContent.includes('待更新'),'stale official never presented as current');
   assert(badge('#studioQuotaSide',unknown.id).dataset.quotaState==='unknown'&&!badge('#studioQuotaSide',unknown.id).textContent.includes('%'),'unknown not fabricated');
@@ -255,9 +259,9 @@ async function ui341Checks(){
   sideScope.scrollIntoView({block:'center'});await sleep(65);assert(hit(sideScope),'original project scope action remains actually hit-testable below expanded quota list');
   $('#studioInspector').scrollTop=0;
   assert(document.documentElement.scrollWidth<=innerWidth+1,'wide group no overflow');
-  await call('ui340Resize',{preset:'narrow'});await sleep(170);
-  assert(!vis($('#studioInspector'))&&vis($('#studioQuotaTop'))&&vis($('#studioTasksTop'))&&vis($('#studioProjectScope'))&&vis($('#send')),'compact quota and existing controls visible');
-  $('#studioQuotaTop').click();await sleep(150);
+  closeDetail();await call('ui340Resize',{preset:'narrow'});await sleep(170);
+  assert(!vis($('#studioInspector'))&&vis($('#workspace40DetailsToggle'))&&vis($('#workspace40MoreToggle'))&&vis($('#workspace40ToolsToggle'))&&vis($('#send')),'compact quota and existing control disclosures visible');
+  openMore();assert(vis($('#studioQuotaTop'))&&vis($('#studioTasksTop')),'compact quota and task actual menu entries');$('#studioQuotaTop').click();await sleep(150);
   assert($('#popup').open&&$('#studioQuotaModal'),'narrow read-only quota dialog');
   const modalKeys=$$('#studioQuotaModal [data-studio-quota-account]').map(el=>el.dataset.studioQuotaAccount);
   assert(same(modalKeys,group.ids)&&!badge('#studioQuotaModal',outside.id),'narrow same scoped list');
@@ -267,7 +271,7 @@ async function ui341Checks(){
   assert(hit($('#dismiss'))&&document.documentElement.scrollWidth<=innerWidth+1,'narrow cancel and no overflow');
   assert(badge('#studioQuotaModal',b).dataset.quota341Variant==='chat-detail'&&badge('#studioQuotaModal',b).querySelector('.quota349-value')?.textContent.includes('30'),'narrow reads same detail variant after update');
   await shot('inspector-narrow',50);closePop();
-  assert(!$('#popup').open&&vis($('#studioTasksTop'))&&vis($('#studioQuotaTop')),'quota dialog closes without blocking old toolbar');
+  assert(!$('#popup').open&&vis($('#workspace40MoreToggle'))&&vis($('#workspace40DetailsToggle')),'quota dialog closes without blocking old controls');openMore();assert(vis($('#studioTasksTop'))&&vis($('#studioQuotaTop')),'old quota/task entries remain accessible');$('#workspace40MoreToggle').click();
   enter(dm);assert(same(sideKeys(),[a]),'switch back private scope');
   assert(inspectorUnexpected.length===0,'quota inspector emits zero acquisition operations: '+inspectorUnexpected.join(','));
  }finally{call=inspectorNative}

@@ -33,6 +33,11 @@ async function launch(){
     if(mode==='--ui340')return await ui340Checks();
     if(mode==='--ui341')return await ui341Checks();
     if(mode==='--ui3416')return await ui3416Checks();
+    if(mode==='--shell400')return await shell400Checks();
+    if(mode==='--accounts400')return await accounts400Checks();
+    if(mode==='--workspace400')return await workspace400Checks();
+    if(mode==='--settings400')return await settings400Checks();
+    if(mode==='--sessions400')return await sessions400Checks();
     if(mode==='--quota341')return await quota341UiChecks();
     if(mode==='--quota342')return await quota342UiChecks();
     if(mode==='--quota343')return await quota343UiChecks();

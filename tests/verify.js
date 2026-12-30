@@ -295,7 +295,7 @@ async function testDeleteChats(a,b){
  $('#drop').click();await $('#yesDrop').onclick();assert(!direct(a).msgs.length,'single right click delete');
  message(direct(a),'me','dummy2');chatOptions(direct(a));$('#deleteChat').click();await $('#confirmRemove').onclick();
  assert(!direct(a).msgs.length&&direct(a).hidden&&!$('[data-thread="'+dm.id+'"]')&&find(a),'remove DM not contact');
- navigate('people');$('[data-thread="'+dm.id+'"]').click();assert(current().id===dm.id&&!direct(a).hidden,'new DM');
+ navigate('people');assert(screen==='accounts','legacy Contacts redirects to unified accounts');$('[data-v4-main-chat="'+dm.id+'"]').click();assert(current().id===dm.id&&!direct(a).hidden,'new DM');
  const g=db.chats.find(c=>c.group);navigate('groups');
  $('[data-delgroup="'+g.id+'"]').click();await $('#confirmRemove').onclick();
  assert(!byId(g.id)&&find(a)&&find(b)&&!JSON.parse(await call('load')).chats.some(c=>c.id===g.id),'group gone');

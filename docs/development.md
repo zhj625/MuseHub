@@ -1,4 +1,4 @@
-# MuseHub 3.4.16 开发与测试
+# MuseHub 4.0.0 开发与测试
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 
@@ -49,6 +49,11 @@ Windows x64、.NET Framework 4.8、PowerShell 5.1，安装 Microsoft Edge WebVie
 .\app\MuseHub.exe --private3415
 .\app\MuseHub.exe --private3415-storage
 .\app\MuseHub.exe --ui3416
+.\app\MuseHub.exe --shell400
+.\app\MuseHub.exe --accounts400
+.\app\MuseHub.exe --workspace400
+.\app\MuseHub.exe --settings400
+.\app\MuseHub.exe --sessions400
 ```
 
 所有上述模式均在 build/sandbox 独立本机数据目录。不要同时执行同一个模式。模式保留历史名称，以回归既有行为；--quota347 包含当前实际本地同源合成订阅读取、账号/队列与按钮、周额度与额外字段隔离、日期-only、取消及旧权限。模拟成功不代表真实官网保证可用。真实服务读、发送和订阅必须仅在用户合法授权范围内，不能以真实账号作为常规开发测试。
@@ -78,6 +83,8 @@ node tests/privateSessions-model-node.js
 node tests/privateSessions-recovery-node.js
 node tests/private3415-bridge-node.js
 node tests/accountScope3416-node.js
+node tests/accounts400-node.js
+node tests/sessions40-node.js
 ```
 
 差分测试需要另建未修改的公开 v3.3.0 基线源码，指定实际可用路径，不需要旧 EXE、浏览器资料或任何真实数据。
@@ -117,3 +124,16 @@ node tests/privateSessions-recovery-node.js ..\MuseHub-baseline-v3.4.14\src
 ### 3.4.16 定向账号范围与键盘可达
 
 accountScope3416-node.js 直接验证真实账户筛选/选择函数；--ui3416 在真实隔离 Windows WebView2 上使用当前名称与状态组合、实际控件操作和固定合成处理程序记录账号范围，验证隐藏勾选保留却排除、全选/半选/零结果、接口账号以及原全局入口。另用仅测试启用的 DPI/CSS 尺寸校准与 WebView2 原生输入在 320/390 CSS 像素、宽窗分别验证抽屉关闭、正反 Tab、Esc 和 modal 优先处理及原独立主/子会话草稿；不运行真实账号请求。原两次测试夹具尺寸/键盘事件校准保留内部隔离错误证据，最终测试断言未放宽。
+
+### 4.0 工作台重构验证
+
+上述五项 4.0 专用隔离模式分别验证统一新建/导航、账号状态与密集列表、可达的聊天详情与原菜单控制、设置分类和群创建、会话组织与备份兼容。它们使用独立测试数据目录和合成账号，不访问真实用户账号。旧版检索、发送、授权、任务、未知送达、加密备份、主/子会话和额度回归仍是发布门；新增视觉断言须明确核对实际控件、可达性与事件回调，不能以隐藏控件的存在代替可访问。
+
+本次隔离验收记录：
+
+- 最终开发候选：本文所列 24 个 Node 检查通过；4 项历史差分通过（`lean33-contracts-node.js`、`lean33-ui-resource-equivalence.js`、`lean33-template-merge-equivalence.js`、`lean33-dispatch-adapter-equivalence.js`）。历史 UI 比较保留规范化的 8 组场景、明确的主聊天手动规则和资源超时后重读差异；模板差分覆盖 469 组，传输契约继续检查精确行为。不宣称原始 HTML 等同，也不把有意改变当作无差异。
+- 最终开发候选的 10 项实际 Windows 检查：`--ui340`、`--ui341`、`--product32`、`--upgrade`、`--workspace400`、`--shell400`、`--sessions400`、`--ui3416`、`--accounts400`、`--settings400` 全部通过。前一候选的 8 项 (`--quota347`、`--private3415`、`--private3415-storage`、`--product33`、`--verify`、`--batch`、`--runtime31`、`--storage301`) 已通过，最终仅修正的聊天挂载顺序已在相关测试重新验证；不把前一候选说成同一 EXE 的再次运行。
+- 发布源码从审查后的实际候选派生，公开版本保留原图标权利说明及公开构建/打包校验。确切公开构建 5 项新增 Windows 检查全部通过，分别为 `--workspace400`、`--accounts400`、`--sessions400`、`--shell400`、`--settings400`；公开 NewUser 和 Upgrade 本机包分别验证完整 11/10 个文件及 10/9 个校验目标。GitHub 仅源码，不上传本机包。
+- 4.0 的模型/实际加密保存读取、备份合并和身份保护均经合成验证；不是实际进程重启、真实账号、真实额度或发送测试。实际公开截图为当前构建的直接 PNG，不复用旧版图片。
+
+1366×768 CSS 像素合成体验对照：12 账号/20 会话，完整账号行 5、会话 7（此前评审分别为 2、5）；详情折叠后的聊天可用宽度相对展开增加超过 220 CSS 像素。窄窗口 320/390 CSS 像素的相关控件和键盘焦点也已通过实际测试。指标只描述该测试场景。

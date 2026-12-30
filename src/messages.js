@@ -121,11 +121,12 @@ function migrate(data){
   if(typeof roles32Migrate==='function')roles32Migrate(o);
   if(typeof workflows32Migrate==='function')workflows32Migrate(o);
   if(typeof artifact32Migrate==='function')artifact32Migrate(o);
+  if(typeof v4SessionMigrate==='function')v4SessionMigrate(o);
   return o
 }
 function write(){clearTimeout(savingTimer);return call('save',{json:JSON.stringify(db)}).catch(e=>{notice('保存失败 · '+e.message);throw e})}
 function saveSoon(){clearTimeout(savingTimer);savingTimer=setTimeout(write,220)}
-function nameOf(c){return c.group?c.title:(find(c.ids[0])?.name||'联系人')+(isPrivateSession(c)?' · '+c.title:'')}
+function nameOf(c){return typeof v4SessionDisplayName==='function'?v4SessionDisplayName(c):c.group?c.title:(find(c.ids[0])?.name||'联系人')+(isPrivateSession(c)?' · '+c.title:'')}
 function member(c,id){const a=find(id);return {...a,...c.roles?.[id],id}}
 function slot(c,id){if(!c.ids.includes(id))throw Error('联系人不在这场会话中。');const k=c.group?(c.slots[id]??=freshChatSlot(db)):privateSlot(c,id);if(find(id)?.provider)apiSlot(id,k);return k}
 function message(c,author,text,extra={}){

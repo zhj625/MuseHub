@@ -1,7 +1,7 @@
 // Actual isolated WebView2 UI scope and drawer regression. All accounts are synthetic;
 // only actual DOM event handlers are exercised, with network/open dispatch intercepted.
 async function ui3416Checks(){
- const init=await call('init');assert(mode==='--ui3416'&&init.version==='3.4.16','isolated new UI mode/version');
+ const init=await call('init');assert(mode==='--ui3416'&&init.version==='4.0.0','isolated new UI mode/version');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=true;
  while(db.accounts.length<7)db.accounts.push(makeAccount(db.accounts.length));ensureDirect(db);
  const [a,b,c,p,e,f,g]=db.accounts;
@@ -123,7 +123,7 @@ async function ui3416Checks(){
    await click($('#back'),'physical narrow open');await wait(drawerOpen,'390 drawer open');await sleep(200);checkDrawer();
    assert(document.activeElement===closeBtn()&&hit(closeBtn()),'390 internal close focus/hit');
    // Native Escape should dismiss the dialog first if opened from drawer.
-   await click($('#add'),'open local group editor from drawer');await wait(()=>$('#popup').open,'local modal open');
+   await click($('#add'),'open unified new menu from drawer');await wait(()=>$('#popup').open&&$('#shell40NewGroup'),'actual new menu open');await click($('#shell40NewGroup'),'open original local group editor');await wait(()=>$('#popup').open&&$('#gname'),'local group editor modal open');
    await key('Escape');await wait(()=>!$('#popup').open,'first Escape closes popup');checkDrawer();
    assert(focusInside(),'popup returns focus inside still-open drawer');
    await key('Escape');await wait(()=>!drawerOpen(),'second Escape closes drawer');checkClosed();
