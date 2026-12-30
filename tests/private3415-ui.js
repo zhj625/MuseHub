@@ -1,6 +1,6 @@
 // Real isolated Win/WebView2 test. No real accounts, provider, or official requests.
 async function private3415UiChecks(){
- const info=await call('init');assert(mode==='--private3415'&&info.version==='4.0.0','isolated private-session mode/version');
+ const info=await call('init');assert(mode==='--private3415'&&info.version==='4.0.1','isolated private-session mode/version');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=true;
  const [a,b]=db.accounts;assert(a&&b,'synthetic account pair');
  a.name=b.name='同名合成账号'; // identity must never depend on display text
@@ -67,7 +67,7 @@ async function private3415UiChecks(){
      if(op==='save'&&saveFail){const state=JSON.parse(args.json);if(state.chats.some(x=>x.id===privateSessionPending?.id)){saveFail=false;throw Error('synthetic controlled save failure')}}
      if(op==='privateSessionCommit'&&commitFail){commitFail=false;return {status:'uncertain',message:'Synthetic commit result uncertain; do not retry'}}
      const result=await native(op,args);
-     if(op==='privateSessionPrepare'&&t){t.status=result?.status;t.hasServerIdentity=result?.hasServerIdentity;
+     if(op==='privateSessionPrepare'&&t){t.status=result?.status;t.hasServerIdentity=result?.hasServerIdentity;t.phase=result?.phase;t.reason=result?.reason;t.preflightPolls=result?.preflightPolls;
        if(probeWrongLease&&result?.status==='ready'){
          probeWrongLease=false;
          const foreign=await native('privateSessionCommit',{id:args.id,profile:b.id,lease:result.lease});
@@ -78,7 +78,7 @@ async function private3415UiChecks(){
      }
      return result
    };
-   async function launch(label,{expected=null,duplicate=false,fromMain=true}={}){
+   async function launch(label,{expected=null,duplicate=false,fromMain=true,reason=null,phase=null,settling=false,menu=false}={}){
      if(fromMain)onPage(main);
      await scene(label);const before=rows().length,baseIndex=trace.length,btn=$('#studioPrivateNew');assert(btn&&!btn.disabled,label+' new CTA enabled');
      btn.click();
@@ -91,7 +91,14 @@ async function private3415UiChecks(){
        const preparedId=stageOps(baseIndex,'privateSessionPrepare')[0].id;await until(async()=>!(await inspected(preparedId)).viewExists,label+' provisional view disposed');
        const negative=await inspected(preparedId);assert(!negative.bound&&!negative.hasToken&&sendCount(negative)===0,label+' native cleanup, no binding or sends');
        const clicks=clickCount(negative);assert(clicks===0||clicks===1,label+' never repeats new-chat action');
-       if(['missing','ambiguous','login'].includes(label))assert(clicks===0,label+' no unsafe action');
+       const prepared=stageOps(baseIndex,'privateSessionPrepare')[0];
+       if(['missing','ambiguous','login'].includes(label)||phase==='before-create')assert(clicks===0,label+' no unsafe action');
+       if(reason)assert(prepared.reason===reason,label+' exact anonymous reason got '+prepared.reason);
+       if(phase){
+         assert(prepared.phase===phase,label+' exact failure stage got '+prepared.phase);
+         const wording=$('#notice').textContent;
+         assert(phase==='before-create'?wording.includes('未执行官网新建对话'):wording.includes('可能已发生')&&wording.includes('不要直接再次新建'),label+' accurate visible failure wording '+wording)
+       }
        originalIntact(label);return null
      }
      assert(rows().length===before+1,label+' one exact independent local row');
@@ -103,6 +110,8 @@ async function private3415UiChecks(){
      assert(stageOps(baseIndex,'privateSessionCommit').length===1,'one commit only');originalIntact(label);
      const q=await inspected(child.id);assert(q?.bound&&q?.hasToken&&q?.distinctFromMain===true,'actual separate native view, token and owner');assert(q.owner===a.id||q.ownerMatches===true,'native same exact selected account profile');
      assert(clickCount(q)===1&&sendCount(q)===0&&!pageFacts(q).hasHistory&&!pageFacts(q).hasDraft,'official fixture new control clicked once, no message sent and fresh editor empty');
+     if(settling){assert(prepare.preflightPolls>1&&pageFacts(q).settled===true&&pageFacts(q).prematureClicks===0,label+' actual transient preflight settled before one click, polls '+prepare.preflightPolls)}
+     if(menu)assert(pageFacts(q).menuClicks===1,label+' exactly one acknowledged menu click before exactly one create');
      const draftOrigin={id:uid(),epoch:child.epoch,text:'SYNTH_CHILD_PROMPT',author:'me'};
      const prompt=promptFor(child,{plan:[a.id],pos:0,origin:draftOrigin,kind:'only'},uid());
      assert(prompt.includes('SYNTH_CHILD_PROMPT')&&!/SYNTH_MAIN_|SYNTH_PEER_|SYNTH_GROUP_/.test(prompt),'prompt uses only child conversation context');
@@ -129,7 +138,15 @@ async function private3415UiChecks(){
    assert(reopened.v===4&&privateMain(reopened,a.id)?.id===main.id&&privateSessions(reopened,a.id).length===2&&privateSessions(reopened,a.id).every(x=>privateSlot(x,a.id)===x.id),'same persisted main/children slot identities on migration; not claiming process restart');
    assert(reopened.chats.find(x=>x.id===main.id).draft===main.draft,'old main draft durable');
    // Verify negative real WebView scenes on fresh provisional views, never touching the original.
-   for(const name of ['missing','ambiguous','same-editor','same-identity','old-history','old-draft','ambiguous-editor','login','challenge-after','blank-no-change'])await launch(name,{expected:false});
+   for(const name of ['same-editor','same-identity','old-history','old-draft','ambiguous-editor','challenge-after','blank-no-change'])await launch(name,{expected:false,phase:'possible-create'});
+   await launch('missing',{expected:false,phase:'before-create',reason:'new-control-missing'});
+   await launch('ambiguous',{expected:false,phase:'before-create',reason:'new-control-ambiguous'});
+   await launch('login',{expected:false,phase:'before-create'});
+   const transientControl=await launch('preflight-control-ready',{settling:true});
+   const transientBusy=await launch('preflight-busy-ready',{settling:true});
+   const transientMenu=await launch('preflight-menu-delayed',{settling:true,menu:true});
+   assert(transientControl&&transientBusy&&transientMenu&&new Set([transientControl.id,transientBusy.id,transientMenu.id]).size===3,'three settled preparations created three distinct native child slots');
+   for(const [name,reason] of [['disabled','new-control-missing'],['hidden','new-control-missing'],['history-label','new-control-missing'],['initial-draft','draft-or-attachment'],['preflight-draft-busy','draft-or-attachment'],['preflight-modal','modal-visible'],['preflight-modal-busy','modal-visible'],['preflight-busy','page-busy'],['preflight-ambiguous-editor','editor-ambiguous'],['preflight-missing-editor','editor-missing'],['preflight-unrecognized-editor','editor-unrecognized']])await launch(name,{expected:false,phase:'before-create',reason});
    // Trusted UI cancellation and navigation during a slow official new-chat request.
    onPage(main);await scene('delayed');let before=rows().length,i=trace.length;$('#studioPrivateNew').click();
    await until(()=>busy(),'cancel pending');assert($('#studioPrivateCancel')&&!$('#studioPrivateCancel').hidden,'visible cancellation CTA');$('#studioPrivateCancel').click();await settle();
@@ -142,11 +159,11 @@ async function private3415UiChecks(){
    onPage(group);i=trace.length;assert(!$('#studioPrivateNew'),'no group create button');await startPrivateSession(a.id);assert(!stageOps(i,'privateSessionPrepare').length,'group no automatic batch child creation');
    // Local save failure may leave a website-created blank tab but must not commit, retry, or leave a false local row.
    onPage(main);await scene('normal');before=rows().length;i=trace.length;saveFail=true;$('#studioPrivateNew').click();await until(()=>busy(),'save error pending');await settle();saveFail=false;
-   assert(rows().length===before&&stageOps(i,'privateSessionPrepare').length===1&&stageOps(i,'privateSessionCommit').length===0,'failed local save no attach, no fake row/retry');originalIntact('save failure');
+   assert(rows().length===before&&stageOps(i,'privateSessionPrepare').length===1&&stageOps(i,'privateSessionCommit').length===0,'failed local save no attach, no fake row/retry');assert($('#notice').textContent.includes('本地记录未保存')&&$('#notice').textContent.includes('不要直接再次新建'),'verified website create but unsaved accurate wording');originalIntact('save failure');
    // A successful save followed by uncertain commit retains exactly one known local row, unbound/review-only.
    onPage(main);await scene('normal');before=rows().length;i=trace.length;commitFail=true;$('#studioPrivateNew').click();await until(()=>busy(),'commit error pending');await settle();commitFail=false;
    assert(rows().length===before+1&&stageOps(i,'privateSessionCommit').length===1&&current()===main,'uncertain commit saved once, no retry or surprise switch');
-   const uncertain=rows().at(-1);assert(!linked.has(uncertain.id)&&!opens.has(uncertain.id)&&uncertain.msgs.length===0,'uncertain child not silently bound');originalIntact('uncertain commit');
+   const uncertain=rows().at(-1);assert(!linked.has(uncertain.id)&&!opens.has(uncertain.id)&&uncertain.msgs.length===0,'uncertain child not silently bound');assert($('#notice').textContent.includes(uncertain.title)&&$('#notice').textContent.includes('已保存在消息列表')&&$('#notice').textContent.includes('不要再次新建'),'saved local record directs user to same explicit manual attachment without second create');originalIntact('uncertain commit');
    // Even an explicitly reopened existing child remains manual-only; the ordinary
    // group autoBind RPC cannot turn its now-ready editor into a silent reattachment.
    onPage(uncertain);await openMember(uncertain,a.id);await native('testTab',{id:uncertain.id,path:'1'});await native('hide');
@@ -161,6 +178,6 @@ async function private3415UiChecks(){
    // Preserve local synthetic chronology and original attachment; storage/real restart
    // regression is separately run by the dedicated recovery suite.
    const final=JSON.parse(await native('load'));assert(final.v===4&&privateMain(final,a.id)?.id===main.id&&final.chats.find(x=>x.id===main.id)?.quote===main.quote,'existing primary persisted unchanged');
-   endTest('PASS private3415 isolated Windows: manual main only, real new local child and separate native slot, normal/blank verified editor, exactly one click, duplicate/cancel/switch/busy/guard/save/commit failures no resend or false bind, same-name account isolation, old main/group/history/drafts/attachment and quota preserved, v4 persisted migration, narrow CTA, zero real network/messages');
+   endTest('PASS private3415 isolated Windows: manual main only, real new local child and separate native slot, normal/blank verified editor, exactly one click, duplicate/cancel/switch/busy/guard/save/commit failures no resend or false bind, same-name account isolation, old main/group/history/drafts/attachment and quota preserved, v4 persisted migration, narrow CTA, 3 transient readiness fixtures waited before exactly one create/menu, categorical hard-stop preflight and separate possible/saved failure messages, zero real network/messages');
  }finally{call=native;saveFail=commitFail=false}
 }

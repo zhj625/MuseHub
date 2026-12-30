@@ -2,7 +2,7 @@
 // Never loads a real account, sends a real message, or relies on external services.
 async function ui341Checks(){
  const info=await call('init');
- assert(mode==='--ui341'&&info.version==='4.0.0','exact ui341 fixture/version');
+ assert(mode==='--ui341'&&info.version==='4.0.1','exact ui341 fixture/version');
  await home();
  const [a,b]=db.accounts.map(x=>x.id),dm=direct(a);
  assert(a&&b&&dm,'synthetic fixture has accounts');

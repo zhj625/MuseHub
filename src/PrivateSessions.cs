@@ -21,9 +21,9 @@ partial class Hub {
     public long Version;
     public WebView2 View;
     public LoginState Visit;
-    public int BeforeStep,ReadyStep;
+    public int BeforeStep,ReadyStep,PreflightPolls;
     public ulong BeforeNav,ReadyNav;
-    public bool Cancelled,Ready,ClickAcknowledged,Handed;
+    public bool Cancelled,Ready,ClickAcknowledged,ActivationUncertain,Handed;
     public Task Cleanup;
     public DateTime Deadline;
   }
@@ -78,12 +78,69 @@ partial class Hub {
       r.View.CoreWebView2.Source==r.ReadySource&&r.Visit.Area=="editor"&&!r.Visit.Initial;
   }
   object Private3415Status(string status,string message){return new{status=status,message=message};}
-  string Private3415FailureMessage(string status,bool possible){
-    if(status=="busy")return "当前仍有任务、网页或额度操作，请完成后再新建。";
-    if(status=="login")return "当前新网页需要登录或验证，未接入任何聊天；请在官网自行核对。";
-    if(status=="cancelled")return possible?"已停止等待。官网可能已新建，请自行核对；没有自动重试，也未改主聊天。":"已取消新对话，主聊天未变。";
-    if(status=="missing"||status=="ambiguous"||status=="blocked")return "未找到唯一、可安全操作的官网新建对话入口，或网页存在草稿/验证/弹窗。未自动接入，请自行核对。";
-    return possible?"官网新对话状态尚无法确认，可能已新建；没有自动重试，也未改主聊天。":"未能确认新的独立官方对话，主聊天未变。";
+  // Normalize only fixed local categories; never forward page-controlled strings.
+  string Private3415SafeReason(Obj proof){
+    string reason=proof==null?"":Str(proof,"reason");
+    switch(reason){
+      case "verification-visible":case "login-visible":case "modal-visible":case "draft-or-attachment":
+      case "editor-ambiguous":case "new-control-ambiguous":case "menu-ambiguous":case "document-loading":case "page-busy":
+      case "editor-unrecognized":case "editor-missing":case "new-control-missing":case "view-changed":
+      case "lease-busy":case "direct-ready":case "menu-ready":return reason;
+      default:return "";
+    }
+  }
+  string Private3415FailureMessage(string status,bool possible,string reason=""){
+    // If execution could have reached a create click, do not imply that no
+    // official dialog was created, even for a later blocked/ambiguous proof.
+    if(possible)return "官网新对话操作可能已发生，结果尚未确认。请在该账号官网核对是否已新建，不要直接再新建；临时网页可能已关闭。没有自动重试，主聊天不变。";
+    if(status=="busy")return "当前仍有任务、网页或额度操作，请完成后再新建。未执行官网新建对话。";
+    if(status=="cancelled")return "已取消，未执行官网新建对话；主聊天不变。";
+    string detail;
+    switch(reason){
+      case "verification-visible":detail="官网出现验证控件，请先在正常官网页面完成验证";break;
+      case "login-visible":detail="官网需要登录，请先在正常官网页面登录";break;
+      case "modal-visible":detail="官网存在弹窗，请自行核对并关闭相关弹窗";break;
+      case "draft-or-attachment":detail="官网存在未发送草稿或附件，请自行核对并妥善保留";break;
+      case "editor-ambiguous":detail="官网出现多个可编辑输入框，无法唯一确认聊天输入框";break;
+      case "editor-missing":detail="官网聊天输入框尚未就绪";break;
+      case "editor-unrecognized":detail="官网输入框未能通过目前的聊天控件识别";break;
+      case "new-control-ambiguous":detail="官网出现多个符合条件的新建对话按钮，无法唯一确认";break;
+      case "menu-ambiguous":detail="官网出现多个符合条件的聊天菜单，无法唯一确认";break;
+      case "new-control-missing":detail="未找到唯一、符合安全条件的官网新建对话入口";break;
+      case "document-loading":case "page-busy":detail="官网页面仍在加载或执行，请待官网准备就绪";break;
+      case "view-changed":detail="官网页面或操作状态在核验时变化";break;
+      case "lease-busy":detail="上一次网页新建操作尚未结束";break;
+      default:detail=status=="login"?"官网需要登录或验证，请在正常官网页面自行核对":"未能确认可安全操作的独立新对话入口";break;
+    }
+    return detail+"。未执行官网新建对话操作；主聊天不变。";
+  }
+  object Private3415PrepareFailure(string status,bool possible,string reason=""){
+    switch(status){case "busy":case "login":case "cancelled":case "missing":case "ambiguous":case "blocked":case "invalid":case "unknown":break;default:status="unknown";break;}
+    return new{status=status,message=Private3415FailureMessage(status,possible,reason),reason=reason,phase=possible?"possible-create":"before-create"};
+  }
+  bool Private3415NoCreateStatus(string status){
+    return status=="menu"||status=="waiting"||status=="missing"||status=="ambiguous"||status=="blocked"||status=="busy"||status=="cancelled"||status=="invalid";
+  }
+  async Task<Obj> Private3415WaitPreflight(Private3415Run r,bool menu){
+    // Read-only polling with an absolute budget. No click, no menu retry, no
+    // browser navigation; reserve time for proof within the original lease.
+    var until=DateTime.UtcNow.AddMilliseconds(test?2200:3500);
+    var reserve=r.Deadline.AddSeconds(-6);if(reserve<until)until=reserve;
+    Obj last=new Obj{{"status","waiting"},{"reason","document-loading"}};
+    bool first=true;
+    while(first||DateTime.UtcNow<until){
+      first=false;
+      if(!Private3415Current(r)||r.Visit.Area!="editor"||r.Visit.Initial||
+         (menu&&(r.Visit.Step!=r.BeforeStep||r.View.CoreWebView2.Source!=r.BeforeSource)))
+        return new Obj{{"status","blocked"},{"reason","view-changed"}};
+      r.PreflightPolls++;last=await PageAction(r.Id,menu?"private3415MenuPreflight":"private3415Preflight",new{lease=r.Lease});
+      if(!Private3415Current(r)||r.Visit.Area!="editor"||r.Visit.Initial||
+         (menu&&(r.Visit.Step!=r.BeforeStep||r.View.CoreWebView2.Source!=r.BeforeSource)))
+        return new Obj{{"status","blocked"},{"reason","view-changed"}};
+      if(Str(last,"status")!="waiting"||DateTime.UtcNow>=until)break;
+      await Task.Delay(test?80:200);
+    }
+    return last;
   }
   bool Private3415SamePath(string a,string b){
     Uri x,y;
@@ -154,8 +211,8 @@ partial class Hub {
   async Task<object> PrivateSessionPrepare3415(Obj a){
     var id=Key(a);var account=Str(a,"profile");
     if(!Private3415Id(account)||id==account||tabs.ContainsKey(id)||tokens.ContainsKey(id)||private3415Owners.ContainsKey(id))
-      return Private3415Status("invalid","新会话身份无效，请核对。");
-    if(private3415Run!=null||Private3415HasWork()||loading.Count>0)return Private3415Status("busy",Private3415FailureMessage("busy",false));
+      return Private3415PrepareFailure("invalid",false);
+    if(private3415Run!=null||Private3415HasWork()||loading.Count>0)return Private3415PrepareFailure("busy",false);
     var r=new Private3415Run{Id=id,Account=account,Lease=Guid.NewGuid().ToString("N"),ShownAt=shown,Version=openVersion,Deadline=DateTime.UtcNow.AddSeconds(26)};
     private3415Run=r;
     object result=await PrivateSessionPrepareCore3415(r);
@@ -168,7 +225,7 @@ partial class Hub {
       // Separate controller using exactly the same authorized profile. Do not
       // dispose the prior idle controller or read/change the selected main page.
       r.View=await OpenTab(id,account,true,"private",true);r.Visit=visits[id];
-      if(!Private3415Basic(r)){failure="cancelled";return Private3415Status(failure,Private3415FailureMessage(failure,false));}
+      if(!Private3415Basic(r)){failure="cancelled";return Private3415PrepareFailure(failure,false);}
       if(private3415&&fixture){
         private3415LastId=id;string scene=private3415NextScene;
         r.View.CoreWebView2.Navigate("https://fixture.example/private3415-fixture.html");
@@ -181,29 +238,49 @@ partial class Hub {
             }
           }catch{}
         }
-        if(!fixtureReady){failure="unknown";return Private3415Status(failure,Private3415FailureMessage(failure,false));}
+        if(!fixtureReady){failure="unknown";return Private3415PrepareFailure(failure,false,"document-loading");}
       }
       for(int i=0;i<80&&Private3415Basic(r);i++){
-        if(r.Visit.Area=="form"){failure="login";return Private3415Status(failure,Private3415FailureMessage(failure,false));}
+        if(r.Visit.Area=="form"){failure="login";return Private3415PrepareFailure(failure,false);}
         if(Private3415Current(r)&&r.Visit.Area=="editor"&&!r.Visit.Initial)break;
         await Task.Delay(test?45:150);
       }
-      if(!Private3415Current(r)||r.Visit.Area!="editor"||r.Visit.Initial){failure=Private3415Basic(r)?"unknown":"cancelled";return Private3415Status(failure,Private3415FailureMessage(failure,false));}
-      r.BeforeSource=r.View.CoreWebView2.Source;r.BeforeStep=r.Visit.Step;r.BeforeNav=r.Visit.Latest;
-      var first=await PageAction(id,"private3415Begin",new{lease=r.Lease});
-      if(!Private3415Basic(r)){failure="cancelled";return Private3415Status(failure,Private3415FailureMessage(failure,false));}
-      string status=Str(first,"status");
-      if(status=="menu"){
-        // Only one genuine menu-open action. Poll for the one actual new-chat
-        // control, never repeat the create click or guess a navigation URL.
-        for(int i=0;i<16&&Private3415Current(r)&&r.Visit.Step==r.BeforeStep;i++){
-          await Task.Delay(test?50:125);
-          var choose=await PageAction(id,"private3415Choose",new{lease=r.Lease});
-          status=Str(choose,"status");if(status!="missing")break;
-        }
+      if(!Private3415Current(r)||r.Visit.Area!="editor"||r.Visit.Initial){
+        failure=Private3415Basic(r)?"unknown":"cancelled";
+        return Private3415PrepareFailure(failure,false,failure=="unknown"?"editor-missing":"");
       }
-      if(status!="clicked"){failure=status=="ambiguous"||status=="missing"||status=="blocked"||status=="cancelled"?status:"unknown";return Private3415Status(failure,Private3415FailureMessage(failure,false));}
-      r.ClickAcknowledged=true;
+      Obj probe=await Private3415WaitPreflight(r,false);
+      string status=Str(probe,"status"),reason=Private3415SafeReason(probe);
+      if(!Private3415Current(r))return Private3415PrepareFailure("cancelled",false);
+      if(status!="ready")return Private3415PrepareFailure(status=="waiting"?"missing":status,false,reason);
+      if(DateTime.UtcNow>=r.Deadline.AddSeconds(-6))return Private3415PrepareFailure("missing",false,"document-loading");
+      // Snapshot immediately before the one potentially mutating action.
+      r.BeforeSource=r.View.CoreWebView2.Source;r.BeforeStep=r.Visit.Step;r.BeforeNav=r.Visit.Latest;
+      r.ActivationUncertain=true;
+      var first=await PageAction(id,"private3415Begin",new{lease=r.Lease});
+      status=Str(first,"status");reason=Private3415SafeReason(first);
+      if(status=="clicked")r.ClickAcknowledged=true;
+      else if(Private3415NoCreateStatus(status))r.ActivationUncertain=false;
+      if(!Private3415Basic(r))return Private3415PrepareFailure("cancelled",r.ClickAcknowledged||r.ActivationUncertain);
+      if(status=="menu"){
+        // The menu-open response is explicit evidence of no create click.
+        // Probe the same leased editor/URL only; then invoke Choose at most once.
+        probe=await Private3415WaitPreflight(r,true);status=Str(probe,"status");reason=Private3415SafeReason(probe);
+        if(!Private3415Current(r))return Private3415PrepareFailure("cancelled",false);
+        if(status!="ready")return Private3415PrepareFailure(status=="waiting"?"missing":status,false,reason);
+        if(DateTime.UtcNow>=r.Deadline.AddSeconds(-6))return Private3415PrepareFailure("missing",false,"document-loading");
+        if(r.Visit.Step!=r.BeforeStep||r.View.CoreWebView2.Source!=r.BeforeSource)return Private3415PrepareFailure("blocked",false,"view-changed");
+        r.ActivationUncertain=true;
+        var choose=await PageAction(id,"private3415Choose",new{lease=r.Lease});
+        status=Str(choose,"status");reason=Private3415SafeReason(choose);
+        if(status=="clicked")r.ClickAcknowledged=true;
+        else if(Private3415NoCreateStatus(status))r.ActivationUncertain=false;
+      }
+      if(status!="clicked"){
+        bool possible=r.ClickAcknowledged||r.ActivationUncertain;
+        failure=Private3415NoCreateStatus(status)?status=="waiting"?"missing":status:"unknown";
+        return Private3415PrepareFailure(failure,possible,reason);
+      }
       Obj proof=null;
       for(int i=0;i<(test?55:100)&&Private3415Basic(r);i++){
         await Task.Delay(test?50:120);
@@ -223,15 +300,16 @@ partial class Hub {
         proof=null;
       }
       if(!Private3415Current(r)||proof==null||Str(proof,"status")!="ready"){
-        if(!Private3415Basic(r))failure="cancelled";return Private3415Status(failure,Private3415FailureMessage(failure,true));
+        if(!Private3415Basic(r))failure="cancelled";return Private3415PrepareFailure(failure,true);
       }
       r.Ready=true;r.ReadyStep=r.Visit.Step;r.ReadyNav=r.Visit.Latest;r.ReadySource=r.View.CoreWebView2.Source;
-      if(!Private3415Ready(r)||!await Private3415Distinct(r)||!Private3415Ready(r)){failure="unknown";return Private3415Status(failure,Private3415FailureMessage(failure,true));}
+      if(!Private3415Ready(r)||!await Private3415Distinct(r)||!Private3415Ready(r)){failure="unknown";return Private3415PrepareFailure(failure,true);}
       r.Handed=true;Private3415ExpirePrepared(r);
-      return new{status="ready",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"])};
+      if(private3415&&fixture)return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"]),preflightPolls=r.PreflightPolls};
+      return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"])};
     }catch{
       failure=Private3415Basic(r)?"unknown":"cancelled";
-      return Private3415Status(failure,Private3415FailureMessage(failure,r.ClickAcknowledged));
+      return Private3415PrepareFailure(failure,r.ClickAcknowledged||r.ActivationUncertain);
     }
   }
   async void Private3415ExpirePrepared(Private3415Run r){
@@ -277,7 +355,7 @@ partial class Hub {
       if(private3415){
         handlers["private3415Fixture"]=a=>{
           string scene=Str(a,"scene");
-          if(!Regex.IsMatch(scene,@"\A(normal|blank|normal-blank|same-editor|same-identity|old-history|old-draft|challenge-after|login-after|ambiguous-editor|blank-no-change|never|timeout|delayed|slow|missing|ambiguous|disabled|hidden|initial-draft|login|challenge|history-label)\z"))throw new Exception("Unknown synthetic private chat fixture.");
+          if(!Regex.IsMatch(scene,@"\A(normal|blank|normal-blank|same-editor|same-identity|old-history|old-draft|challenge-after|login-after|ambiguous-editor|blank-no-change|never|timeout|delayed|slow|missing|ambiguous|disabled|hidden|initial-draft|login|challenge|history-label|preflight-busy|preflight-busy-ready|preflight-control-ready|preflight-menu-delayed|preflight-modal|preflight-modal-busy|preflight-draft-busy|preflight-ambiguous-editor|preflight-missing-editor|preflight-unrecognized-editor)\z"))throw new Exception("Unknown synthetic private chat fixture.");
           if(private3415Run!=null)throw new Exception("Synthetic creation in progress.");private3415NextScene=scene;return Task.FromResult<object>(true);
         };
         handlers["private3415Inspect"]=async a=>{string id=Str(a,"id");if(String.IsNullOrEmpty(id))id=private3415LastId;if(!Private3415Id(id))throw new Exception("Unknown synthetic slot.");return await Private3415FixtureInspectCore(id);};

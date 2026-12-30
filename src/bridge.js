@@ -41,7 +41,13 @@ function musePage(action, arg) {
     const strictBoxes=()=>[...document.querySelectorAll('textarea,[contenteditable=true],[contenteditable=plaintext-only],[contenteditable=""]')].filter(el=>editable(el)&&!el.parentElement?.isContentEditable);
     const uniqueEditor=()=>{const b=strictBoxes(),s=b.filter(x=>/muse|message|prompt|chat|composer|ask|消息|询问|发言|输入|聊天|提问/i.test(label(x)));return b.length===1&&s.length===1?s[0]:null};
     const historyPresent=()=>!!document.querySelector('article,[data-message-id],[data-message-author-role],[role=log] > *,[data-testid*=message-row],[data-testid*=conversation-turn],main [class*=message-row],main > p');
-    const blocked=()=>[...document.querySelectorAll('input[type=password],input[type=email],input[type=tel],input[autocomplete~="username"],input[autocomplete=one-time-code],input[aria-label="Mobile number or email" i],input[placeholder="Mobile number or email" i],iframe[src*="challenge"],iframe[src*="captcha"],[role=dialog],dialog[open],[aria-modal=true],[aria-busy=true],[role=progressbar],progress')].some(x=>visible(x));
+    const visibleAny=selector=>[...document.querySelectorAll(selector)].some(x=>visible(x));
+    const loginVisible=()=>visibleAny('input[type=password],input[type=email],input[type=tel],input[autocomplete~="username"],input[aria-label="Mobile number or email" i],input[placeholder="Mobile number or email" i]');
+    const verificationVisible=()=>visibleAny('input[autocomplete=one-time-code],iframe[src*="challenge"],iframe[src*="captcha"]');
+    const modalVisible=()=>visibleAny('[role=dialog],dialog[open],[aria-modal=true]');
+    const progressVisible=()=>visibleAny('[aria-busy=true],[role=progressbar],progress');
+    // Same original exact selector union: readiness never weakens the click guard.
+    const blocked=()=>loginVisible()||verificationVisible()||modalVisible()||progressVisible();
     const noDraft=el=>!!el&&!(el.isContentEditable?el.innerText:el.value).trim()&&![...document.querySelectorAll('input[type=file]')].some(x=>x.files?.length);
     const rootPath=()=>/^\/(?:chat\/?|new\/?|chat\/new\/?)?$/.test(location.pathname)&&!location.search&&!location.hash;
     const permanentPath=()=>/^\/chat\/[A-Za-z0-9_-]{1,128}\/?$/.test(location.pathname)&&!rootPath()&&!location.search&&!location.hash;
@@ -71,10 +77,34 @@ function musePage(action, arg) {
     });
     const newNames=['new chat','new conversation','new side chat','start a new chat','新建对话','新建聊天','新对话','新开对话','新建侧边对话','新建侧聊','新聊天'];
     const menuNames=['menu','conversation menu','chat menu','chat history','菜单','聊天菜单','对话菜单','聊天历史','对话历史'];
+    const eligibleMenus=()=>controls(menuNames).filter(x=>x.getAttribute('aria-expanded')==='false'||(x.getAttribute('aria-haspopup')==='menu'&&x.getAttribute('aria-expanded')!=='true'));
+    // Read-only categorical preflight; no account identifiers, raw selector labels,
+    // editor contents, page paths, tokens, or control references are returned.
+    // Hard stops take precedence over transient loading; only safe absence/busy settles.
+    const result=(status,reason)=>({status,reason});
+    const preflight=(menuOnly=false)=>{
+      if(verificationVisible())return result('blocked','verification-visible');
+      if(loginVisible())return result('blocked','login-visible');
+      if(modalVisible())return result('blocked','modal-visible');
+      const boxes=strictBoxes(),editor=uniqueEditor();
+      if([...document.querySelectorAll('input[type=file]')].some(x=>x.files?.length)||editor&&!noDraft(editor))return result('blocked','draft-or-attachment');
+      if(boxes.length>1)return result('ambiguous','editor-ambiguous');
+      const direct=controls(newNames);
+      if(direct.length>1)return result('ambiguous','new-control-ambiguous');
+      const menus=direct.length||menuOnly?[]:eligibleMenus();
+      if(!direct.length&&!menuOnly&&menus.length>1)return result('ambiguous','menu-ambiguous');
+      if(document.readyState==='loading')return result('waiting','document-loading');
+      if(progressVisible())return result('waiting','page-busy');
+      if(!editor)return result('waiting',boxes.length?'editor-unrecognized':'editor-missing');
+      if(direct.length===1||!menuOnly&&menus.length===1)return result('ready',direct.length?'direct-ready':'menu-ready');
+      return result('waiting','new-control-missing');
+    };
     const clickNew=l=>{
-      if(!current(l)||l.clicked||blocked()||!noDraft(uniqueEditor()))return {status:'blocked'};
+      if(!current(l)||l.clicked)return result('blocked','view-changed');
+      const probe=preflight(true);
+      if(probe.status!=='ready'||blocked()||!noDraft(uniqueEditor()))return probe.status!=='ready'?probe:result('blocked','view-changed');
       const controlsFound=controls(newNames);
-      if(controlsFound.length!==1)return {status:controlsFound.length?'ambiguous':'missing'};
+      if(controlsFound.length!==1)return result(controlsFound.length?'ambiguous':'missing',controlsFound.length?'new-control-ambiguous':'new-control-missing');
       l.clicked=true;controlsFound[0].click();return {status:'clicked'};
     };
     if(action==='private3415Peer'){
@@ -87,16 +117,24 @@ function musePage(action, arg) {
       if(oldLease&&oldLease.nonce===nonce)cleanup(oldLease);
       return {status:'released'};
     }
+    if(action==='private3415Preflight'){
+      if(oldLease)return result('busy','lease-busy');
+      return preflight(false);
+    }
     if(action==='private3415Begin'){
-      if(oldLease)return {status:'busy'};
+      if(oldLease)return result('busy','lease-busy');
+      const probe=preflight(false);
+      if(probe.status!=='ready')return probe;
+      // Re-check the original strict conditions before an actual action. Polling
+      // and Begin are deliberately separate; never rely on a stale probe.
       const editor=uniqueEditor();
-      if(!editor||blocked()||!noDraft(editor)||document.readyState==='loading')return {status:'blocked'};
+      if(!editor||blocked()||!noDraft(editor)||document.readyState==='loading')return result('blocked','view-changed');
       const direct=controls(newNames);
-      if(direct.length>1)return {status:'ambiguous'};
+      if(direct.length>1)return result('ambiguous','new-control-ambiguous');
       const l=createLease(editor,location.href);
       if(direct.length===1)return clickNew(l);
-      const menus=controls(menuNames).filter(x=>x.getAttribute('aria-expanded')==='false'||(x.getAttribute('aria-haspopup')==='menu'&&x.getAttribute('aria-expanded')!=='true'));
-      if(menus.length!==1){cleanup(l);return {status:menus.length?'ambiguous':'missing'};}
+      const menus=eligibleMenus();
+      if(menus.length!==1){cleanup(l);return result(menus.length?'ambiguous':'missing',menus.length?'menu-ambiguous':'new-control-missing');}
       l.menu=true;menus[0].click();return {status:'menu'};
     }
     if(action==='private3415NewDocument'){
@@ -106,9 +144,10 @@ function musePage(action, arg) {
       const l=createLease(null,'');l.clicked=true;l.readyTarget=uniqueEditor();l.readyHref=location.href;
       return {status:'ready',hasServerIdentity:permanentPath()};
     }
-    if(!current(oldLease))return {status:oldLease&&oldLease.interrupted?'cancelled':'missing'};
-    if(action==='private3415Choose'){
-      if(!oldLease.menu||oldLease.clicked||location.href!==oldLease.source||uniqueEditor()!==oldLease.oldEditor)return {status:'blocked'};
+    if(!current(oldLease))return result(oldLease&&oldLease.interrupted?'cancelled':'missing','view-changed');
+    if(action==='private3415MenuPreflight'||action==='private3415Choose'){
+      if(!oldLease.menu||oldLease.clicked||location.href!==oldLease.source||uniqueEditor()!==oldLease.oldEditor)return result('blocked','view-changed');
+      if(action==='private3415MenuPreflight')return preflight(true);
       return clickNew(oldLease);
     }
     if(action==='private3415Check'){

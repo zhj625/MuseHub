@@ -5,7 +5,7 @@
 /* Isolated fixture only. No network, actual account, credentials or real message. Native test
    handler may install this file in one dedicated synthetic WebView and configure scenes. */
 (()=>{"use strict";
- let scene="normal",clicks=0,sends=0,created=0,editorGeneration=0,scheduled=0;
+ let scene="normal",clicks=0,sends=0,created=0,editorGeneration=0,scheduled=0,settleTimer=0,settled=true,menuClicks=0,prematureClicks=0;
  const controls=document.querySelector('#controls'),historyBoard=document.querySelector('#history'),editor=document.querySelector('#editor'),special=document.querySelector('#special');
  const perView=crypto.randomUUID();const initialIdentity='fixture-old-'+perView;
  const pathOld='/chat/'+initialIdentity;
@@ -28,22 +28,38 @@
    historyBoard.replaceChildren();makeEditor();
    setPath(scene==='blank'||scene==='normal-blank'?'/':'/chat/'+identity);
  }
- function createClick(){clicks++;if(scene==='never'||scene==='timeout')return;if(scene==='delayed'||scene==='slow'){scheduled=setTimeout(finishCreation,900);return}finishCreation()}
+ function createClick(){clicks++;if(!settled)prematureClicks++;if(scene==='never'||scene==='timeout')return;if(scene==='delayed'||scene==='slow'){scheduled=setTimeout(finishCreation,900);return}finishCreation()}
  function button(label,action){const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);b.textContent=label;b.onclick=action;return b}
  function configure(next='normal'){
    if(scheduled){clearTimeout(scheduled);scheduled=0}
-   scene=String(next);clicks=sends=created=editorGeneration=0;controls.replaceChildren();special.replaceChildren();
+   if(settleTimer){clearTimeout(settleTimer);settleTimer=0}
+   scene=String(next);clicks=sends=created=editorGeneration=menuClicks=prematureClicks=0;settled=true;controls.replaceChildren();special.replaceChildren();
    makeHistory();makeEditor();oldIdentity=initialIdentity;setPath(pathOld);
    if(scene==='blank-no-change'){historyBoard.replaceChildren();setPath('/')}
-   if(scene==='initial-draft')editor.querySelector('textarea').value='Synthetic original webpage draft';
+   if(scene==='initial-draft'||scene==='preflight-draft-busy')editor.querySelector('textarea').value='Synthetic original webpage draft';
    if(scene==='login')addLogin();if(scene==='challenge')addChallenge();
-   if(scene!=='missing')controls.append(button('New chat',createClick));
+   if(scene==='preflight-ambiguous-editor'){const second=document.createElement('textarea');second.setAttribute('aria-label','Message Muse');editor.append(second)}
+   if(scene==='preflight-missing-editor')editor.replaceChildren();
+   if(scene==='preflight-unrecognized-editor'){const t=editor.querySelector('textarea');t.setAttribute('aria-label','Write here');t.removeAttribute('data-testid')}
+   if(scene==='preflight-modal'||scene==='preflight-modal-busy'){const d=document.createElement('div');d.setAttribute('role','dialog');d.className='fixture-challenge';d.textContent='Synthetic modal';special.append(d)}
+   if(['preflight-busy','preflight-busy-ready','preflight-draft-busy','preflight-modal-busy'].includes(scene)){
+     const p=document.createElement('progress');p.value=25;p.max=100;p.style.cssText='display:block;width:180px;height:20px';special.append(p);
+     if(scene==='preflight-busy-ready'){settled=false;settleTimer=setTimeout(()=>{p.remove();settled=true},1250)}
+   }
+   if(scene==='preflight-menu-delayed'){
+     settled=false;const m=button('Conversation menu',()=>{menuClicks++;m.setAttribute('aria-expanded','true');settleTimer=setTimeout(()=>{controls.append(button('New chat',createClick));settled=true},700)});
+     m.setAttribute('aria-expanded','false');m.setAttribute('aria-haspopup','menu');controls.append(m);
+   }else if(scene==='preflight-control-ready'){
+     settled=false;settleTimer=setTimeout(()=>{controls.append(button('New chat',createClick));settled=true},1250);
+   }else if(scene==='history-label'){
+     historyBoard.querySelector('article').append(button('New chat',createClick));
+   }else if(scene!=='missing')controls.append(button('New chat',createClick));
    if(scene==='ambiguous')controls.append(button('New chat',createClick));
    if(scene==='disabled')controls.querySelector('button').disabled=true;
    if(scene==='hidden')controls.querySelector('button').hidden=true;
    const send=button('Send',()=>{sends++});send.dataset.fixtureSend='1';special.append(send);
  }
- window.__private3415Fixture={configure,inspect:()=>({scene,clicks,sends,created,editorGeneration,hasHistory:!!historyBoard.firstElementChild,hasDraft:!!editor.querySelector('textarea')?.value,editorCount:editor.querySelectorAll('textarea').length,pathIsOld:location.pathname===pathOld,pathIsBlank:location.pathname==='/'})};
+ window.__private3415Fixture={configure,inspect:()=>({scene,clicks,sends,created,editorGeneration,settled,menuClicks,prematureClicks,hasHistory:!!historyBoard.firstElementChild,hasDraft:!!editor.querySelector('textarea')?.value,editorCount:editor.querySelectorAll('textarea').length,pathIsOld:location.pathname===pathOld,pathIsBlank:location.pathname==='/'})};
  window.private3415Fixture=configure;window.private3415Inspect=()=>window.__private3415Fixture.inspect();
  configure('normal');
 })();

@@ -1,4 +1,4 @@
-# MuseHub 4.0.0 开发与测试
+# MuseHub 4.0.1 开发与测试
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 
@@ -82,6 +82,7 @@ node tests/history33-node.js
 node tests/privateSessions-model-node.js
 node tests/privateSessions-recovery-node.js
 node tests/private3415-bridge-node.js
+node tests/private401-preflight-node.js
 node tests/accountScope3416-node.js
 node tests/accounts400-node.js
 node tests/sessions40-node.js
@@ -131,9 +132,17 @@ accountScope3416-node.js 直接验证真实账户筛选/选择函数；--ui3416 
 
 本次隔离验收记录：
 
-- 最终开发候选：本文所列 24 个 Node 检查通过；4 项历史差分通过（`lean33-contracts-node.js`、`lean33-ui-resource-equivalence.js`、`lean33-template-merge-equivalence.js`、`lean33-dispatch-adapter-equivalence.js`）。历史 UI 比较保留规范化的 8 组场景、明确的主聊天手动规则和资源超时后重读差异；模板差分覆盖 469 组，传输契约继续检查精确行为。不宣称原始 HTML 等同，也不把有意改变当作无差异。
+- 4.0.0 最终开发候选：当时所列 24 个 Node 检查通过；4 项历史差分通过（`lean33-contracts-node.js`、`lean33-ui-resource-equivalence.js`、`lean33-template-merge-equivalence.js`、`lean33-dispatch-adapter-equivalence.js`）。历史 UI 比较保留规范化的 8 组场景、明确的主聊天手动规则和资源超时后重读差异；模板差分覆盖 469 组，传输契约继续检查精确行为。不宣称原始 HTML 等同，也不把有意改变当作无差异。
 - 最终开发候选的 10 项实际 Windows 检查：`--ui340`、`--ui341`、`--product32`、`--upgrade`、`--workspace400`、`--shell400`、`--sessions400`、`--ui3416`、`--accounts400`、`--settings400` 全部通过。前一候选的 8 项 (`--quota347`、`--private3415`、`--private3415-storage`、`--product33`、`--verify`、`--batch`、`--runtime31`、`--storage301`) 已通过，最终仅修正的聊天挂载顺序已在相关测试重新验证；不把前一候选说成同一 EXE 的再次运行。
 - 发布源码从审查后的实际候选派生，公开版本保留原图标权利说明及公开构建/打包校验。确切公开构建 5 项新增 Windows 检查全部通过，分别为 `--workspace400`、`--accounts400`、`--sessions400`、`--shell400`、`--settings400`；公开 NewUser 和 Upgrade 本机包分别验证完整 11/10 个文件及 10/9 个校验目标。GitHub 仅源码，不上传本机包。
 - 4.0 的模型/实际加密保存读取、备份合并和身份保护均经合成验证；不是实际进程重启、真实账号、真实额度或发送测试。实际公开截图为当前构建的直接 PNG，不复用旧版图片。
 
 1366×768 CSS 像素合成体验对照：12 账号/20 会话，完整账号行 5、会话 7（此前评审分别为 2、5）；详情折叠后的聊天可用宽度相对展开增加超过 220 CSS 像素。窄窗口 320/390 CSS 像素的相关控件和键盘焦点也已通过实际测试。指标只描述该测试场景。
+
+### 4.0.1 独立新建准备回归
+
+新增 tests/private401-preflight-node.js，直接运行实际 bridge 逻辑，覆盖加载中、延迟编辑器/按钮/菜单、唯一控件、歧义、相同租约、前置只读探测、一次已核对执行及阻止盲目重试。--private3415 扩展实际隔离 Windows WebView2 延迟就绪场景，要求多次前置只读核对后只执行一次可确认创建。仍沿用 --private3415-storage 主/子会话和 v4 数据保护。当前真实官网入口是否变化尚未重新证实，不能将合成延迟测试冒称用户实际问题已定位或解决。
+
+- 4.0.1 初版开发候选的六项隔离 Windows（独立新建、原功能回归）和原 24 项 Node 检查通过；最终生产源相同，新增并嵌入直接 bridge 测试后重复关键独立新建 Windows 专项及新增 Node，全部通过。
+- 确切 4.0.1 公开构建的五项 Windows 专项 --private3415、--private3415-storage、--shell400、--ui3416、--quota347 均通过，包括三类临时未就绪场景只读等待后恰好一次创建（合成数据）。四项相关 Node 检查为 private401-preflight-node.js、private3415-bridge-node.js、privateSessions-model-node.js、privateSessions-recovery-node.js；公开 NewUser（11 文件/10 校验目标）和 Upgrade（10 文件/9 校验目标）本机 ZIP 均通过完整哈希与版本校验。只发布源码，不上传这些本机包。
+- 4.0.1 布局未改变，公开示例图片保留 4.0.0 实际公开构建的七张合成截图并明确来源。当前真实官网问题未重新复现或验证，不将合成场景误报为官网自动接入成功。
