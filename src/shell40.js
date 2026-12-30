@@ -27,11 +27,10 @@ function shell40PickPrivate(){
  act('shell40CreatePrivate',async()=>{
   const id=$('#shell40PrivateAccount')?.value,account=find(id),main=direct(id);
   if(!account||account.provider||!main||!shell40EligibleAccounts(db).some(a=>a.id===id))return error('账号已变化，请重新选择。');
-  if(typeof privateSessionBusy==='function'&&privateSessionBusy())return error('已有独立会话正在创建。');
-  if(typeof privateSessionOwnerBusy==='function'&&privateSessionOwnerBusy(id)||docked)return error('请先结束该账号的任务、网页接入或额度读取，并收起官网网页。');
+  if(typeof private402Requested==='function'&&private402Requested())return error('已有独立会话正在准备或创建。');
   // Keep the selected origin if possible; otherwise navigate locally only.
   const origin=current(),chosen=origin&&!origin.group&&origin.ids[0]===id?origin:main;
-  closePop();enter(chosen);
+  closePop();enter(chosen,null,{keepPane:true,skipWake:true});
   if(screen!=='inbox'||current()!==chosen)return;
   const created=await startPrivateSession(id);
   if(created&&current()===created&&screen==='inbox'&&!$('#popup')?.open)$('#draft')?.focus({preventScroll:true});

@@ -17,7 +17,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.event==='quota343Progress'){if(typeof quota343Progress==='function')quota343Progress(m);return}
   if(m.event==='bind')linked.add(m.id);
   if(m.event==='unbind')linked.delete(m.id);
-  if(m.event==='dock')docked=m.id;
+  if(m.event==='dock'){docked=m.id;if(typeof private402ObserveDock==='function')private402ObserveDock(m.id)}
   if(typeof onHost==='function')onHost(m);
   if(m.event==='bind'&&m.privateSessionCreated!==true&&typeof quota343Bind==='function')quota343Bind(m.id,!!m.automatic);
   if(m.event==='unbind'&&typeof quota344Unbind==='function')quota344Unbind(m.id);

@@ -12,7 +12,7 @@ const studioPrivateAccount=c=>!c?.group&&!!c?.ids?.[0]&&!!find(c.ids[0])&&!find(
 const studioPrivateKind=c=>studioPrivateChild(c)?c.title||'新对话':'主聊天';
 const studioPrivateTitle=c=>studioPrivateAccount(c)&&!studioPrivateChild(c)?nameOf(c)+' · 主聊天':nameOf(c);
 const studioPrivateChatSlot=c=>typeof slot==='function'?slot(c,c.ids[0]):studioPrivateChild(c)?c.id:c.ids[0];
-function studioPrivatePending(){return typeof privateSessionPending!=='undefined'?privateSessionPending:null}
+function studioPrivatePending(){return (typeof privateSessionPending!=='undefined'?privateSessionPending:null)||(typeof private402Queued!=='undefined'?private402Queued:null)}
 function studioLeavePrivateCreation(chatId,to='inbox'){
  const p=studioPrivatePending();
  if(p&&p.phase!=='cancelling'&&(to!=='inbox'||p.originChatId!==chatId)&&typeof cancelPrivateSessionCreate==='function'){
@@ -23,9 +23,9 @@ function privateSessionRefreshUI(){
  const b=$('#studioPrivateNew'),cancel=$('#studioPrivateCancel'),status=$('#studioPrivateStatus');
  if(!b||screen!=='inbox')return;
  const c=current(),p=studioPrivatePending(),own=!!p&&p.originChatId===c?.id&&p.accountId===c?.ids?.[0];
- const busy=typeof privateSessionBusy==='function'?privateSessionBusy():!!p;
- const label=({preparing:'新建并接入中…',saving:'保存新会话…',committing:'确认接入中…',cancelling:'取消中…'})[p?.phase]||'新建并接入中…';
- const message=({preparing:'正在新建独立会话并接入，原主聊天与草稿保持不变。',saving:'正在保存独立会话，原会话不变。',committing:'正在确认独立会话接入，不会发送消息。',cancelling:'正在取消新建，原会话保留。'})[p?.phase]||'正在处理独立会话的新建。';
+ const busy=!!p;
+ const label=({waiting:'正在准备新对话…',preparing:'新建并接入中…',saving:'保存新会话…',committing:'确认接入中…',cancelling:'取消中…'})[p?.phase]||'新建并接入中…';
+ const message=({waiting:(p?.reason||'等待后台操作完成')+'，完成后将自动新建，无需停止原任务。',preparing:'正在新建独立会话并接入，原主聊天与草稿保持不变。',saving:'正在保存独立会话，原会话不变。',committing:'正在确认独立会话接入，不会发送消息。',cancelling:'正在取消新建，原会话保留。'})[p?.phase]||'正在处理独立会话的新建。';
  const text=own?message:p?'另一会话正在完成或取消新建，请稍候。':'';
  b.textContent=own?label:'新建并接入';
  b.disabled=!!busy||!studioPrivateAccount(c)||typeof startPrivateSession!=='function';
@@ -33,8 +33,8 @@ function privateSessionRefreshUI(){
  b.setAttribute('aria-label',b.textContent);b.setAttribute('aria-busy',String(!!busy));
  if(cancel){cancel.hidden=!p;cancel.disabled=!p||p.phase==='cancelling';cancel.setAttribute('aria-label','取消新建独立会话')}
  if(status){if(status.textContent!==text)status.textContent=text;status.hidden=!text}
- const connectButton=$('#connect');if(connectButton&&studioPrivateAccount(c))connectButton.disabled=!!p;
- const first=$('#first');if(first&&studioPrivateAccount(c)&&!linked.has(studioPrivateChatSlot(c)))first.disabled=!!p;
+ const connectButton=$('#connect');if(connectButton&&studioPrivateAccount(c))connectButton.disabled=typeof privateSessionBusy==='function'&&privateSessionBusy();
+ const first=$('#first');if(first&&studioPrivateAccount(c)&&!linked.has(studioPrivateChatSlot(c)))first.disabled=typeof privateSessionBusy==='function'&&privateSessionBusy();
 }
 function stateOf(c){
   if(preparing.has(c.id))return '正在接入本群发言成员…';
@@ -211,15 +211,15 @@ function renderList(){
     }
   })
 }
-function enter(c,hit){
+function enter(c,hit,options={}){
   if(!c)return;
   studioLeavePrivateCreation(c.id);
   const switched=screen==='inbox'&&activeId!==c.id,fromThread=switched?studioSelectionSnapshot($('#list'),$('#list .item.active')):null;
-  if(docked)call('hide');studioDrawerClose(false);
+  if(docked&&!options.keepPane)call('hide');studioDrawerClose(false);
   c.hidden=false;activeId=db.last=c.id;c.unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(c);navigate('inbox');saveSoon();
   if(switched){studioMotionReveal(false);studioSlideSelection($('#list'),$('#list .item.active'),fromThread)}
   if(hit){const b=$('[data-msg="'+hit+'"]');if(b){b.scrollIntoView({block:'center'});b.classList.add('mark')}}
-  if(typeof wake==='function')wake(c)
+  if(!options.skipWake&&typeof wake==='function')wake(c)
 }
 // The indicator describes only a validated, explicit pending selection in
 // the actual conversation being rendered. Never insert project text as HTML.
@@ -559,7 +559,7 @@ function showChat(){
    ${typeof project32Scope==='function'?'<section class="studio-side-section"><div class="studio-section-title">'+icon('book')+'本轮项目资料</div><div id="studioScopeLabel" role="status"></div><p class="hint">资料仅限本轮审批的实际收件人，发送前确认完整内容。</p>'+btn('studioScopeSide','查看与选择资料','folder','plain')+'</section>':''}
    <section class="studio-side-section"><div class="studio-section-title">${icon('users')}${c.group?'群聊成员':'私聊联系人'}</div><div class="studio-kicker">${c.group?c.ids.length+' 位 AI 成员 · '+esc(kinds[c.kind]):'一对一对话'}</div><p class="hint">参与会话不等于实际接收资料。</p>${c.group?btn('studioMembersSide','查看成员与角色','users','plain'):''}</section>
   </aside></div>`;
-  act('back',studioDrawerToggle);act('connect',()=>privateAccount&&studioPrivatePending()?notice('请先完成或取消当前新建会话操作。'):lockedGroup(c)?groupEditor(c):connect(c));act('more',()=>chatOptions(c));
+  act('back',studioDrawerToggle);act('connect',()=>privateAccount&&typeof privateSessionBusy==='function'&&privateSessionBusy()?notice('请先完成或取消当前新建会话操作。'):lockedGroup(c)?groupEditor(c):connect(c));act('more',()=>chatOptions(c));
   if(privateAccount){
     $('#main header')?.classList.add('studio-private-header');
     const manual=$('#connect');
@@ -612,7 +612,7 @@ function draw(c){
     const heroText=c.group?'发送时会为本轮成员检查独立的群聊页面。':ready?(child?'独立会话已接入，发送第一条消息吧。':'会话已接入，发送第一条消息吧。'):find(c.ids[0]).provider?'请先配置外部文字接口。':child?'此独立会话尚未接入，请核对其网页后接入。':'在 Muse 网页登录后，由你手动选择官网会话并接入主聊天。';
     box.innerHTML=`<div class="hero">${av(c)}<h2>${esc(studioPrivateTitle(c))}</h2><p>${heroText}</p>
     ${btn('first',lockedGroup(c)?'添加群成员':c.group?'接入群成员':ready?'写消息':find(c.ids[0]).provider?'配置接口':child?'查看 / 接入本会话':privateAccount?'打开网页并手动接入':'打开 Muse 登录页',null,'primary')}</div>`;
-    act('first',()=>lockedGroup(c)?groupEditor(c):ready?$('#draft').focus():privateAccount&&studioPrivatePending()?notice('请先完成或取消当前新建会话操作。'):connect(c))
+    act('first',()=>lockedGroup(c)?groupEditor(c):ready?$('#draft').focus():privateAccount&&typeof privateSessionBusy==='function'&&privateSessionBusy()?notice('请先完成或取消当前新建会话操作。'):connect(c))
   }else renderPosts(c,box);
   if(typeof runPanel==='function')runPanel(c);if(typeof chips==='function')chips(c);
   refreshProject32Indicator(c);privateSessionRefreshUI();

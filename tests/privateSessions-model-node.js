@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto').webcrypto;
 const ctx=vm.createContext({crypto,structuredClone,assert,console,document:{hidden:false,hasFocus:()=>true},setTimeout,clearTimeout});
 const run=s=>vm.runInContext(s,ctx);
-run("const uid=()=>crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();const linked=new Set();let docked='';function project32Migrate(){};function update(){};function enter(c){activeId=c.id;screen='inbox'}");
+run("const uid=()=>crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();const linked=new Set();let docked='';function project32Migrate(){};function update(){};const sleep=ms=>new Promise(r=>setTimeout(r,ms));function enter(c){activeId=c.id;screen='inbox'}");
 for(const f of ['messages','flow','privateSessions'])run(fs.readFileSync('src/'+f+'.js','utf8'));
 run(`
  let notices=[], rpc=[], saves=[], scenario='ok', resolvePrepare=null, resolveSave=null;
@@ -11,10 +11,11 @@ run(`
  
  async function call(op,args){
   rpc.push({op,...args});
+  if(op==='privateSessionReadiness')return {status:'ready',dockVersion:'1'};
   if(op==='privateSessionPrepare'){
    if(scenario==='prepare-fail')return {status:'rejected',message:'无新对话证据'};
    if(scenario==='defer')await new Promise(r=>resolvePrepare=r);
-   return {status:'ready',lease:'synthetic-lease',hasServerIdentity:false}
+   return {status:'ready',lease:'synthetic-lease',hasServerIdentity:false,dockEmpty:true,dockVersion:args.dockVersion}
   }
   if(op==='privateSessionCancel'){linked.delete(args.id);opens.delete(args.id);return {status:'cancelled'}}
   if(op==='privateSessionCommit'){if(scenario==='commit-fail')return {status:'rejected'};linked.add(args.id);return {status:'bound'}}
@@ -57,18 +58,18 @@ run(`
   assert.equal(await startPrivateSession(a.id),false);assert.equal(db.chats.length,beforeCount);assert.equal(calls('privateSessionCommit').length,1);
   assert.equal(JSON.stringify(main),before);assert(linked.has(a.id));assert(!privateSessionBusy());
   scenario='defer';const pending=startPrivateSession(a.id);
-  assert(privateSessionBusy());await startPrivateSession(a.id);assert.equal(calls('privateSessionPrepare').length,3);
+  for(let n=0;n<30&&!resolvePrepare;n++)await Promise.resolve();assert(privateSessionBusy());await startPrivateSession(a.id);assert.equal(calls('privateSessionPrepare').length,3);
   activeId=other.id;await cancelPrivateSessionCreate();resolvePrepare();
   assert.equal(await pending,false);assert.equal(db.chats.length,beforeCount);assert.equal(calls('privateSessionCommit').length,1);assert.equal(current(),other);
   activeId=main.id;scenario='save-fail';assert.equal(await startPrivateSession(a.id),false);assert.equal(db.chats.length,beforeCount);assert.equal(calls('privateSessionCommit').length,1);
   scenario='commit-fail';assert.equal(await startPrivateSession(a.id),false);assert.equal(db.chats.length,beforeCount+1);
   const unbound=privateSessions(db,a.id).at(-1);assert(!linked.has(unbound.id));assert.equal(current(),main);assert.equal(slots.get(unbound.id).status,'需重新接入');
   assert.equal(JSON.stringify(main),before);assert(linked.has(a.id));assert(!privateSessionBusy());
-  scenario='cancel-save';const cancelling=startPrivateSession(a.id);await Promise.resolve();
+  scenario='cancel-save';const cancelling=startPrivateSession(a.id);for(let n=0;n<30&&!resolveSave;n++)await Promise.resolve();
   assert.equal(privateSessionPending.phase,'saving');activeId=other.id;await cancelPrivateSessionCreate();resolveSave();
   assert.equal(await cancelling,false);assert.equal(current(),other);assert.equal(db.chats.length,beforeCount+2);
   assert.equal(calls('privateSessionCommit').length,2);assert(!privateSessionBusy());
-  activeId=main.id;const prior=calls('privateSessionPrepare').length;jobs.set(main.id,{});await startPrivateSession(a.id);jobs.delete(main.id);assert.equal(calls('privateSessionPrepare').length,prior);
+  activeId=main.id;const prior=calls('privateSessionPrepare').length;jobs.set(main.id,{});const waiting=startPrivateSession(a.id);assert(private402Queued&&!privateSessionBusy());await cancelPrivateSessionCreate();await waiting;jobs.delete(main.id);assert.equal(calls('privateSessionPrepare').length,prior);
   assert.equal(privateSessions(db,a.id).length,3);assert.equal(JSON.stringify(main),before);
   assert.equal(new Set(privateSessions(db,a.id).map(x=>x.title)).size,3);
   assert(!rpc.some(x=>['send','page','bind','autoBind'].includes(x.op)));

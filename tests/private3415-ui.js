@@ -1,6 +1,6 @@
 // Real isolated Win/WebView2 test. No real accounts, provider, or official requests.
 async function private3415UiChecks(){
- const info=await call('init');assert(mode==='--private3415'&&info.version==='4.0.1','isolated private-session mode/version');
+ const info=await call('init');assert(mode==='--private3415'&&info.version==='4.0.2','isolated private-session mode/version');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=true;
  const [a,b]=db.accounts;assert(a&&b,'synthetic account pair');
  a.name=b.name='同名合成账号'; // identity must never depend on display text
@@ -25,7 +25,7 @@ async function private3415UiChecks(){
  const shot=async screen=>{await sleep(100);await native('private3415Capture',{screen})};
  const onPage=(c)=>{enter(c);assert(current()===c,'selected exact local chat');};
  const busy=()=>privateSessionBusy();
- const settle=async()=>{await until(()=>!busy(),'creation finished');await sleep(90)};
+ const settle=async()=>{await until(()=>!private402Requested(),'creation finished');await sleep(90)};
  const stageOps=(from,op)=>trace.slice(from).filter(x=>x.op===op);
  let nativeMainBefore=null,nativePeerBefore=null;
  function originalIntact(label){
@@ -61,7 +61,7 @@ async function private3415UiChecks(){
    onPage(main);await write();
    assert($('#connect').textContent.includes('手动接入'),'main UI is manual only');
    assert($('#studioPrivateNew')&&!$('#studioPrivateNew').disabled,'actual new private CTA available');
-   await shot('main');
+   await shot('main');await private402NativeDockChecks(main,peer,a,b,native,assertOldNative);
    call=async(op,args={})=>{
      let t;if(['privateSessionPrepare','privateSessionCommit','privateSessionCancel','page','send','providerChat','autoBind','open','bind'].includes(op)){t={op,id:args.id,profile:args.profile,action:args.action};trace.push(t)}
      if(op==='save'&&saveFail){const state=JSON.parse(args.json);if(state.chats.some(x=>x.id===privateSessionPending?.id)){saveFail=false;throw Error('synthetic controlled save failure')}}
@@ -82,7 +82,7 @@ async function private3415UiChecks(){
      if(fromMain)onPage(main);
      await scene(label);const before=rows().length,baseIndex=trace.length,btn=$('#studioPrivateNew');assert(btn&&!btn.disabled,label+' new CTA enabled');
      btn.click();
-     if(duplicate){assert(busy(),'first UI click synchronously reserves creation');$('#studioPrivateNew')?.click();await startPrivateSession(a.id)}
+     if(duplicate){assert(private402Requested(),'first UI click synchronously reserves creation intent');$('#studioPrivateNew')?.click();await startPrivateSession(a.id)}
      await until(()=>busy()||rows().length>before||stageOps(baseIndex,'privateSessionPrepare').length>0,label+' start observed');
      await settle();
      assert(stageOps(baseIndex,'privateSessionPrepare').length===1,label+' exactly one preparation despite repeated clicks');
@@ -137,6 +137,12 @@ async function private3415UiChecks(){
    const persisted=JSON.parse(await native('load')),reopened=migrate(persisted);
    assert(reopened.v===4&&privateMain(reopened,a.id)?.id===main.id&&privateSessions(reopened,a.id).length===2&&privateSessions(reopened,a.id).every(x=>privateSlot(x,a.id)===x.id),'same persisted main/children slot identities on migration; not claiming process restart');
    assert(reopened.chats.find(x=>x.id===main.id).draft===main.draft,'old main draft durable');
+   // Actual one-click UI waits without terminating current work; original pane
+   // stays visible until the local gate naturally clears, then one native hide+create.
+   onPage(main);await native('open',{id:a.id,profile:a.id,name:'Synthetic retained main',group:'0',privateSession:'0'});await native('private402FixtureDock',{action:'focus-shell'});await until(()=>docked===a.id,'actual original dock visible');
+   await scene('normal');const queuedBefore=rows().length,queuedTrace=trace.length;preparing.add(main.id);
+   try{ $('#studioPrivateNew').click();await sleep(320);assert(private402Queued&&!busy()&&docked===a.id&&stageOps(queuedTrace,'privateSessionPrepare').length===0,'one UI click queued without hiding or blocking existing work');assert(!$('#studioPrivateCancel').hidden&&$('#studioPrivateStatus').textContent.includes('等待'),'waiting status and cancellation visible'); }finally{preparing.delete(main.id)}
+   await settle();assert(rows().length===queuedBefore+1&&stageOps(queuedTrace,'privateSessionPrepare').length===1&&stageOps(queuedTrace,'privateSessionCommit').length===1&&docked===''&&current()===rows().at(-1),'same one click auto continues after natural completion');const queueProof=await inspected(rows().at(-1).id);assert(clickCount(queueProof)===1&&sendCount(queueProof)===0,'actual WebView one create and zero sends after auto hide');originalIntact('queued one click');await assertOldNative('queued auto hide original intact');
    // Verify negative real WebView scenes on fresh provisional views, never touching the original.
    for(const name of ['same-editor','same-identity','old-history','old-draft','ambiguous-editor','challenge-after','blank-no-change'])await launch(name,{expected:false,phase:'possible-create'});
    await launch('missing',{expected:false,phase:'before-create',reason:'new-control-missing'});
@@ -154,8 +160,8 @@ async function private3415UiChecks(){
    onPage(main);await scene('delayed');before=rows().length;i=trace.length;$('#studioPrivateNew').click();await until(()=>busy(),'switch pending');enter(peer);await settle();
    assert(current()===peer&&rows().length===before&&stageOps(i,'privateSessionPrepare').length===1&&stageOps(i,'privateSessionCommit').length===0,'switch cancels, no late navigation/commit');originalIntact('switch');
    // Busy and nonprivate contexts must not create anything.
-   onPage(main);i=trace.length;preparing.add(main.id);try{await startPrivateSession(a.id)}finally{preparing.delete(main.id)}
-   assert(stageOps(i,'privateSessionPrepare').length===0&&!busy(),'busy account preparation blocked');
+   onPage(main);i=trace.length;preparing.add(main.id);const waiting=startPrivateSession(a.id);try{await sleep(320);assert(private402Queued&&!busy()&&stageOps(i,'privateSessionPrepare').length===0,'busy account preparation queued without actual create');await cancelPrivateSessionCreate();await waiting}finally{preparing.delete(main.id)}
+   assert(stageOps(i,'privateSessionPrepare').length===0&&!busy()&&!private402Queued,'cancel waiting has no native create');
    onPage(group);i=trace.length;assert(!$('#studioPrivateNew'),'no group create button');await startPrivateSession(a.id);assert(!stageOps(i,'privateSessionPrepare').length,'group no automatic batch child creation');
    // Local save failure may leave a website-created blank tab but must not commit, retry, or leave a false local row.
    onPage(main);await scene('normal');before=rows().length;i=trace.length;saveFail=true;$('#studioPrivateNew').click();await until(()=>busy(),'save error pending');await settle();saveFail=false;
@@ -178,6 +184,6 @@ async function private3415UiChecks(){
    // Preserve local synthetic chronology and original attachment; storage/real restart
    // regression is separately run by the dedicated recovery suite.
    const final=JSON.parse(await native('load'));assert(final.v===4&&privateMain(final,a.id)?.id===main.id&&final.chats.find(x=>x.id===main.id)?.quote===main.quote,'existing primary persisted unchanged');
-   endTest('PASS private3415 isolated Windows: manual main only, real new local child and separate native slot, normal/blank verified editor, exactly one click, duplicate/cancel/switch/busy/guard/save/commit failures no resend or false bind, same-name account isolation, old main/group/history/drafts/attachment and quota preserved, v4 persisted migration, narrow CTA, 3 transient readiness fixtures waited before exactly one create/menu, categorical hard-stop preflight and separate possible/saved failure messages, zero real network/messages');
+   endTest('PASS private3415 isolated Windows: manual main only, real new local child and separate native slot, normal/blank verified editor, exactly one click, duplicate/cancel/switch/busy/guard/save/commit failures no resend or false bind, same-name account isolation, queued visible pane waits then natural one-click auto-hide and create, native exact version CAS and no-stop busy guard, old main/group/history/drafts/attachment and quota preserved, v4 persisted migration, narrow CTA, 3 transient readiness fixtures waited before exactly one create/menu, categorical hard-stop preflight and separate possible/saved failure messages, zero real network/messages');
  }finally{call=native;saveFail=commitFail=false}
 }

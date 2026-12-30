@@ -1,4 +1,4 @@
-# MuseHub 4.0.1 开发与测试
+# MuseHub 4.0.2 开发与测试
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 
@@ -146,3 +146,11 @@ accountScope3416-node.js 直接验证真实账户筛选/选择函数；--ui3416 
 - 4.0.1 初版开发候选的六项隔离 Windows（独立新建、原功能回归）和原 24 项 Node 检查通过；最终生产源相同，新增并嵌入直接 bridge 测试后重复关键独立新建 Windows 专项及新增 Node，全部通过。
 - 确切 4.0.1 公开构建的五项 Windows 专项 --private3415、--private3415-storage、--shell400、--ui3416、--quota347 均通过，包括三类临时未就绪场景只读等待后恰好一次创建（合成数据）。四项相关 Node 检查为 private401-preflight-node.js、private3415-bridge-node.js、privateSessions-model-node.js、privateSessions-recovery-node.js；公开 NewUser（11 文件/10 校验目标）和 Upgrade（10 文件/9 校验目标）本机 ZIP 均通过完整哈希与版本校验。只发布源码，不上传这些本机包。
 - 4.0.1 布局未改变，公开示例图片保留 4.0.0 实际公开构建的七张合成截图并明确来源。当前真实官网问题未重新复现或验证，不将合成场景误报为官网自动接入成功。
+
+### 4.0.2 独立新建安全等待回归
+
+- 新增 `tests/private402-queue-node.js` 的 43 项确定性合成测试，以及 `tests/private402-native-ui.js` 的真实 Windows WebView2 隔离原生核对。
+- 等待最长 120 秒、不跨重启持久化；先进行只读忙碌/网页槽及版本检查，按本次明确授权实施原子收起并确认空面板后才开始新建；错误目标、过期版本、已有任务、待接入、身份变化、取消等场景不干预已有操作。
+- 公开构建与私版生产源一致；合成测试不调用真实官网或使用真实账号，不保证当前官网控件兼容。旧七张截图来自 4.0.0 的实际合成界面，保持原样，不冒称新截图。
+
+- Private: 7 Windows + 26 Node; Public: 6 Windows + 3 Node, including 43 deterministic queued scenarios. Both local portable archives verified; GitHub source only.

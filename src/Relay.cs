@@ -40,6 +40,8 @@ partial class Hub {
   }
   async Task<object> Private3415AutoBind(string id,bool fixtureSetup=false){
     if(Private3415Busy())throw new Exception("正在新建独立对话，请等待或取消。");
+    private402BindingOperations++;
+    try{
     if(fixtureSetup&&(!test||!fixture))throw new Exception("测试专用入口。");
     if(tokens.ContainsKey(id)){
       // A previously confirmed live token may only be checked, never replaced by
@@ -58,9 +60,12 @@ partial class Hub {
     if(!Current(st)||st.Step!=step||st.Area!="editor")throw new Exception("接入期间页面发生变化。");
     if(!tokens.ContainsKey(id)){tokens[id]=token;Private3415RecordBinding(id);Emit(new{@event="bind",id=id,automatic=true});}
     return true;
+    }finally{private402BindingOperations--;}
   }
   async Task<object> Private3415ManualBind(string id,bool fixtureSetup=false){
     if(Private3415Busy())throw new Exception("正在新建独立对话，请等待或取消。");
+    private402BindingOperations++;
+    try{
     if(fixtureSetup&&(!test||!fixture))throw new Exception("测试专用入口。");
     Microsoft.Web.WebView2.WinForms.WebView2 view;LoginState st;string owner;
     if(!tabs.TryGetValue(id,out view)||view==null||view.IsDisposed||!owners.TryGetValue(id,out owner)||!visits.TryGetValue(id,out st)||!Current(st)||!IsChat(view.CoreWebView2.Source)||st.Area=="form"||st.Area=="failed"||(!fixtureSetup&&(shown!=id||!pane.Visible||!view.Visible)))
@@ -74,6 +79,7 @@ partial class Hub {
     await PageAction(id,"bind",new{token=token});
     if(!same()){InvalidateBinding(id);throw new Exception("页面已变化，请重新手动确认。");}
     tokens[id]=token;Private3415RecordBinding(id);Emit(new{@event="bind",id=id});return true;
+    }finally{private402BindingOperations--;}
   }
   partial void Relay(){
     handlers["autoBind"]=a=>Private3415AutoBind(Key(a));

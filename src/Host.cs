@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("4.0.1.0")]
-[assembly: AssemblyFileVersion("4.0.1.0")]
+[assembly: AssemblyVersion("4.0.2.0")]
+[assembly: AssemblyFileVersion("4.0.2.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -24,7 +24,7 @@ partial class Hub : Form {
   static string refactorMode="";
   static bool ui400 {get{return refactorMode!="";}}
   static bool upgrade, runtime31, product32, product33, ui340, ui341, ui3416, quota341, quota342, quota343, quota344, quota345, quota346, quota347, private3415, priorDataPresent;
-  const string AppVersion="4.0.1";
+  const string AppVersion="4.0.2";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -345,7 +345,7 @@ partial class Hub : Form {
         string code="";
         foreach(var fn in new[]{"base","messages","sessions40","privateSessions","ui","flow","groups","actions","history","advanced","files","accounts","backup","removal","batch","batchUI","delivery","resources","collaboration","topics","reading","providers","seal","transfer","performance","taskRuntime","dispatch31","project32","artifact32","roles32","workflows32","adapters33","template33","resource33","history33","shell40","workspace40"})
           code+=Environment.NewLine+Asset(fn+".js");
-        if(test)code+=Environment.NewLine+Asset("verify.js")+Environment.NewLine+Asset("upgrade.js")+Environment.NewLine+Asset("recovery301.js")+Environment.NewLine+Asset("runtime31.js")+Environment.NewLine+Asset("recovery31Compat.js")+Environment.NewLine+Asset("product32.js")+Environment.NewLine+Asset("product32Compat.js")+Environment.NewLine+Asset("product33.js")+Environment.NewLine+Asset("product33Compat.js")+Environment.NewLine+Asset("ui340.js")+Environment.NewLine+Asset("ui341.js")+Environment.NewLine+Asset("quota341-ui.js")+Environment.NewLine+Asset("quota342-ui.js")+Environment.NewLine+Asset("quota343-ui.js")+Environment.NewLine+Asset("quota344-ui.js")+Environment.NewLine+Asset("quota345-ui.js")+Environment.NewLine+Asset("quota346-ui.js")+Environment.NewLine+Asset("quota347-ui.js")+Environment.NewLine+Asset("private3415-ui.js");
+        if(test)code+=Environment.NewLine+Asset("verify.js")+Environment.NewLine+Asset("upgrade.js")+Environment.NewLine+Asset("recovery301.js")+Environment.NewLine+Asset("runtime31.js")+Environment.NewLine+Asset("recovery31Compat.js")+Environment.NewLine+Asset("product32.js")+Environment.NewLine+Asset("product32Compat.js")+Environment.NewLine+Asset("product33.js")+Environment.NewLine+Asset("product33Compat.js")+Environment.NewLine+Asset("ui340.js")+Environment.NewLine+Asset("ui341.js")+Environment.NewLine+Asset("quota341-ui.js")+Environment.NewLine+Asset("quota342-ui.js")+Environment.NewLine+Asset("quota343-ui.js")+Environment.NewLine+Asset("quota344-ui.js")+Environment.NewLine+Asset("quota345-ui.js")+Environment.NewLine+Asset("quota346-ui.js")+Environment.NewLine+Asset("quota347-ui.js")+Environment.NewLine+Asset("private3415-ui.js")+Environment.NewLine+Asset("private402-native-ui.js");
         if(mode=="--private3415-storage")code+=Environment.NewLine+Asset("private3415-storage.js");
         if(test&&ui3416)code+=Environment.NewLine+Asset("ui3416-ui.js");
         if(test&&ui400){

@@ -57,10 +57,39 @@ partial class Hub {
   bool Private3415IsSide(string id){string k;return private3415Kinds.TryGetValue(id,out k)&&k=="private";}
   void Private3415RecordBinding(string id){private3415TokenOrdinals[id]=++private3415TokenSequence;}
   bool Private3415Busy(){return private3415Run!=null;}
-  bool Private3415HasWork(){return active||awaitingReply.Count!=0||quota342Reading||quota346Reading||quota347Reading||quota347ActiveDirectCore!=null;}
+  int private402BindingOperations;
+  bool Private3415HasWork(){return active||awaitingReply.Count!=0||private402BindingOperations!=0||quota344Proving||
+    quota342Reading||quota346Reading||quota346BoundNavLease!=null||quota347Reading||quota347ActiveDirectCore!=null;}
+  string Private402DockVersion(){return openVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);}
+  // Entirely local readiness. No page script, network, navigation, focus change, release, unbind or retry.
+  // The native UI thread owns openVersion, shown, tabs and owners; compare these again inside prepare.
+  string Private402Readiness(Obj a){
+    if(IsDisposed||Disposing||!ready||!Private3415Id(Str(a,"profile"))||
+       !a.ContainsKey("expectedDock")||!(a["expectedDock"] is string))return "changed";
+    string expected=Str(a,"expectedDock");
+    if((expected!=""&&!Private3415Id(expected))||shown!=expected)return "changed";
+    if(private3415Run!=null||Private3415HasWork()||loading.Count!=0||
+       (!String.IsNullOrEmpty(quota347PendingOpenSlot)&&quota347PendingOpenSlot!=expected)||
+       OwnedForms.Any(f=>f!=null&&!f.IsDisposed&&f.Visible))return "busy";
+    if(expected=="")return !pane.Visible&&!tabs.Values.Any(v=>v!=null&&!v.IsDisposed&&v.Parent==browserArea&&v.Visible)?"ready":"changed";
+    WebView2 view;string owner,registered;LoginState visit;
+    if(!pane.Visible||!tabs.TryGetValue(expected,out view)||view==null||view.IsDisposed||!view.Visible||view.Parent!=browserArea||
+       !owners.TryGetValue(expected,out owner)||!Private3415Id(owner)||
+       !private3415Owners.TryGetValue(expected,out registered)||registered!=owner||
+       !visits.TryGetValue(expected,out visit)||visit.Tab!=view||!Current(visit)||
+       tabs.Values.Count(v=>v!=null&&!v.IsDisposed&&v.Parent==browserArea&&v.Visible)!=1)return "changed";
+    var core=view.CoreWebView2;
+    if(core==null||core.Profile==null||core.Profile.ProfileName!="Muse_"+owner||core.Profile.IsInPrivateModeEnabled||
+       core.Environment==null||env==null||core.Environment.UserDataFolder!=env.UserDataFolder)return "changed";
+    // A native login/auth dialog or currently focused browser belongs to the user.
+    // Only a shell UI request can proceed after this exact pane is no longer being edited.
+    if(pane.ContainsFocus||view.ContainsFocus||view.Focused)return "busy";
+    return "ready";
+  }
+  object Private402ReadinessResult(Obj a){return new{status=Private402Readiness(a),dockVersion=Private402DockVersion()};}
   bool Private3415Basic(Private3415Run r){
     return r!=null&&private3415Run==r&&!r.Cancelled&&DateTime.UtcNow<r.Deadline&&!IsDisposed&&!Disposing&&
-      openVersion==r.Version&&shown==r.ShownAt&&!Private3415HasWork();
+      openVersion==r.Version&&shown==r.ShownAt&&r.ShownAt==""&&!pane.Visible&&!Private3415HasWork();
   }
   bool Private3415Current(Private3415Run r){
     WebView2 view;string owner;LoginState st;
@@ -212,7 +241,16 @@ partial class Hub {
     var id=Key(a);var account=Str(a,"profile");
     if(!Private3415Id(account)||id==account||tabs.ContainsKey(id)||tokens.ContainsKey(id)||private3415Owners.ContainsKey(id))
       return Private3415PrepareFailure("invalid",false);
-    if(private3415Run!=null||Private3415HasWork()||loading.Count>0)return Private3415PrepareFailure("busy",false);
+    if(!a.ContainsKey("dockVersion")||!(a["dockVersion"] is string)||Str(a,"dockVersion")!=Private402DockVersion())
+      return Private3415PrepareFailure("blocked",false,"view-changed");
+    string readyStatus=Private402Readiness(a);
+    if(readyStatus=="busy")return Private3415PrepareFailure("busy",false);
+    if(readyStatus!="ready")return Private3415PrepareFailure("blocked",false,"view-changed");
+    // Atomic compare-and-hide on the UI thread. ClosePane is the existing user
+    // shrink operation: it preserves controllers/bindings/profile/drafts and emits dock="".
+    // No await between this CAS, the hide acknowledgement and the new-run snapshot.
+    if(shown!="")ClosePane();
+    if(shown!=""||pane.Visible)return Private3415PrepareFailure("blocked",false,"view-changed");
     var r=new Private3415Run{Id=id,Account=account,Lease=Guid.NewGuid().ToString("N"),ShownAt=shown,Version=openVersion,Deadline=DateTime.UtcNow.AddSeconds(26)};
     private3415Run=r;
     object result=await PrivateSessionPrepareCore3415(r);
@@ -305,8 +343,8 @@ partial class Hub {
       r.Ready=true;r.ReadyStep=r.Visit.Step;r.ReadyNav=r.Visit.Latest;r.ReadySource=r.View.CoreWebView2.Source;
       if(!Private3415Ready(r)||!await Private3415Distinct(r)||!Private3415Ready(r)){failure="unknown";return Private3415PrepareFailure(failure,true);}
       r.Handed=true;Private3415ExpirePrepared(r);
-      if(private3415&&fixture)return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"]),preflightPolls=r.PreflightPolls};
-      return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"])};
+      if(private3415&&fixture)return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"]),dockEmpty=true,dockVersion=Private402DockVersion(),preflightPolls=r.PreflightPolls};
+      return new{status="ready",phase="verified-create",lease=r.Lease,hasServerIdentity=proof.ContainsKey("hasServerIdentity")&&true.Equals(proof["hasServerIdentity"]),dockEmpty=true,dockVersion=Private402DockVersion()};
     }catch{
       failure=Private3415Basic(r)?"unknown":"cancelled";
       return Private3415PrepareFailure(failure,r.ClickAcknowledged||r.ActivationUncertain);
@@ -347,12 +385,21 @@ partial class Hub {
     return new{status="cancelled"};
   }
   void InstallPrivateSessions3415(){
+    handlers["privateSessionReadiness"]=a=>Task.FromResult<object>(Private402ReadinessResult(a));
     handlers["privateSessionPrepare"]=PrivateSessionPrepare3415;
     handlers["privateSessionCommit"]=PrivateSessionCommit3415;
     handlers["privateSessionCancel"]=PrivateSessionCancel3415;
     if(test&&fixture){
       handlers["testFixtureBind"]=a=>Str(a,"automatic")=="1"?Private3415AutoBind(Key(a),true):Private3415ManualBind(Key(a),true);
       if(private3415){
+        // Fixed local synthetic controls only; never installed for normal accounts.
+        handlers["private402FixtureDock"]=async a=>{
+          string action=Str(a,"action");
+          if(action=="focus-shell"){desk.Focus();return true;}
+          if(action=="hold-binding"){private402BindingOperations++;try{await Task.Delay(1200);return true;}finally{private402BindingOperations--;}}
+          if(action!="snapshot")throw new Exception("Unknown synthetic dock fixture.");
+          return new{shown=shown,version=Private402DockVersion(),paneVisible=pane.Visible,paneFocused=pane.ContainsFocus,views=tabs.Count,bindingOperations=private402BindingOperations};
+        };
         handlers["private3415Fixture"]=a=>{
           string scene=Str(a,"scene");
           if(!Regex.IsMatch(scene,@"\A(normal|blank|normal-blank|same-editor|same-identity|old-history|old-draft|challenge-after|login-after|ambiguous-editor|blank-no-change|never|timeout|delayed|slow|missing|ambiguous|disabled|hidden|initial-draft|login|challenge|history-label|preflight-busy|preflight-busy-ready|preflight-control-ready|preflight-menu-delayed|preflight-modal|preflight-modal-busy|preflight-draft-busy|preflight-ambiguous-editor|preflight-missing-editor|preflight-unrecognized-editor)\z"))throw new Exception("Unknown synthetic private chat fixture.");
