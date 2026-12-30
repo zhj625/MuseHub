@@ -1,6 +1,6 @@
 // --quota344 only: native synthetic bindings and live same-document proof, never real accounts.
 async function quota344UiChecks(){
- const init=await call('init');assert(mode==='--quota344'&&init.version==='4.1.1','3.4.7 isolated proof');
+ const init=await call('init');assert(mode==='--quota344'&&init.version==='4.1.2','3.4.7 isolated proof');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;a.name=b.name='同名隔离账号';
  const native=call,seen=[];let firstShot=false;const card=x=>$('#main [data-quota341-key="'+x.id+'"]');

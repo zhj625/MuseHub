@@ -71,13 +71,21 @@ const prohibited=f=>f.effects.filter(([op])=>/^(open|prepare|autoBind|bind|page|
  fail.response(()=>({status:'auth',account:A,slot:'refresh',attempted:true}));fail.run('official411Enqueue(a)');await fail.run('official411Pump()');
  assert.equal(fail.run('a.quota347.value'),10);assert.equal(fail.writes,0);
  fail.run('official411Ready(A);official411Enqueue(a)');await fail.run('official411Pump()');assert.equal(opCount(fail),1,'attempted failure not automatically repeated');
- const busy=fixture();busy.response(()=>({status:'busy',account:A,slot:'refresh',attempted:false}));busy.run('official411Enqueue(a)');
+ const busy=fixture();let preflights=0;busy.response(()=>({status:'busy',reason:'busy',account:A,slot:'refresh',attempted:false,retryAllowed:++preflights<3}));busy.run('official411Enqueue(a)');
  for(let i=0;i<4;i++){await busy.run('official411Pump()');busy.advance(30000)}
  assert.equal(opCount(busy),1,'busy preflight must not poll without a readiness event');
  assert.equal(busy.run('official411Deferred.has(A)'),true);
- busy.run('official411Ready(B)');busy.advance(30000);await busy.run('official411Pump()');assert.equal(opCount(busy),1,'foreign readiness cannot resume this account');
+ // Global idle readiness may wake another exact account's local preflight;
+ // it never changes the account carried by the queued operation or response.
+ busy.run('official411Ready(B)');busy.advance(30000);await busy.run('official411Pump()');assert.equal(opCount(busy),2,'global readiness can resume the exact deferred account');
  for(let i=0;i<3;i++){busy.run('official411Ready(A)');busy.advance(30000);await busy.run('official411Pump()');}
- assert.equal(opCount(busy),3,'at most two event-triggered local preflight deferrals');assert.equal(busy.run('official411Queue.size'),0);assert.equal(busy.writes,0);
+ assert.equal(opCount(busy),3,'native refusal disallows further retries');assert.equal(busy.run('official411Queue.size'),0);assert.equal(busy.writes,0);
+ assert.ok(busy.effects.filter(([op])=>op==='directQuotaRead').every(([,x])=>x.id===A));
+ const stable=fixture();stable.response(()=>({status:'cancelled',reason:'resource-changed',account:A,slot:'refresh',attempted:false,retryAllowed:true}));stable.run('official411Enqueue(a)');await stable.run('official411Pump()');
+ stable.advance(30000);await stable.run('official411Pump()');assert.equal(opCount(stable),1,'stability check waits full interval');
+ stable.advance(1001);await stable.run('official411Pump()');assert.equal(opCount(stable),2);
+ stable.advance(60000);stable.run('official411Ready(A);official411QueueAll()');await stable.run('official411Pump()');
+ assert.equal(stable.effects.filter(([op,x])=>op==='directQuotaRead'&&x.id===A).length,2,'only one proven-unsent stability retry, even if receipt still permits');assert.equal(stable.writes,0);
  const unknown=fixture();unknown.response(()=>null);unknown.run('official411Enqueue(a)');await unknown.run('official411Pump()');unknown.run('official411Enqueue(a)');await unknown.run('official411Pump()');
  assert.equal(opCount(unknown),1,'uncertain receipt never repeats');assert.equal(unknown.writes,0);
  const text=fixture();text.run("mode='';");assert.match(text.run('quota343Status(b).label'),/接入/,'legacy still has applicable attach status');

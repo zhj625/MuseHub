@@ -3,7 +3,7 @@
 async function official411Checks(){
  const native=call,trace=[],bad=[];const check=(v,m)=>{if(!v)throw Error('official411: '+m)};
  const wait=async(pred,label,limit=650)=>{for(let i=0;i<limit;i++){if(await pred())return;await sleep(80)}throw Error('official411 timeout '+label)};
- const info=await native('init');check(mode==='--official411'&&info.version==='4.1.1','exact isolated mode/version');
+ const info=await native('init');check(mode==='--official411'&&info.version==='4.1.2','exact isolated mode/version');
  const inspect=id=>native('directQuotaFixture',{id,scene:'inspect'});
  const page=id=>native('direct410Inspect',{id});
  const scene=(id,scene)=>native('directQuotaFixture',{id,scene});
@@ -91,7 +91,7 @@ async function official411Checks(){
   await click(row(a.id),'return after slow cancel');await wait(async()=>{const q=await page(a.id);return q.visible&&q.draft===aPage.draft},'preserved website after cancellation');comparePage(await page(a.id),aPage,'slow cancellation');
   // Clear only synthetic local test cache time to exercise presentation of expiry.
   const original=a.quota347;a.quota347={...original,at:Date.now()-16*60000};official410List();
-  check(quota(a.id).textContent.includes('待更新')&&!part(a.id,'weekly').includes('97%'),'expired weekly value not current or silently refilled');
+  check(/上次/.test(part(a.id,'weekly'))&&part(a.id,'weekly').includes('97%')&&/过期|待更新/.test(quota(a.id).textContent),'expired weekly last-known number preserved and explicitly not current/refilled');
   check(part(c.id,'extra').includes('10')&&part(c.id,'extra').includes('亿'),'other account cached extra unaffected');
   await native('ui3416Capture',{screen:'official411-stale'});a.quota347=original;official410List();
   check(projection()===before&&linked.has(g)&&!bad.length,'original group and local drafts/history/binding unchanged, no unauthorized old RPC or send');

@@ -29,12 +29,12 @@ const status=a=>env.official411State(a)?.status;
 const reads=()=>trace.filter(x=>x.op==='directQuotaRead');
 const commits=()=>trace.filter(x=>x.op==='quota343Commit');
 const markup=a=>env.official411Compact(a);
-const field=(markup,name)=>(markup.match(new RegExp('data-official-quota-part="'+name+'">([^<]*)<'))||[])[1]||'';
+const field=(markup,name)=>(markup.match(new RegExp('data-official-quota-part="'+name+'"[^>]*>([^<]*)<'))||[])[1]||'';
 async function pump(){run('official411Timer=0');return env.official411Pump()}
 function setup(xs,selected=A){
  db.accounts=xs;trace=[];writes=0;rejectWrite=false;answer=null;resolvePending=null;activeReads=0;maxReads=0;
  env.screen='official';env.batch=false;env.closingPages=false;env.docked='';env.document.hidden=false;jobs.clear();slots.clear();preparing.clear();
- run("official411Queue.clear();official411Seen.clear();official411Status.clear();official411LoginRetry.clear();official411Budgeted.clear();official411Attempted.clear();official411Deferred.clear();quota343Seen.clear();official411Timer=0;official411Running=false;official411AutoStarted=0;quota342RefreshLast.clear();quota342Failures.clear();quota342Pending=false;quota342QueueRunning=false;quota343Running=false;quota343Queued.clear();official410Account="+JSON.stringify(selected));
+ run("official411Queue.clear();official411Seen.clear();official411Status.clear();official411LoginRetry.clear();official411Budgeted.clear();official411Attempted.clear();official411Deferred.clear();official412Due.clear();official412Permit.clear();official412DueTimer=0;official412DueAt=Infinity;official412ReadyEpoch=0;official412QueueTimerAt=Infinity;quota343Seen.clear();official411Timer=0;official411Running=false;official411AutoStarted=0;quota342RefreshLast.clear();quota342Failures.clear();quota342Pending=false;quota342QueueRunning=false;quota343Running=false;quota343Queued.clear();official410Account="+JSON.stringify(selected));
 }
 function assertNoCache(a,label){assert.equal(a.quota347,undefined,label+' cannot create cache');assert.notEqual(status(a),'ok',label+' cannot claim success');}
 (async()=>{
@@ -43,9 +43,9 @@ function assertNoCache(a,label){assert.equal(a.quota347,undefined,label+' cannot
  a.quota347=rec(A);html=markup(a);
  assert.equal(field(html,'weekly'),'周剩余 72%');assert.match(field(html,'extra'),/15 亿个词元/);assert.match(field(html,'reset'),/周重置/);assert.doesNotMatch(html,/接入/);
  let oldClock=clock;clock+=60001;html=markup(a);
- assert.match(field(html,'weekly'),/待更新/);assert.doesNotMatch(field(html,'weekly'),/72%|100%/);
+ assert.match(field(html,'weekly'),/上次周剩余 72%/);assert.match(field(html,'status'),/已过期.*待更新/);assert.doesNotMatch(field(html,'weekly'),/100%/);
  assert.match(field(html,'extra'),/15 亿个词元/,'weekly reset does not erase independently fresh extra');
- clock=oldClock+16*60000;html=markup(a);assert.match(field(html,'extra'),/待更新/);assert.doesNotMatch(field(html,'extra'),/15 亿/);clock=oldClock;
+ clock=oldClock+16*60000;html=markup(a);assert.match(field(html,'extra'),/上次额外.*15 亿/);assert.match(field(html,'status'),/已过期.*待更新/);clock=oldClock;
  a.quota347={...rec(B)};assert.match(markup(a),/额度未知/,'wrong account cache rejected');
  a.quota347=rec(A,{value:101});assert.match(markup(a),/额度未知/,'malformed cache rejected');
  a.quota347=undefined;a.quota341={source:'manual',kind:'remainingPct',period:'week',value:25,at:clock,resetAt:null};
@@ -87,17 +87,16 @@ function assertNoCache(a,label){assert.equal(a.quota347,undefined,label+' cannot
  for(const prepare of [()=>jobs.set('running-group',{}),()=>slots.set('bound',{binding:true}),()=>preparing.set('group-pending',{}),()=>{env.docked='relay-slot'},()=>{env.document.hidden=true}]){
   a=acc(A);setup([a]);env.official411Enqueue(a);prepare();await pump();assert.equal(reads().length,0);assert.equal(run('official411Queue.size'),1);
  }
- // Auth no-request may retry only once on genuine ready event; attempted auth and throttles never auto replay.
+ // Authentication failures (including no-POST), throttles and uncertainty never auto replay.
  a=acc(A);setup([a]);env.official411Enqueue(a);answer={status:'auth',account:A,slot:'refresh',attempted:false};await pump();assert.equal(status(a),'auth');env.official411QueueAll();assert.equal(run('official411Queue.size'),0);
- env.official411Ready(A);assert.equal(run('official411Queue.size'),1);await pump();env.official411Ready(A);assert.equal(run('official411Queue.size'),0);assert.equal(reads().length,2);
+ env.official411Ready(A);assert.equal(run('official411Queue.size'),0);await pump();env.official411Ready(A);assert.equal(run('official411Queue.size'),0);assert.equal(reads().length,1,'authentication refusal never automatically retries');
  for(const reply of [{status:'auth',attempted:true},{status:'throttled',attempted:false},{status:'timeout',attempted:true}]){
   a=acc(A);setup([a]);env.official411Enqueue(a);answer={...reply,account:A,slot:'refresh'};await pump();env.official411Ready(A);env.official411QueueAll();assert.equal(run('official411Queue.size'),0);assert.equal(reads().length,1);
  }
  // Bounded busy refusal and no automatic retry when native outcome uncertain.
- a=acc(A);setup([a]);env.official411Enqueue(a);answer={status:'busy',account:A,slot:'refresh',attempted:false};
+ a=acc(A);setup([a]);env.official411Enqueue(a);answer={status:'busy',reason:'busy',account:A,slot:'refresh',attempted:false,retryAllowed:true};
  await pump();assert.equal(run('official411Queue.size'),0);assert.equal(run('official411Deferred.size'),1);await pump();assert.equal(reads().length,1,'busy deferred does not poll');
- for(let i=0;i<2;i++){env.official411ResumeDeferred(A);clock+=1251;await pump()}
- env.official411ResumeDeferred(A);clock+=1251;await pump();assert.equal(run('official411Queue.size'),0);assert.equal(reads().length,3,'at most two explicit deferred resumes');
+ for(let i=0;i<2;i++){env.official411ResumeDeferred(B);clock+=1251;await pump();assert.equal(reads().length,i+2,'valid focus event can resume all definitely-unspent deferrals');assert.equal(run('official411Queue.size'),0,'busy refusal remains event-gated, not blind poll')}
  a=acc(A);setup([a]);env.official411Enqueue(a);answer=null;await pump();assert.equal(run('official411Queue.size'),0);assert.equal(reads().length,1);
  // Cooldown and write failure keep the old real cache and no synthetic refill.
  a=acc(A);setup([a]);env.official411Enqueue(a);answer=result(A);await pump();let snapshot=JSON.stringify(a.quota347);env.official411Enqueue(a,true);await pump();assert.equal(reads().length,1);clock+=30001;answer=result(A,{value:32});rejectWrite=true;await pump();assert.equal(reads().length,2);assert.equal(JSON.stringify(a.quota347),snapshot);assert.equal(status(a),'save-failed');assert.equal(commits().at(-1).args.status,'save-failed');

@@ -18,6 +18,8 @@ body.official410 .official410-account b{display:block;overflow:hidden;text-overf
 .official411-metric{display:block;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .official411-status{font-size:10.5px;font-weight:400;color:var(--studio-muted);overflow-wrap:anywhere}
 body.official410 .official410-account .official411-quota[data-quota-state="stale"] .official411-metric{color:var(--studio-muted);font-weight:500}
+.official411-metric[data-official-quota-stale="true"]{color:var(--studio-muted);font-weight:500}
+.official412-history{display:grid;gap:4px;margin-top:8px;padding:9px 10px;border:1px solid var(--studio-border);border-radius:9px;color:var(--studio-secondary);font-size:12px;overflow-wrap:anywhere}
 body.official410 .official410-account .official411-quota[data-official-quota-state="loading"] .official411-status{color:var(--studio-accent)}
 body.official410 .official410-account{min-height:55px}
 body.official410 .official410-footer{justify-content:flex-start;gap:9px;padding:8px 6px;min-height:34px;font-size:12px}

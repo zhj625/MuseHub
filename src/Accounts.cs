@@ -133,7 +133,7 @@ partial class Hub {
     InstallPrivateSessions3415();
     handlers["quota342Read"]=Quota342Read;
     handlers["quota342Refresh"]=Quota342Refresh;handlers["quota342Cancel"]=Quota342Cancel;
-    if(!test||quota343||quota344||quota345||quota346||quota347){handlers["quota343Auto"]=Quota343Auto;handlers["quota343Commit"]=Quota343Commit;Quota343InitHealth();}
+    if(!test||quota343||quota344||quota345||quota346||quota347||official412){handlers["quota343Auto"]=Quota343Auto;handlers["quota343Commit"]=Quota343Commit;Quota343InitHealth();}
     if(test&&(quota343||quota344||quota345||quota346||quota347))handlers["quota343HealthFixture"]=Quota343HealthFixture;
     if(test&&quota344)handlers["quota344PerturbFixture"]=Quota344PerturbFixture;
     if(test&&quota345)handlers["quota345PerturbFixture"]=Quota345PerturbFixture;

@@ -1,6 +1,6 @@
 // --quota346 only; actual native synthetic bound webpages, no official navigation.
 async function quota346UiChecks(){
- const init=await call('init');assert(mode==='--quota346'&&init.version==='4.1.1','3.4.7 bound lease isolated mode');
+ const init=await call('init');assert(mode==='--quota346'&&init.version==='4.1.2','3.4.7 bound lease isolated mode');
  await home();await call('ui340Resize',{preset:'wide'});
  const [a,b,c]=db.accounts,aid=a.id,bid=b.id,cid=c.id;a.name=b.name='同名隔离账号';
  const native=call,seen=[];

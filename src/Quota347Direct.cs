@@ -63,11 +63,11 @@ partial class Hub {
     return null;
   }
   async Task<Obj> Quota347DirectEval(CoreWebView2 core,string lease,string op){
-    if(core==null||!System.Text.RegularExpressions.Regex.IsMatch(lease,"^[a-f0-9]{32}$")||Array.IndexOf(new[]{"scan","check","execute","cancel","release"},op)<0)return new Obj{{"status","lease-lost"}};
+    if(core==null||!System.Text.RegularExpressions.Regex.IsMatch(lease,"^[a-f0-9]{32}$")||Array.IndexOf(new[]{"settle","scan","check","execute","cancel","release"},op)<0)return new Obj{{"status","lease-lost"}};
     string script=Asset("quota347-direct.js").Replace("/*quota347-op*/'scan'","/*quota347-op*/'"+op+"'").Replace("/*quota347-lease*/'none'","/*quota347-lease*/'"+lease+"'");
     if(test&&(quota347||official411)&&fixture)script=script.Replace("/*quota347-fixture*/false","/*quota347-fixture*/true");
     var task=core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",js.Serialize(new{expression=script,awaitPromise=true,returnByValue=true,userGesture=false,silent=true,allowUnsafeEvalBlockedByCSP=false}));
-    if(await Task.WhenAny(task,Task.Delay(op=="scan"?22500:op=="execute"?12000:1500))!=task){Quota342ObserveFault(task);return new Obj{{"status","timeout"}};}
+    if(await Task.WhenAny(task,Task.Delay(op=="settle"?9500:op=="scan"?22500:op=="execute"?12000:1500))!=task){Quota342ObserveFault(task);return new Obj{{"status","timeout"}};}
     try{var reply=js.DeserializeObject(await task) as Obj;var result=reply!=null&&reply.ContainsKey("result")?reply["result"] as Obj:null;
       return result!=null&&result.ContainsKey("value")?result["value"] as Obj??new Obj{{"status","lease-lost"}}:new Obj{{"status","lease-lost"}};
     }catch{return new Obj{{"status","unrecognized"}};}
@@ -129,6 +129,9 @@ partial class Hub {
           if(trigger=="startup"&&!Quota345ReserveStartup())return stop("limit","limit");
           quota343AutoSeen.Add(account);if(trigger=="startup")quota343StartupCount++;
         }else if(!Quota347ReserveManual(out reservation))return stop("limit","limit");
+        // A later legacy/direct-bound actual or uncertain read must not leave
+        // an older independent renewal permission alive for this same account.
+        DirectQuota412Retire(account);
         quota342RefreshLast[account]=Quota342Now();attempted=true;phase="usage";
         if(d!=null){d["attempted"]=true;d["requestAttempted"]=true;d["directInvocation"]=true;}Quota343Stage(d,account,phase);
         if(test&&quota347&&fixture)await Quota347FixtureShiftBeforeExecute(b.View);

@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("4.1.1.0")]
-[assembly: AssemblyFileVersion("4.1.1.0")]
+[assembly: AssemblyVersion("4.1.2.0")]
+[assembly: AssemblyFileVersion("4.1.2.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -24,7 +24,7 @@ partial class Hub : Form {
   static string refactorMode="";
   static bool ui400 {get{return refactorMode!="";}}
   static bool upgrade, runtime31, product32, product33, ui340, ui341, ui3416, quota341, quota342, quota343, quota344, quota345, quota346, quota347, private3415, private403, direct404, priorDataPresent;
-  const string AppVersion="4.1.1";
+  const string AppVersion="4.1.2";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -33,11 +33,11 @@ partial class Hub : Form {
   static bool test {get{return mode!="";}}
   [STAThread] static void Main(string[] args){
     SetProcessDPIAware();
-    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31|product32|product33|ui340|ui341|quota341|quota342|quota343|quota344|quota345|quota346|quota347|private3415|private3415-storage|side403|direct404|ui3416|shell400|accounts400|workspace400|settings400|sessions400|official410|official411)$"))){
+    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31|product32|product33|ui340|ui341|quota341|quota342|quota343|quota344|quota345|quota346|quota347|private3415|private3415-storage|side403|direct404|ui3416|shell400|accounts400|workspace400|settings400|sessions400|official410|official411|official412)$"))){
       MessageBox.Show("无法识别启动参数。请使用正常启动方式，或核对隔离测试命令。","MuseHub");Environment.ExitCode=2;return;
     }
     mode=args.Length==1?args[0]:"";
-    if(mode=="--shell400"||mode=="--accounts400"||mode=="--workspace400"||mode=="--settings400"||mode=="--sessions400"||mode=="--official410"||mode=="--official411")refactorMode=mode;
+    if(mode=="--shell400"||mode=="--accounts400"||mode=="--workspace400"||mode=="--settings400"||mode=="--sessions400"||mode=="--official410"||mode=="--official411"||mode=="--official412")refactorMode=mode;
     data=Path.Combine(root,test?"build\\sandbox-"+Guid.NewGuid().ToString("N"):"data");
     report=Path.Combine(root,"build",test?mode.Substring(2)+".log":"last-error.log");
     upgrade=mode=="--upgrade";runtime31=mode=="--runtime31";product32=mode=="--product32";product33=mode=="--product33";ui340=mode=="--ui340";ui341=mode=="--ui341";ui3416=mode=="--ui3416";quota341=mode=="--quota341";quota342=mode=="--quota342";quota343=mode=="--quota343";quota344=mode=="--quota344";quota345=mode=="--quota345";quota346=mode=="--quota346";quota347=mode=="--quota347";direct404=mode=="--direct404";private403=mode=="--side403";private3415=direct404||private403||mode=="--private3415";if(upgrade||runtime31||product32||product33||ui340||ui341||ui3416||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415||ui400)mode="--batch";
@@ -234,7 +234,7 @@ partial class Hub : Form {
         }
         // 3.4.16 isolated narrow-window and account-scope accessibility evidence.
         if(test&&(ui3416||ui400)){
-          var names=new HashSet<string>(StringComparer.Ordinal){"account-search","account-selection","drawer-child","drawer-closed","drawer-resize","drawer-main","search","selection","drawer320","drawer390","resized","shell400-new","shell400-workspaces","accounts400-overview","accounts400-filtered","accounts400-narrow","workspace-wide","chat-detail","menu","narrow","sessions400-list","sessions400-archive","sessions400-narrow","official410-wide","official410-narrow","official410-group","official410-legacy","official411-rows","official411-stale"};
+          var names=new HashSet<string>(StringComparer.Ordinal){"account-search","account-selection","drawer-child","drawer-closed","drawer-resize","drawer-main","search","selection","drawer320","drawer390","resized","shell400-new","shell400-workspaces","accounts400-overview","accounts400-filtered","accounts400-narrow","workspace-wide","chat-detail","menu","narrow","sessions400-list","sessions400-archive","sessions400-narrow","official410-wide","official410-narrow","official410-group","official410-legacy","official411-rows","official411-stale","official412-rows","official412-stale","official412-retry","official412-renew"};
           handlers["ui3416Capture"]=async a=>{
             string name=Str(a,"screen");if(!names.Contains(name))throw new Exception("未知隔离截图名称。");
             using(var f=File.Create(Path.Combine(root,"build","ui3416-"+name+".png")))await w.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);

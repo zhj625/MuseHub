@@ -1,6 +1,6 @@
 // 4.0 workspace acceptance in isolated Windows WebView2, synthetic accounts only.
 async function workspace400Checks(){
- const info=await call('init');assert(mode==='--workspace400'&&info.version==='4.1.1','isolated workspace 4.0');
+ const info=await call('init');assert(mode==='--workspace400'&&info.version==='4.1.2','isolated workspace 4.0');
  await home();db.prefs.autoOpen=false;
  const a=db.accounts[0],b=db.accounts[1],dm=direct(a.id);assert(a&&b&&dm,'synth accounts');
  const native=call,unexpected=[];

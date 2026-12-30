@@ -16,7 +16,7 @@ partial class Hub {
   readonly HashSet<string> quota343AutoSeen=new HashSet<string>(StringComparer.Ordinal);
   int quota343StartupCount;
   bool Quota343FixtureMode {get{return test&&(quota342||quota343||quota344||quota345||quota346||quota347)&&fixture;}}
-  bool Quota343Diagnostics {get{return !test||quota343||quota344||quota345||quota346||quota347;}}
+  bool Quota343Diagnostics {get{return !test||quota343||quota344||quota345||quota346||quota347||official412;}}
   bool Quota345Diagnostics {get{return !test||quota345||quota346||quota347;}}
   bool Quota345StartupAvailable(){
     if(test)return quota343StartupCount<2;
@@ -193,7 +193,7 @@ partial class Hub {
     try{
       string dir=Path.Combine(root,"build");Directory.CreateDirectory(dir);
       if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
-      string path=Path.Combine(dir,test?(quota347?"quota348-health-fixture.json":quota346?"quota346-health-fixture.json":quota345?"quota345-health-fixture.json":quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota348-health.json");
+      string path=Path.Combine(dir,test?(official412?"quota412-health-fixture.json":quota347?"quota348-health-fixture.json":quota346?"quota346-health-fixture.json":quota345?"quota345-health-fixture.json":quota344?"quota344-health-fixture.json":"quota343-health-fixture.json"):"quota348-health.json");
       if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return;
       string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
       string state=quota343Health.Count==0?"waiting-confirmed-bind":Str(quota343Health[quota343Health.Count-1],"result")=="pending"?"reading":"attempt-completed";
@@ -241,7 +241,7 @@ partial class Hub {
     var d=quota343Health.Find(x=>Convert.ToInt32(x["ordinal"])==ordinal);
     if(d==null||!true.Equals(d["validated"])||Str(d,"cacheResult")!="pending")return Task.FromResult<object>(false);
     d["cacheCommitted"]=result=="committed";d["cacheResult"]=result;d["timestamp"]=Quota342Now();Quota343WriteHealth();
-    if(result=="committed"&&Str(d,"readPath")=="direct-subscription"&&d.ContainsKey("entryVerified")&&true.Equals(d["entryVerified"])&&d.ContainsKey("requestAttempted")&&true.Equals(d["requestAttempted"]))Quota347RememberVerified();
+    if(result=="committed"&&Str(d,"readPath")=="direct-subscription"&&d.ContainsKey("entryVerified")&&true.Equals(d["entryVerified"])&&d.ContainsKey("requestAttempted")&&true.Equals(d["requestAttempted"])){Quota347RememberVerified();DirectQuota412NoteCommit(account,d);}
     return Task.FromResult<object>(true);
   }
   Task<object> Quota343HealthFixture(Obj a){

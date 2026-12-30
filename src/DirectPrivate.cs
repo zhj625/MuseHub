@@ -24,7 +24,7 @@ partial class Hub {
   string directPrivateSelected="";
   long directPrivateGeneration;
   Rectangle directPrivateBounds=Rectangle.Empty;
-  bool official410 {get{return test&&(refactorMode=="--official410"||refactorMode=="--official411");}}
+  bool official410 {get{return test&&(refactorMode=="--official410"||refactorMode=="--official411"||refactorMode=="--official412");}}
   const string Direct410FixtureUrl="https://fixture.example/official410.html";
 
   bool DirectPrivateCurrent(string id,DirectPrivateSlot slot){
@@ -65,7 +65,7 @@ partial class Hub {
     DirectPrivateConceal();
   }
   void DirectRelease(string id){
-    DirectQuota411Invalidate(id);
+    DirectQuota411Invalidate(id);DirectQuota412Retire(id);
     if(directPrivateSelected==id)DirectPrivateHide();
     DirectPrivateSlot slot;
     if(!directPrivateViews.TryGetValue(id,out slot))return;
@@ -75,7 +75,7 @@ partial class Hub {
     try{slot.View.Dispose();}catch{}
   }
   void DirectReleaseAll(){
-    DirectQuota411Invalidate("");
+    DirectQuota411Invalidate("");DirectQuota412Retire("");
     DirectPrivateHide();
     foreach(string id in new List<string>(directPrivateViews.Keys))DirectRelease(id);
   }

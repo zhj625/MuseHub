@@ -10,7 +10,39 @@ partial class Hub {
   // Read-only official quota reader independent of desk, group and legacy slots.
   // It owns ONE transient controller, never joins tabs/owners/visits/tokens and
   // never navigates, scripts, binds, transfers, or focuses the visible website.
-  bool official411 {get{return test&&refactorMode=="--official411";}}
+  bool official411 {get{return test&&(refactorMode=="--official411"||refactorMode=="--official412");}}
+  bool official412 {get{return test&&refactorMode=="--official412";}}
+  const long DirectQuota412Interval=30L*60000;
+  readonly Dictionary<string,long> directQuota412CommittedAt=new Dictionary<string,long>(StringComparer.Ordinal);
+  readonly Dictionary<string,long> directQuota412LatestRequest=new Dictionary<string,long>(StringComparer.Ordinal);
+  long directQuota412RequestOrdinal;
+  readonly HashSet<string> directQuota412Spent=new HashSet<string>(StringComparer.Ordinal);
+  // A concluded no-POST terminal probe (auth/challenge or exhausted/non-retryable)
+  // cannot be reopened by another raw automatic RPC after cooldown. Explicit
+  // manual verification remains available; only a valid new commit clears it.
+  readonly HashSet<string> directQuota412Terminal=new HashSet<string>(StringComparer.Ordinal);
+  readonly Dictionary<string,int> directQuota412Probes=new Dictionary<string,int>(StringComparer.Ordinal);
+  readonly Dictionary<string,int> directQuota412FixtureTotalPosts=new Dictionary<string,int>(StringComparer.Ordinal);
+  string directQuota412FixtureFocus="";
+  int DirectQuota412ProbeCount(string id){int n;return directQuota412Probes.TryGetValue(id,out n)?n:0;}
+  bool DirectQuota412Renewable(string id,long now){long at;return directQuota412CommittedAt.TryGetValue(id,out at)&&at>0&&now-at>=DirectQuota412Interval;}
+  void DirectQuota412NoteCommit(string account,Obj diagnostic){
+    // Only called by the established one-shot native ordinal/account commit
+    // verification. Never accept a cache timestamp or success from shell input.
+    if(diagnostic==null||Str(diagnostic,"readerKind")!="independent"||!diagnostic.ContainsKey("verifiedAt"))return;
+    long at,generation,latest;
+    if(!Int64.TryParse(Str(diagnostic,"verifiedAt"),out at)||at<=0||at>Quota342Now()||
+       !Int64.TryParse(Str(diagnostic,"requestGeneration"),out generation)||!directQuota412LatestRequest.TryGetValue(account,out latest)||generation!=latest)return;
+    directQuota412CommittedAt[account]=at;directQuota412Probes.Remove(account);directQuota412Terminal.Remove(account);
+  }
+  void DirectQuota412Retire(string id){
+    if(id==""){directQuota412CommittedAt.Clear();directQuota412LatestRequest.Clear();}
+    else{directQuota412CommittedAt.Remove(id);directQuota412LatestRequest.Remove(id);}
+  }
+  bool DirectQuota412RetryAllowed(string id,bool manual,string reason,bool attempted){
+    return !manual&&!attempted&&!directQuota412Terminal.Contains(id)&&DirectQuota412ProbeCount(id)<2&&(!directQuota412Spent.Contains(id)||DirectQuota412Renewable(id,Quota342Now()))&&
+      (reason=="resource-changed"||reason=="proof-not-ready"||reason=="proof-timeout"||reason=="busy"||reason=="user-active"||reason=="throttled");
+  }
   readonly HashSet<string> directQuota411AutoAttempted=new HashSet<string>(StringComparer.Ordinal);
   readonly Dictionary<string,long> directQuota411ProbeLast=new Dictionary<string,long>(StringComparer.Ordinal);
   readonly Dictionary<string,string> directQuota411FixtureScenes=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -26,15 +58,17 @@ partial class Hub {
       Quota342ObserveFault(Quota347CancelActive());
     }
   }
-  bool DirectQuota411HasActiveDirectFocus(){
+  bool DirectQuota411HasActiveDirectFocus(string account){
+    if(official412&&directQuota412FixtureFocus==account)return true;
     DirectPrivateSlot slot;
-    return directPrivateSelected!=""&&directPrivateViews.TryGetValue(directPrivateSelected,out slot)&&
+    return directPrivateSelected==account&&directPrivateViews.TryGetValue(account,out slot)&&
       !slot.View.IsDisposed&&slot.View.ContainsFocus;
   }
-  bool DirectQuota411Busy(){
-    foreach(var slot in directPrivateViews.Values)if(slot.Popups.Count!=0)return true;
+  bool DirectQuota411Busy(string account){
+    DirectPrivateSlot own;
+    if(directPrivateViews.TryGetValue(account,out own)&&own.Popups.Count!=0)return true;
     return active||Private3415Busy()||private402BindingOperations>0||loading.Count>0||
-      awaitingReply.Count>0||pane.Visible||DirectQuota411HasActiveDirectFocus();
+      awaitingReply.Count>0||pane.Visible||DirectQuota411HasActiveDirectFocus(account);
   }
   void DirectQuota411Install(){
     handlers["directQuotaRead"]=DirectQuota411Read;
@@ -93,33 +127,43 @@ partial class Hub {
   }
   async Task<object> DirectQuota411Read(Obj a){
     string account=Key(a);
-    bool manual=a.ContainsKey("manual")&&true.Equals(a["manual"]);
+    bool manual=a.ContainsKey("manual")&&true.Equals(a["manual"]);bool renew=a.ContainsKey("renew")&&true.Equals(a["renew"]);
     bool priorOfficial=a.ContainsKey("priorOfficial")&&true.Equals(a["priorOfficial"]);
     string trigger=manual?"manual":"bind",phase="proof";
-    Func<string,string,bool,object> result=(status,reason,attemptedFlag)=>new{status,account,slot="refresh",phase,reason,attempted=attemptedFlag};
+    Func<string,string,bool,object> result=(status,reason,attemptedFlag)=>new{status,account,slot="refresh",phase,reason,attempted=attemptedFlag,retryAllowed=DirectQuota412RetryAllowed(account,manual,reason,attemptedFlag)};
     if(test&&!official411)return result("not-visible","not-visible",false);
-    if(quota342Reading||quota344Proving||quota347Reading||directQuota411Reader!=null||DirectQuota411Busy())return result("busy","busy",false);
+    if(!manual&&directQuota412Terminal.Contains(account))return result("limit","limit",false);
+    if(quota342Reading||quota344Proving||quota347Reading||directQuota411Reader!=null||DirectQuota411Busy(account))return result("busy","busy",false);
     // Retain the prior real verified-direct gate. An unverified installation
     // must not begin an automated undocumented action; its established one
     // explicit prior-official verification reservation is still available.
     if(!Quota347HasVerified()&&(!manual||!priorOfficial))return result("limit","verification-required",false);
-    if(!manual&&(quota343AutoSeen.Contains(account)||directQuota411AutoAttempted.Contains(account)||directQuota411AutoAttempted.Count>=32||!directQuota411ProbeLast.ContainsKey(account)&&directQuota411ProbeLast.Count>=64))
-      return result("limit","limit",false);
     long now=Quota342Now(),last;
+    bool renewal=!manual&&renew&&DirectQuota412Renewable(account,now);
+    if(!manual&&(renew&&!renewal||!renewal&&(quota343AutoSeen.Contains(account)||directQuota411AutoAttempted.Contains(account)||directQuota412Spent.Contains(account))||
+      !directQuota411AutoAttempted.Contains(account)&&directQuota411AutoAttempted.Count>=32||!directQuota411ProbeLast.ContainsKey(account)&&directQuota411ProbeLast.Count>=64||DirectQuota412ProbeCount(account)>=2))
+      return result("limit","limit",false);
     if(quota342RefreshLast.TryGetValue(account,out last)&&now-last<30000||
        directQuota411ProbeLast.TryGetValue(account,out last)&&now-last<30000)
       return result("throttled","throttled",false);
     directQuota411ProbeLast[account]=now;
+    if(!manual)directQuota412Probes[account]=DirectQuota412ProbeCount(account)+1;
     long epoch=++directQuota411Epoch,selection=directPrivateGeneration,oldOpen=openVersion;
     string oldShown=shown,entry=official411?"https://fixture.example/":"https://muse.ai/";
     string expectedPath=null,lease=Guid.NewGuid().ToString("N"),responseClass="unknown";
     bool attempted=false,blocked=false,loaded=false,navFailed=false,success=false;
     var d=Quota343BeginHealth(account,trigger,false);
-    if(d!=null){d["readPath"]="direct-subscription";d["entryVerified"]=false;d["requestAttempted"]=false;d["directInvocation"]=false;d["responseClass"]="unknown";d["scanComplete"]=false;d["uniqueReference"]=false;}
+    if(d!=null){d["readPath"]="direct-subscription";d["readerKind"]="independent";d["entryVerified"]=false;d["requestAttempted"]=false;d["directInvocation"]=false;d["responseClass"]="unknown";d["scanComplete"]=false;d["uniqueReference"]=false;}
     WebView2 view=null;CoreWebView2 core=null;Obj verified=null;
     string finalStatus="unrecognized",finalReason="reader-error";
     Func<string,string,object> stop=(status,reason)=>{
       finalStatus=status;finalReason=reason;
+      // Terminal auth/form/challenge and other conclusively unsent but
+      // non-retryable/exhausted automated probes are final for this cycle.
+      // Do not mark an actual POST spent or alter the legacy shared budget.
+      if(!attempted&&(status=="auth"||!manual&&!DirectQuota412RetryAllowed(account,manual,reason,attempted))){
+        directQuota412Terminal.Add(account);DirectQuota412Retire(account);
+      }
       if(d!=null){d["attempted"]=attempted;d["directInvocation"]=attempted;d["requestAttempted"]=attempted;d["entryVerified"]=false;d["responseClass"]=responseClass;}
       Quota343FinishHealth(d,phase,status,reason);
       return result(status,reason,attempted);
@@ -128,8 +172,10 @@ partial class Hub {
     quota342Reading=true;quota347Reading=true;quota347Cancelled=false;
     directQuota411Owner=account;
     Func<string> baseGuard=()=>{
-      if(IsDisposed||Disposing||directQuota411Epoch!=epoch||quota347Cancelled)return "cancelled";
-      if(DirectQuota411Busy()||openVersion!=oldOpen||shown!=oldShown||directPrivateGeneration!=selection)return "user-active";
+      if(IsDisposed||Disposing)return "cancelled";
+      if(directQuota411Epoch!=epoch)return "user-active";
+      if(quota347Cancelled)return "cancelled";
+      if(DirectQuota411Busy(account)||openVersion!=oldOpen||shown!=oldShown||directPrivateGeneration!=selection)return "user-active";
       if(view==null||view.IsDisposed||directQuota411Reader!=view)return "cancelled";
       return null;
     };
@@ -170,21 +216,30 @@ partial class Hub {
       // No real action budget is spent by this normal homepage load. Bounded
       // probe cooldown prevents automatic page-load loops.
       phase="opening";Quota343Stage(d,account,phase);core.Navigate(entry);
-      for(int i=0;i<(official411?100:160);i++){
+      var proofClock=System.Diagnostics.Stopwatch.StartNew();int proofBudget=official411?12000:30000;bool proofReady=false;
+      while(proofClock.ElapsedMilliseconds<proofBudget){
         await Task.Delay(100);failure=baseGuard();if(failure!=null)return cancelled(failure);
         if(blocked)return stop("auth","auth");
         if(navFailed)return stop("unrecognized","navigation-failed");
         if(loaded&&core.Source==entry){
-          failure=await DirectQuota411Proof(core,guard);
-          if(failure==null)break;
+          var proofTask=DirectQuota411Proof(core,guard);
+          int remaining=(int)Math.Max(1,proofBudget-proofClock.ElapsedMilliseconds);
+          if(await Task.WhenAny(proofTask,Task.Delay(remaining))!=proofTask){Quota342ObserveFault(proofTask);return stop("waiting","proof-not-ready");}
+          failure=await proofTask;
+          if(failure==null){if(proofClock.ElapsedMilliseconds>proofBudget)return stop("waiting","proof-not-ready");proofReady=true;break;}
           if(failure=="login-visible")return stop("auth",failure);
           if(failure!="proof-not-ready"&&failure!="proof-timeout")return cancelled(failure);
         }
-        if(i==(official411?99:159))return stop("waiting","proof-not-ready");
       }
+      if(!proofReady)return stop("waiting","proof-not-ready");
       failure=guard();if(failure!=null)return cancelled(failure);
       quota347ActiveDirectCore=core;quota347ActiveDirectLease=lease;
       phase="opening";
+      // Wait for the exact already-loaded public immutable resource set to
+      // settle before any scan. No request is sent by the settling step.
+      var settled=await Quota347WaitGuard(Quota347DirectEval(core,lease,"settle"),guard,core,lease);
+      failure=guard();if(failure!=null)return cancelled(failure);
+      if(Str(settled,"status")!="ready")return stop("cancelled","resource-changed");
       var scan=await Quota347WaitGuard(Quota347DirectEval(core,lease,"scan"),guard,core,lease);
       failure=guard();if(failure!=null)return cancelled(failure);
       var asset=Quota347AssetAnonymous(scan);
@@ -196,11 +251,18 @@ partial class Hub {
       var check=await Quota347WaitGuard(Quota347DirectEval(core,lease,"check"),guard,core,lease);
       failure=guard();if(failure!=null)return cancelled(failure);
       if(Str(check,"status")!="ready")return stop("cancelled",Str(check,"status")=="resource-changed"?"resource-changed":"cancelled");
-      string reservation=null;
+      string reservation=null;long previousCommit,previousGeneration;bool hadCommit=directQuota412CommittedAt.TryGetValue(account,out previousCommit);
+      bool hadGeneration=directQuota412LatestRequest.TryGetValue(account,out previousGeneration);
+      bool hadAuto=directQuota411AutoAttempted.Contains(account),hadShared=quota343AutoSeen.Contains(account),hadSpent=directQuota412Spent.Contains(account);
       if(!manual){
-        if(!Quota347HasVerified()||quota343AutoSeen.Contains(account)||directQuota411AutoAttempted.Contains(account)||directQuota411AutoAttempted.Count>=32)return stop("limit","limit");
+        bool stillRenew=renewal&&DirectQuota412Renewable(account,Quota342Now());
+        if(!Quota347HasVerified()||renewal&&!stillRenew||!stillRenew&&(hadShared||hadAuto||hadSpent)||!hadAuto&&directQuota411AutoAttempted.Count>=32)return stop("limit","limit");
         directQuota411AutoAttempted.Add(account);quota343AutoSeen.Add(account);
       }else if(!Quota347ReserveManual(out reservation))return stop("limit","limit");
+      // Consume the native verified-commit renewal permit before any actual or
+      // uncertain request. Only the exact unsent lease can restore it.
+      directQuota412CommittedAt.Remove(account);directQuota412Spent.Add(account);
+      long requestGeneration=++directQuota412RequestOrdinal;directQuota412LatestRequest[account]=requestGeneration;
       quota342RefreshLast[account]=Quota342Now();attempted=true;phase="usage";
       if(d!=null){d["attempted"]=true;d["requestAttempted"]=true;d["directInvocation"]=true;}Quota343Stage(d,account,phase);
       if(official411)await Quota347FixtureShiftBeforeExecute(view);
@@ -211,7 +273,9 @@ partial class Hub {
       failure=guard();if(failure!=null)return cancelled(failure);
       string status=Str(reply,"status");
       if(status=="resource-changed"&&!attempted&&reply.ContainsKey("attempted")&&false.Equals(reply["attempted"])){
-        if(!manual){directQuota411AutoAttempted.Remove(account);quota343AutoSeen.Remove(account);}else Quota347ReleaseUnusedManual(reservation);
+        if(!manual){if(!hadAuto)directQuota411AutoAttempted.Remove(account);if(!hadShared)quota343AutoSeen.Remove(account);}else Quota347ReleaseUnusedManual(reservation);
+        if(!hadSpent)directQuota412Spent.Remove(account);if(hadCommit)directQuota412CommittedAt[account]=previousCommit;
+        if(hadGeneration)directQuota412LatestRequest[account]=previousGeneration;else directQuota412LatestRequest.Remove(account);
         return stop("cancelled","resource-changed");
       }
       if(status!="ok"){
@@ -233,7 +297,7 @@ partial class Hub {
       failure=guard();if(failure!=null)return cancelled(failure);
       if(Str(released,"status")!="released")return stop("cancelled","cancelled");
       verified["source"]="official-subscription";verified["attempted"]=true;
-      if(d!=null){d["attempted"]=true;d["requestAttempted"]=true;d["directInvocation"]=true;d["entryVerified"]=true;d["responseClass"]="rsc-success";verified["ordinal"]=d["ordinal"];}
+      if(d!=null){d["attempted"]=true;d["requestAttempted"]=true;d["directInvocation"]=true;d["entryVerified"]=true;d["responseClass"]="rsc-success";d["verifiedAt"]=verified["at"];d["requestGeneration"]=requestGeneration;verified["ordinal"]=d["ordinal"];}
       phase="read";success=true;finalStatus="ok";finalReason="validated";
       Quota343FinishHealth(d,phase,"ok","validated",Str(verified,"kind"));
       return verified;
@@ -250,6 +314,7 @@ partial class Hub {
       if(view!=null){try{view.Visible=false;view.Dispose();}catch{}detached=view.IsDisposed;}
       if(official411&&view!=null){
         int posts=0,gets=0;quota347FixturePosts.TryGetValue(view,out posts);quota347FixtureGets.TryGetValue(view,out gets);
+        int total;directQuota412FixtureTotalPosts.TryGetValue(account,out total);directQuota412FixtureTotalPosts[account]=total+posts;
         bool distinct=!tabs.ContainsValue(view)&&!idleProfiles.ContainsValue(view);
         foreach(var slot in directPrivateViews.Values)if(slot.View==view)distinct=false;
         directQuota411FixtureReceipts[account]=new Obj{{"posts",posts},{"gets",gets},{"profileMatches",expectedPath!=null},{"distinctFromRelay",distinct},{"transientOpen",!detached},{"maxConcurrent",directQuota411MaxLive},{"status",detached?finalStatus:"reader-dispose-failed"},{"reason",detached?finalReason:"reader-error"}};
@@ -264,15 +329,23 @@ partial class Hub {
     if(!official411)throw new Exception("仅隔离验收。");
     string id=Key(a),scene=Str(a,"scene");
     if(scene=="inspect"){
-      Obj receipt;
-      if(directQuota411FixtureReceipts.TryGetValue(id,out receipt)){
-        var copy=new Obj(receipt);copy["transientOpen"]=directQuota411Reader!=null;copy["maxConcurrent"]=directQuota411MaxLive;
-        return Task.FromResult<object>(copy);
-      }
-      return Task.FromResult<object>(new{posts=0,gets=0,profileMatches=false,distinctFromRelay=true,transientOpen=directQuota411Reader!=null,maxConcurrent=directQuota411MaxLive,status="none"});
+      Obj receipt;int total;directQuota412FixtureTotalPosts.TryGetValue(id,out total);
+      var copy=directQuota411FixtureReceipts.TryGetValue(id,out receipt)?new Obj(receipt):new Obj{{"posts",0},{"gets",0},{"profileMatches",false},{"distinctFromRelay",true},{"status","none"}};
+      copy["transientOpen"]=directQuota411Reader!=null;copy["maxConcurrent"]=directQuota411MaxLive;
+      copy["totalPosts"]=total;copy["probeCount"]=DirectQuota412ProbeCount(id);copy["renewable"]=DirectQuota412Renewable(id,Quota342Now());copy["committed"]=directQuota412CommittedAt.ContainsKey(id);copy["spent"]=directQuota412Spent.Contains(id);copy["terminal"]=directQuota412Terminal.Contains(id);copy["legacySeen"]=quota343AutoSeen.Contains(id);copy["directFocus"]=DirectQuota411HasActiveDirectFocus(id);
+      return Task.FromResult<object>(copy);
     }
+    if(official412&&scene=="focus-direct"){directQuota412FixtureFocus=id;return Task.FromResult<object>(true);}
+    if(official412&&scene=="blur-direct"){directQuota412FixtureFocus="";return Task.FromResult<object>(true);}
     if(directQuota411Reader!=null)throw new Exception("隔离读取正在运行。");
-    if(scene=="reset"){directQuota411AutoAttempted.Remove(id);quota343AutoSeen.Remove(id);directQuota411ProbeLast.Remove(id);quota342RefreshLast.Remove(id);directQuota411FixtureReceipts.Remove(id);return Task.FromResult<object>(true);}
+    if(official412&&(scene=="advance-cycle"||scene=="advance-cycle-near"||scene=="advance-preflight")){
+      long now=Quota342Now();
+      if(scene!="advance-preflight"&&directQuota412CommittedAt.ContainsKey(id))directQuota412CommittedAt[id]=now-(scene=="advance-cycle"?31L:29L)*60000;
+      if(directQuota411ProbeLast.ContainsKey(id))directQuota411ProbeLast[id]=now-31000;
+      if(quota342RefreshLast.ContainsKey(id))quota342RefreshLast[id]=now-31000;
+      return Task.FromResult<object>(true);
+    }
+    if(scene=="reset"){directQuota411AutoAttempted.Remove(id);quota343AutoSeen.Remove(id);directQuota411ProbeLast.Remove(id);quota342RefreshLast.Remove(id);directQuota411FixtureReceipts.Remove(id);directQuota412CommittedAt.Remove(id);directQuota412LatestRequest.Remove(id);directQuota412Spent.Remove(id);directQuota412Terminal.Remove(id);directQuota412Probes.Remove(id);directQuota412FixtureTotalPosts.Remove(id);return Task.FromResult<object>(true);}
     if(Array.IndexOf(new[]{"normal","normal-other","topup-exact","missing","ambiguous","auth-form","denied","rate","malformed","slow","resource-shift"},scene)<0)
       throw new Exception("未知隔离用量情形。");
     directQuota411FixtureScenes[id]=scene;return Task.FromResult<object>(true);

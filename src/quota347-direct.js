@@ -273,6 +273,23 @@ async function quota347DirectStep(doc,loc,op,id,fixture){
  if(!doc?.defaultView||!/^[a-f0-9]{32}$/.test(id))return r('lease-lost');
  const w=doc.defaultView,key='__museHub347DirectLease',events=['pointerdown','pointermove','keydown','beforeinput','input','compositionstart','compositionend','focusin','focusout'];
  const clear=s=>{if(!s)return;s.abort.abort();s.clear();for(const t of events)doc.removeEventListener(t,s.listener,true);w.removeEventListener('focus',s.listener,true);clearTimeout(s.timer);if(w[key]===s)delete w[key];};
+ if(op==='settle'){
+  // Passive exact public-resource metadata only. No page navigation, DOM
+  // content, credentials or network request. Require four consecutive
+  // identical complete stamps, then the usual scan/check/execute still prove
+  // the same set independently before any action reservation and request.
+  if(w[key]||!quota347PageSafe(doc,loc,fixture))return r('proof-not-ready');
+  const href=loc.href,until=Date.now()+8000;let previous=null,stable=0;
+  while(Date.now()<until){
+   if(w[key]||loc.href!==href||!quota347PageSafe(doc,loc,fixture))return r('cancelled');
+   const stamp=quota347ResourceStamp(w.performance.getEntriesByType('resource'),loc.origin);
+   if(stamp!==null&&stamp===previous)stable++;else stable=stamp!==null?1:0;
+   previous=stamp;
+   if(stable>=4)return r('ready');
+   await new Promise(resolve=>w.setTimeout(resolve,600));
+  }
+  return r('resource-changed');
+ }
  if(op==='cancel'||op==='release'){const s=w[key];if(s?.id===id){const active=s.interrupted;clear(s);return r(active?'cancelled':'released');}return r('lease-lost');}
  if(op==='scan'){
   if(w[key]||!quota347PageSafe(doc,loc,fixture))return r('proof-not-ready');

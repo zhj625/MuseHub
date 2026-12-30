@@ -45,6 +45,7 @@ async function launch(){
  if(mode==='--quota345')return await quota345UiChecks();
  if(mode==='--quota346')return await quota346UiChecks();
  if(mode==='--quota347')return await quota347UiChecks();
+ if(mode==='--official412')return await official412Checks();
  if(mode==='--official411')return await official411Checks();
  if(mode==='--official410')return await official410Checks();
  if(mode==='--direct404')return await direct404Checks();

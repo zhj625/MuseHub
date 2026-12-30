@@ -637,8 +637,8 @@ async function home(){
  try{raw=await call('load');db=migrate(decodeStartupState(raw));}
  catch(e){const recovery=new Error(e?.message||'本地数据读取失败');recovery.storageRecovery=true;throw recovery;}
  await loadProviders();appearance();activeId=firstVisible();
- if(mode&&!['--official410','--official411'].includes(mode)&&current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
- await write();navigate(!mode||['--official410','--official411'].includes(mode)?'official':'inbox');studioInstallGestures();studioInstallAnchors();
+ if(mode&&!['--official410','--official411','--official412'].includes(mode)&&current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
+ await write();navigate(!mode||['--official410','--official411','--official412'].includes(mode)?'official':'inbox');studioInstallGestures();studioInstallAnchors();
  if(typeof private404OutcomeRefresh==='function')private404OutcomeRefresh();
  studioDrawerInstall();
  window.addEventListener('resize',()=>{studioDraftSize($('#draft'));studioPlacePopup()});
