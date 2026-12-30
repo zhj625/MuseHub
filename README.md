@@ -1,18 +1,18 @@
 # MuseHub
 
-**最新版本：[v3.4.15](https://github.com/zhj625/MuseHub/releases/tag/v3.4.15)** · Windows x64 · C# / WebView2 / JavaScript · MIT（代码）
+**最新版本：[v3.4.16](https://github.com/zhj625/MuseHub/releases/tag/v3.4.16)** · Windows x64 · C# / WebView2 / JavaScript · MIT（代码）
 
 在一个桌面工作台中，以各自独立的已授权 Muse 账号进行私聊、多人协作与任务管理。保留本机账号会话、项目资料、任务记录和聊天草稿。独立第三方项目，自 3.4.13 起公开版沿用现有应用的原 Muse 全身图标；图标权利单列说明。
 
 [下载源码](https://github.com/zhj625/MuseHub/releases/latest) · [使用指南](docs/usage.md) · [开发与测试](docs/development.md) · [版本记录](CHANGELOG.md) · [贡献与发布](CONTRIBUTING.md)
 
-![MuseHub 3.4.15 主聊天明确手动接入，保留原聊天和草稿（合成示例）](docs/screenshots/3.4.15-main.png)
+![MuseHub 3.4.16 账号筛选：左右列表同一搜索范围（合成账号）](docs/screenshots/3.4.16-account-search.png)
 
-![MuseHub 3.4.15 一键新建并接入：同一账号下独立新会话，主聊天保留（合成示例）](docs/screenshots/3.4.15-child.png)
+![MuseHub 3.4.16 批量选择：当前可操作范围与隐藏已选提示（合成账号）](docs/screenshots/3.4.16-account-selection.png)
 
-![MuseHub 3.4.15 窄窗口中的主聊天与新建并接入入口（合成示例）](docs/screenshots/3.4.15-narrow.png)
+![MuseHub 3.4.16 窄窗口会话列表：内部关闭按钮与键盘可达（合成示例）](docs/screenshots/3.4.16-drawer-child.png)
 
-> 图片为 3.4.15 公开源码、原 Muse 全身图标在隔离 WebView2 模拟页面中的界面，全部账号、消息和额度为合成样例，不是实际用户记录。GitHub Releases 提供源码，不附真实用户数据、私有包或预编译 EXE。
+> 图片为 3.4.16 公开源码、原 Muse 全身图标在隔离 WebView2 模拟页面中的界面，全部账号、消息和额度为合成样例，不是实际用户记录。GitHub Releases 提供源码，不附真实用户数据、私有包或预编译 EXE。
 
 ## 主要功能
 
@@ -24,6 +24,13 @@
 | 额度显示 | 账号列表、聊天右栏显示最近取得的周用量、额外使用额度及记录时间，当前会话「查询额度」 |
 | 可靠恢复 | 支持查找原回复、明确未知送达、保留草稿与历史；不自动重发不确定消息 |
 | 本机数据 | 使用已有独立 WebView2 用户配置；可选兼容外部文字接口、离线加密交接和本地文档工具 |
+
+### 账号筛选与窄窗操作（3.4.16）
+
+- 账号管理的名称搜索与状态筛选同时作用于左侧列表和主账号卡片。「全选当前结果」只勾选当前可见、可操作的网页账号；打开选中与刷新选中额度使用同一范围。
+- 被筛选隐藏的明确勾选会保留并明确提示数量，但不参加当前范围的批量打开或额度查询；恢复筛选后仍可查看该选择。接口账号不进入网页批量读取。
+- 「全部打开」「打开待手动接入的主聊天」等明确全局网页管理入口保持原行为，主聊天仍需用户手动接入。
+- 在窄窗口的会话/导航抽屉内可直接点击关闭；键盘打开后焦点进入抽屉、Tab/Shift+Tab仅访问可见控件、Esc关闭并返回原入口，宽窗恢复正常键盘导航。现有对话及草稿不改。
 
 ### 新建并接入独立私聊（3.4.15）
 

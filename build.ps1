@@ -66,4 +66,4 @@ try{
 }finally{
   if(Test-Path -LiteralPath $staged){Remove-Item -LiteralPath $staged -Force}
 }
-'Compiled MuseHub 3.4.15 x64 (authorized original artwork)'
+'Compiled MuseHub 3.4.16 x64 (authorized original artwork)'

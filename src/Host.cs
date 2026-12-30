@@ -14,15 +14,15 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("3.4.15.0")]
-[assembly: AssemblyFileVersion("3.4.15.0")]
+[assembly: AssemblyVersion("3.4.16.0")]
+[assembly: AssemblyFileVersion("3.4.16.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   static readonly string root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
   static string mode, data, report;
-  static bool upgrade, runtime31, product32, product33, ui340, ui341, quota341, quota342, quota343, quota344, quota345, quota346, quota347, private3415, priorDataPresent;
-  const string AppVersion="3.4.15";
+  static bool upgrade, runtime31, product32, product33, ui340, ui341, ui3416, quota341, quota342, quota343, quota344, quota345, quota346, quota347, private3415, priorDataPresent;
+  const string AppVersion="3.4.16";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -31,15 +31,15 @@ partial class Hub : Form {
   static bool test {get{return mode!="";}}
   [STAThread] static void Main(string[] args){
     SetProcessDPIAware();
-    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31|product32|product33|ui340|ui341|quota341|quota342|quota343|quota344|quota345|quota346|quota347|private3415|private3415-storage)$"))){
+    if(args.Length>0&&(args.Length!=1||!Regex.IsMatch(args[0],@"^--(smoke|isolation|verify|probe|ui|login|recovery|batch|upgrade|storage301|runtime31|product32|product33|ui340|ui341|quota341|quota342|quota343|quota344|quota345|quota346|quota347|private3415|private3415-storage|ui3416)$"))){
       MessageBox.Show("无法识别启动参数。请使用正常启动方式，或核对隔离测试命令。","MuseHub");Environment.ExitCode=2;return;
     }
     mode=args.Length==1?args[0]:"";
     data=Path.Combine(root,test?"build\\sandbox-"+Guid.NewGuid().ToString("N"):"data");
     report=Path.Combine(root,"build",test?mode.Substring(2)+".log":"last-error.log");
-    upgrade=mode=="--upgrade";runtime31=mode=="--runtime31";product32=mode=="--product32";product33=mode=="--product33";ui340=mode=="--ui340";ui341=mode=="--ui341";quota341=mode=="--quota341";quota342=mode=="--quota342";quota343=mode=="--quota343";quota344=mode=="--quota344";quota345=mode=="--quota345";quota346=mode=="--quota346";quota347=mode=="--quota347";private3415=mode=="--private3415";if(upgrade||runtime31||product32||product33||ui340||ui341||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415)mode="--batch";
+    upgrade=mode=="--upgrade";runtime31=mode=="--runtime31";product32=mode=="--product32";product33=mode=="--product33";ui340=mode=="--ui340";ui341=mode=="--ui341";ui3416=mode=="--ui3416";quota341=mode=="--quota341";quota342=mode=="--quota342";quota343=mode=="--quota343";quota344=mode=="--quota344";quota345=mode=="--quota345";quota346=mode=="--quota346";quota347=mode=="--quota347";private3415=mode=="--private3415";if(upgrade||runtime31||product32||product33||ui340||ui341||ui3416||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415)mode="--batch";
     bool first;
-    using(var gate=new Mutex(true,@"Local\MuseHubDesktop_689A"+(test?(private3415?"--private3415":quota347?"--quota347":quota346?"--quota346":quota345?"--quota345":quota344?"--quota344":quota343?"--quota343":quota342?"--quota342":quota341?"--quota341":ui341?"--ui341":ui340?"--ui340":product33?"--product33":product32?"--product32":runtime31?"--runtime31":mode):""),out first)){
+    using(var gate=new Mutex(true,@"Local\MuseHubDesktop_689A"+(test?(ui3416?"--ui3416":private3415?"--private3415":quota347?"--quota347":quota346?"--quota346":quota345?"--quota345":quota344?"--quota344":quota343?"--quota343":quota342?"--quota342":quota341?"--quota341":ui341?"--ui341":ui340?"--ui340":product33?"--product33":product32?"--product32":runtime31?"--runtime31":mode):""),out first)){
       if(!first){if(!test)MessageBox.Show("MuseHub 已在运行，请从任务栏切换。");else Environment.ExitCode=2;return;}
       try{
         if(test)Directory.CreateDirectory(Path.GetDirectoryName(report));
@@ -99,7 +99,7 @@ partial class Hub : Form {
       if(op=="footprint"){answer=new{mb=Environment.WorkingSet/1048576,views=tabs.Count};}
       else if(op=="resource33"){answer=Resource33();}
       else if(op=="busy")active=Str(a,"value")=="1";
-      else if(op=="init"){answer=new{mode=private3415?"--private3415":quota347?"--quota347":quota346?"--quota346":quota345?"--quota345":quota344?"--quota344":quota343?"--quota343":quota342?"--quota342":quota341?"--quota341":ui341?"--ui341":ui340?"--ui340":product33?"--product33":product32?"--product32":runtime31?"--runtime31":upgrade?"--upgrade":mode,version=AppVersion};}
+      else if(op=="init"){answer=new{mode=ui3416?"--ui3416":private3415?"--private3415":quota347?"--quota347":quota346?"--quota346":quota345?"--quota345":quota344?"--quota344":quota343?"--quota343":quota342?"--quota342":quota341?"--quota341":ui341?"--ui341":ui340?"--ui340":product33?"--product33":product32?"--product32":runtime31?"--runtime31":upgrade?"--upgrade":mode,version=AppVersion};}
       else if(handlers.ContainsKey(op))answer=await handlers[op](a);
       else throw new Exception("该版本未启用此功能。");
       Emit(new{req=req,answer=answer});
@@ -153,7 +153,7 @@ partial class Hub : Form {
     Shown+=async delegate{
       try{
         if(test){
-          var watchdog=new System.Windows.Forms.Timer{Interval=mode=="--login"||runtime31||product32||product33||ui340||ui341||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415?130000:65000};
+          var watchdog=new System.Windows.Forms.Timer{Interval=mode=="--login"||runtime31||product32||product33||ui340||ui341||ui3416||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415?130000:65000};
           watchdog.Tick+=(s,e)=>{watchdog.Stop();Finish("FAIL timeout");};watchdog.Start();
         }
         env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView"));
@@ -174,7 +174,7 @@ partial class Hub : Form {
           return true;};
         // 3.4 GUI acceptance only: fixed local screenshots and bounded test-window sizes.
         // Never enabled in normal mode or for arbitrary paths.
-        if(test&&(ui340||ui341||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415)){
+        if(test&&(ui340||ui341||ui3416||quota341||quota342||quota343||quota344||quota345||quota346||quota347||private3415)){
           var uiShots=new HashSet<string>(StringComparer.Ordinal){"overview","chat","composer","projects","tasks","artifacts","accounts","settings","narrow","narrow-approval","short-approval","narrow-settings","light-pref","workflow","approval","dialog"};
           handlers["ui340Capture"]=async a=>{
             var name=Str(a,"screen");if(!uiShots.Contains(name))throw new Exception("未知隔离截图名称。");
@@ -195,7 +195,7 @@ partial class Hub : Form {
         }
         // 3.4.1 isolated-only native WebView2 motion preference and fixed evidence names.
         // No arbitrary DevTools commands, production access, or path parameters.
-        if(test&&ui341){
+        if(test&&(ui341||ui3416)){
           var motionShots=new HashSet<string>(StringComparer.Ordinal){"motion-start","history-anchor","history-latest","quota-unknown","quota-manual","quota-dialog","reduced-motion","active-run","narrow-controls","composer","selection-slide","click-press","click-release","mode-anchor","mode-full","members-anchor","library-anchor","mode-short","scope-full","inspector-private","inspector-group","inspector-narrow"};
           handlers["ui341Capture"]=async a=>{
             string name=Str(a,"screen");if(!motionShots.Contains(name))throw new Exception("未知隔离动效截图名称。");
@@ -224,6 +224,46 @@ partial class Hub : Form {
             string value=Str(a,"value");
             if(value!="reduce"&&value!="no-preference")throw new Exception("未知隔离动效偏好。");
             await w.CallDevToolsProtocolMethodAsync("Emulation.setEmulatedMedia","{\"features\":[{\"name\":\"prefers-reduced-motion\",\"value\":\""+value+"\"}]}");
+            return true;
+          };
+        }
+        // 3.4.16 isolated narrow-window and account-scope accessibility evidence.
+        if(test&&ui3416){
+          var names=new HashSet<string>(StringComparer.Ordinal){"account-search","account-selection","drawer-child","drawer-closed","drawer-resize","drawer-main","search","selection","drawer320","drawer390","resized"};
+          handlers["ui3416Capture"]=async a=>{
+            string name=Str(a,"screen");if(!names.Contains(name))throw new Exception("未知隔离截图名称。");
+            using(var f=File.Create(Path.Combine(root,"build","ui3416-"+name+".png")))await w.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
+            return true;
+          };
+          handlers["ui3416Resize"]=async a=>{
+            string preset=Str(a,"preset");
+            if(preset=="320"||preset=="w320"||preset=="390"||preset=="w390"){
+              // CSS-pixel calibration is restricted to this synthetic shell. Windows
+              // nonclient dimensions and system DPI can differ from WebView CSS px.
+              int targetW=(preset=="320"||preset=="w320")?320:390,targetH=targetW==320?610:660;
+              MinimumSize=new Size(240,280);
+              for(int attempt=0;attempt<3;attempt++){
+                double cssW=Convert.ToDouble(js.DeserializeObject(await w.ExecuteScriptAsync("window.innerWidth"))),cssH=Convert.ToDouble(js.DeserializeObject(await w.ExecuteScriptAsync("window.innerHeight")));
+                if(cssW<=0||cssH<=0)throw new Exception("隔离窗口未就绪。");
+                double sx=desk.ClientSize.Width/cssW,sy=desk.ClientSize.Height/cssH;
+                if(sx<0.5||sx>4||sy<0.5||sy>4)throw new Exception("隔离窗口DPI异常。");
+                if(Math.Abs(cssW-targetW)<=3&&Math.Abs(cssH-targetH)<=5)break;
+                ClientSize=new Size((int)Math.Round(targetW*sx),(int)Math.Round(targetH*sy));
+                await Task.Delay(220);
+              }
+            }
+            else if(preset=="normal"){MinimumSize=new Size(500,500);Size=new Size(1320,870);}
+            else if(preset=="wide"){MinimumSize=new Size(500,500);Size=new Size(1800,1000);}
+            else throw new Exception("未知隔离窗口尺寸。");
+            await Task.Delay(200);
+            return new{width=desk.ClientSize.Width,height=desk.ClientSize.Height,cssWidth=Convert.ToDouble(js.DeserializeObject(await w.ExecuteScriptAsync("window.innerWidth"))),cssHeight=Convert.ToDouble(js.DeserializeObject(await w.ExecuteScriptAsync("window.innerHeight")))};
+          };
+          handlers["ui3416Key"]=async a=>{
+            string key=Str(a,"key"),stage=Str(a,"stage");
+            if((key!="Escape"&&key!="Space"&&key!="Enter"&&key!="Tab"&&key!="ShiftTab")||(stage!="keyDown"&&stage!="keyUp"))throw new Exception("未知隔离键盘动作。");
+            bool shift=key=="ShiftTab";if(shift)key="Tab";int vk=key=="Escape"?27:key=="Space"?32:key=="Enter"?13:9;
+            string text=stage=="keyDown"?(key=="Enter"?"\r":key=="Space"?" ":""):"";
+            await w.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",js.Serialize(new{type=stage,key=key=="Space"?" ":key,code=key,windowsVirtualKeyCode=vk,nativeVirtualKeyCode=vk,modifiers=shift?8:0,text=text,unmodifiedText=text}));
             return true;
           };
         }
@@ -300,6 +340,7 @@ partial class Hub : Form {
           code+=Environment.NewLine+Asset(fn+".js");
         if(test)code+=Environment.NewLine+Asset("verify.js")+Environment.NewLine+Asset("upgrade.js")+Environment.NewLine+Asset("recovery301.js")+Environment.NewLine+Asset("runtime31.js")+Environment.NewLine+Asset("recovery31Compat.js")+Environment.NewLine+Asset("product32.js")+Environment.NewLine+Asset("product32Compat.js")+Environment.NewLine+Asset("product33.js")+Environment.NewLine+Asset("product33Compat.js")+Environment.NewLine+Asset("ui340.js")+Environment.NewLine+Asset("ui341.js")+Environment.NewLine+Asset("quota341-ui.js")+Environment.NewLine+Asset("quota342-ui.js")+Environment.NewLine+Asset("quota343-ui.js")+Environment.NewLine+Asset("quota344-ui.js")+Environment.NewLine+Asset("quota345-ui.js")+Environment.NewLine+Asset("quota346-ui.js")+Environment.NewLine+Asset("quota347-ui.js")+Environment.NewLine+Asset("private3415-ui.js");
         if(mode=="--private3415-storage")code+=Environment.NewLine+Asset("private3415-storage.js");
+        if(test&&ui3416)code+=Environment.NewLine+Asset("ui3416-ui.js");
         string shell="<!doctype html><html lang='zh-CN'><meta charset='utf-8'><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\"><style>"+Asset("style.css")+MuseStyle()+"</style><body>"+Asset("body.html")+"<script>"+code+"</script></body></html>";
         // Only the desk view has this in-memory origin. Account pages use their own WebViews.
         w.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);

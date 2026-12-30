@@ -1,4 +1,4 @@
-# MuseHub 3.4.15 开发与测试
+# MuseHub 3.4.16 开发与测试
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。
 
@@ -48,6 +48,7 @@ Windows x64、.NET Framework 4.8、PowerShell 5.1，安装 Microsoft Edge WebVie
 .\app\MuseHub.exe --quota347
 .\app\MuseHub.exe --private3415
 .\app\MuseHub.exe --private3415-storage
+.\app\MuseHub.exe --ui3416
 ```
 
 所有上述模式均在 build/sandbox 独立本机数据目录。不要同时执行同一个模式。模式保留历史名称，以回归既有行为；--quota347 包含当前实际本地同源合成订阅读取、账号/队列与按钮、周额度与额外字段隔离、日期-only、取消及旧权限。模拟成功不代表真实官网保证可用。真实服务读、发送和订阅必须仅在用户合法授权范围内，不能以真实账号作为常规开发测试。
@@ -76,6 +77,7 @@ node tests/history33-node.js
 node tests/privateSessions-model-node.js
 node tests/privateSessions-recovery-node.js
 node tests/private3415-bridge-node.js
+node tests/accountScope3416-node.js
 ```
 
 差分测试需要另建未修改的公开 v3.3.0 基线源码，指定实际可用路径，不需要旧 EXE、浏览器资料或任何真实数据。
@@ -111,3 +113,7 @@ node tests/privateSessions-recovery-node.js ..\MuseHub-baseline-v3.4.14\src
 ```
 
 该可选旧版源码对照无需真实数据或旧 EXE。只使用合成数据，不访问真实账号或发送真实消息。
+
+### 3.4.16 定向账号范围与键盘可达
+
+accountScope3416-node.js 直接验证真实账户筛选/选择函数；--ui3416 在真实隔离 Windows WebView2 上使用当前名称与状态组合、实际控件操作和固定合成处理程序记录账号范围，验证隐藏勾选保留却排除、全选/半选/零结果、接口账号以及原全局入口。另用仅测试启用的 DPI/CSS 尺寸校准与 WebView2 原生输入在 320/390 CSS 像素、宽窗分别验证抽屉关闭、正反 Tab、Esc 和 modal 优先处理及原独立主/子会话草稿；不运行真实账号请求。原两次测试夹具尺寸/键盘事件校准保留内部隔离错误证据，最终测试断言未放宽。

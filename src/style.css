@@ -637,6 +637,19 @@ body header.studio-private-header #studioPrivateMain,body header.studio-private-
  body #popup[open],body #popup[open].studio-anchored{animation:none!important}
  .studio-selection-plate{display:none!important}
 }
+/* Narrow navigation must own focus and dismissal; these rules do not add a
+   new visual identity or change the desktop workbench layout. */
+#studioDrawerClose,#studioDrawerShade{display:none}
+@media(max-width:825px){
+ body.drawer #studioDrawerClose{display:inline-flex;flex:none;width:34px;height:34px;padding:7px;color:var(--studio-secondary)}
+ body.drawer #listHead .row>h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body.drawer #studioDrawerShade{display:block;position:fixed;inset:0;z-index:2;background:rgba(24,33,58,.13)}
+ body.drawer #main{pointer-events:none}
+ body.drawer #nav{position:relative;z-index:4}
+ body.drawer #left{z-index:3}
+}
+@media(max-width:560px){body.drawer #nav{position:absolute;left:0;top:0;bottom:0}}
+
 
 
 

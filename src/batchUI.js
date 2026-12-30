@@ -16,23 +16,47 @@ function statsNow(){
  const n=(...keys)=>states.filter(x=>keys.includes(x)).length;
  return {total:states.length,linked:n('已接入'),verify:n('待登录或验证'),check:n('待确认','待接入','需重新接入'),fail:n('网页异常'),loading:n('连接中','加载中','排队中'),closed:n('未打开','已休眠')}
 }
+// One filter/selection boundary for the account workspace. Hidden checkboxes
+// retain explicit local selections but are never part of a scoped batch.
+function accountBatchMatches(a){
+ if(!a)return false;
+ const text=typeof filter==='string'?filter.trim().toLowerCase():'';
+ const matched=!text||String(a.name||'').toLowerCase().includes(text)||[a.group,a.role,a.note].join(' ').toLowerCase().includes(text);
+ if(!matched)return false;
+ const scope=$('#scopeFilter')?.value||'all',status=directState(a.id),idle=['已休眠','未打开'].includes(status);
+ return scope==='all'||(scope==='ready'?status==='已接入':scope==='idle'?idle:scope==='needs'&&!idle&&!['连接中','加载中','排队中','已接入'].includes(status));
+}
+function accountBatchBoxes(){
+ if(typeof screen!=='undefined'&&screen!=='accounts')return [];
+ return $$('[data-batch]').filter(x=>{const a=find(x.dataset.batch);return !!(a&&!a.provider&&x.closest('.record'));});
+}
+function accountBatchVisibleBoxes(){return accountBatchBoxes().filter(x=>!x.disabled&&!x.hidden&&!x.closest('.record').hidden&&accountBatchMatches(find(x.dataset.batch)))}
+function accountBatchSelectedIds(){return [...new Set(accountBatchVisibleBoxes().filter(x=>x.checked).map(x=>x.dataset.batch))]}
+function accountBatchHiddenCount(){return new Set(accountBatchBoxes().filter(x=>x.checked&&(x.hidden||x.closest('.record').hidden||!accountBatchMatches(find(x.dataset.batch)))).map(x=>x.dataset.batch)).size}
+function accountBatchSyncList(){
+ if(typeof renderList!=='function'||!$('#list')||typeof screen==='undefined'||screen!=='accounts')return;
+ // Do not redraw the center or checkboxes when a status/search result changes.
+ const wanted=new Set($$('[data-batch]').filter(x=>!x.closest('.record')?.hidden).map(x=>direct(x.dataset.batch)?.id).filter(Boolean));
+ const listed=new Set($$('#list [data-thread]').map(x=>x.dataset.thread));
+ if(wanted.size!==listed.size||[...wanted].some(x=>!listed.has(x)))renderList();
+}
 function batchControls(){
  return `<section class="record batchBox"><div class="row"><h3 class="fill">批量管理</h3>${btn('openPrefs','加载设置','cog','plain')}</div>
  ${resourceControls()}<div id="counts" class="flex"></div><div id="batchProgress"></div>
  <div class="flex bulkButtons">${btn('openEvery','全部打开','login','primary')}${btn('openPicks','打开选中',null,'border')}${btn('linkDirect','打开待手动接入的主聊天',null,'border')}${btn('retryBad','重试失败',null,'border')}${btn('closeEvery','关闭全部网页',null,'plain')}</div>
  <div class="flex" id="batchOps" hidden>${btn('pauseBatch','暂停',null,'pale')}${btn('cancelBatch','取消后续加载',null,'border')}</div>
  <small>只在打开 MuseHub 后加载。主聊天需在官网手动选择并接入；群聊保留原自动接入规则。</small></section>
- <label class="member pickAll"><input id="pickAll" type="checkbox">全选账号</label>`
+ <label class="member pickAll"><input id="pickAll" type="checkbox">全选当前结果</label><small id="accountBatchScope" class="hint" role="status" aria-live="polite"></small>`
 }
 function bindBatchControls(){
  bindResources();
  act('openPrefs',()=>navigate('settings'));
  act('openEvery',()=>startBatch(allDirect(),{auto:false,name:'全部打开'}));
- act('openPicks',()=>startBatch(batchTargets($$('[data-batch]:checked').map(x=>x.dataset.batch)),{auto:false,name:'打开选中'}));
+ act('openPicks',()=>startBatch(batchTargets(accountBatchSelectedIds()),{auto:false,name:'打开选中'}));
  act('linkDirect',()=>startBatch(allDirect().filter(t=>!linked.has(t.k)),{name:'打开主聊天（手动接入）',auto:false}));
  act('retryBad',retryFailures);act('closeEvery',()=>releaseAll());
  act('pauseBatch',pauseBatch);act('cancelBatch',cancelBatch);
- $('#pickAll').onchange=e=>{if(typeof privateSessionBusy==='function'&&privateSessionBusy()){updateBatchUI();return;}$$('[data-batch]').forEach(x=>x.checked=e.target.checked&&!x.disabled&&!x.closest('.record').hidden);updateBatchUI()};
+ $('#pickAll').onchange=e=>{if(typeof privateSessionBusy==='function'&&privateSessionBusy()){updateBatchUI();return;}accountBatchVisibleBoxes().forEach(x=>x.checked=e.target.checked);updateBatchUI()};
  $$('[data-batch]').forEach(x=>x.onchange=updateBatchUI);
  updateBatchUI()
 }
@@ -47,7 +71,7 @@ function updateBatchUI(){
  const quick=$('#quickBatch');
  if(quick){
    quick.innerHTML=`<span class="row"><b class="fill">${batch?esc(progressLabel(batch)):'账号概览'}</b>${icon('right')}</span><small>${stats.total} 个账号 · 私聊已接入 ${stats.linked}${stats.verify?' · '+stats.verify+' 待登录':''}${stats.fail?' · '+stats.fail+' 异常':''}</small>`;
-   quick.onclick=()=>{document.body.classList.remove('drawer');navigate('accounts')}
+   quick.onclick=()=>{if(typeof studioDrawerClose==='function')studioDrawerClose(false);else document.body.classList.remove('drawer');navigate('accounts')}
  }
  for(const el of $$('[data-state]'))el.innerHTML=stateBadge(el.dataset.state);
  if(!$('#counts'))return;
@@ -58,14 +82,18 @@ function updateBatchUI(){
    if(privateBusy&&!el.disabled){el.dataset.privateBusyDisabled='1';el.disabled=true;}
    else if(!privateBusy&&el.dataset.privateBusyDisabled==='1'){delete el.dataset.privateBusyDisabled;el.disabled=false;}
  }
- const picks=$$('[data-batch]:checked').length;
- $('#pickAll').disabled=!!privateBusy;$('#pickAll').checked=picks>0&&picks===$$('[data-batch]:enabled').length;$('#pickAll').indeterminate=picks>0&&picks<$$('[data-batch]:enabled').length;
+ const picks=accountBatchSelectedIds().length,visible=new Set(accountBatchVisibleBoxes().map(x=>x.dataset.batch)).size,hidden=accountBatchHiddenCount();
+ $('#pickAll').disabled=!!privateBusy||!visible;$('#pickAll').checked=visible>0&&picks===visible;$('#pickAll').indeterminate=picks>0&&picks<visible;
+ const selection=$('#accountBatchScope');
+ if(selection)selection.textContent='当前结果 '+visible+' 个可操作账号，已选 '+picks+' 个'+(hidden?'；另有 '+hidden+' 个已选账号被筛选隐藏，本次不处理。':'。');
  $('#openPicks').textContent='打开选中'+(picks?' ('+picks+')':'');
  for(const k of ['openEvery','openPicks','linkDirect','retryBad','closeEvery'])$('#'+k).disabled=!!privateBusy||!!batch||closingPages;
  for(const id of ['scopeFilter','freeIdle','resource33']){const el=$('#'+id);if(el)el.disabled=!!privateBusy;}
  $('#retryBad').disabled||=!failedPages().length;$('#openPicks').disabled||=!picks;$('#closeEvery').disabled||=!opens.size;
  $('#batchOps').hidden=!batch;$('#pauseBatch').textContent=batch?.paused?'继续':'暂停';
  $('#pauseBatch').disabled=$('#cancelBatch').disabled=!!privateBusy||!!batch?.cancelled;
+ accountBatchSyncList();
+ if(typeof quota342QueueDisplay==='function')quota342QueueDisplay();
  for(const el of $$('[data-login]')){
    el.disabled=!!privateBusy;el.textContent=directState(el.dataset.login)==='待登录或验证'?'去登录':opens.has(el.dataset.login)?'查看网页':'打开网页'
  }

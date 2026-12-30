@@ -345,13 +345,17 @@ async function quota342ReadButton(a){
 }
 function quota342QueueDisplay(){
  const start=$('#quota342Selected'),stop=$('#quota342Stop');
- if(start)start.disabled=!!(typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota343Running;
+ if(start){
+  const n=typeof accountBatchSelectedIds==='function'?accountBatchSelectedIds().length:0;
+  start.textContent='刷新选中额度'+(n?' ('+n+')':'');
+  start.disabled=!!(typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota343Running||!n;
+ }
  if(stop)stop.hidden=!quota342QueueRunning&&!quota343Running&&!quota343Queued.size;
  quota3411ChatQueryDisplay();
 }
 async function quota342RefreshSelected(){
  if((typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota342Pending||jobs.size||batch||closingPages)return notice('请等待当前会话创建或操作结束。');
- const ids=$$('[data-batch]:checked').filter(x=>!x.disabled&&!x.closest('.record')?.hidden).map(x=>x.dataset.batch);
+ const ids=typeof accountBatchSelectedIds==='function'?accountBatchSelectedIds():[];
  const accounts=[...new Set(ids)].map(find).filter(a=>a&&!a.provider);
  if(!accounts.length)return notice('请先选择要读取额度的账号。');
  quota342QueueRunning=true;quota342QueueCancelled=false;quota342QueueDisplay();
@@ -592,7 +596,7 @@ function accountState(id){
 }
 function manageAccount(a){
  if(a.provider)return providerPanel(a);
- document.body.classList.remove('drawer');
+ if(typeof studioDrawerClose==='function')studioDrawerClose(false);else document.body.classList.remove('drawer');
  let all=[...slots.entries()].filter(([k,s])=>s.account===a.id&&opens.has(k));
  panel(a.name,`<div class="record"><div class="row">${face(a)}<b>${esc(a.name)}</b><span data-state="${a.id}">${stateBadge(a.id)}</span></div>
   <p>${esc(a.group)} · ${esc(a.role)}</p><p>${esc(a.note||'暂无备注')}</p></div>

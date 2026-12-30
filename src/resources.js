@@ -2,12 +2,10 @@ function resourceControls(){
  return '<div class="flex toolsRow"><select aria-label="账号状态筛选" id="scopeFilter"><option value="all">全部账号</option><option value="ready">私聊已接入</option><option value="needs">需要处理</option><option value="idle">未打开或休眠</option></select><button id="freeIdle" class="border">释放空闲网页</button>'+ (typeof resource33Panel==='function'?'<button id="resource33" class="border">资源诊断</button>':'') +'<small id="footprint"></small></div>'
 }
 function filterResources(){
- const f=$('#scopeFilter');if(!f||typeof privateSessionBusy==='function'&&privateSessionBusy())return;
+ if(!$('#scopeFilter'))return;
  for(const row of $$('[data-batch]')){
-  const s=directState(row.dataset.batch),idle=['已休眠','未打开'].includes(s);
-  const show=f.value==='all'||(f.value==='ready'?s==='已接入':f.value==='idle'?idle:!idle&&!['连接中','加载中','排队中','已接入'].includes(s));
-  row.closest('.record').hidden=!show;
-  if(!show)row.checked=false
+  const card=row.closest('.record');
+  if(card)card.hidden=!accountBatchMatches(find(row.dataset.batch));
  }
 }
 async function measure(){

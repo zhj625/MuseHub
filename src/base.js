@@ -32,6 +32,7 @@ async function launch(){
     if(mode==='--product33')return await product33Checks();
     if(mode==='--ui340')return await ui340Checks();
     if(mode==='--ui341')return await ui341Checks();
+    if(mode==='--ui3416')return await ui3416Checks();
     if(mode==='--quota341')return await quota341UiChecks();
     if(mode==='--quota342')return await quota342UiChecks();
     if(mode==='--quota343')return await quota343UiChecks();

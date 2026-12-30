@@ -45,6 +45,85 @@ function stateOf(c){
   const k=studioPrivateChatSlot(c);
   return linked.has(k)?'已接入':slots.get(k)?.status||'未接入';
 }
+// The narrow rail is a navigation surface, not an interactive overlay over chat.
+// Keep a single owner for inert/focus, including legacy callers removing drawer.
+let studioDrawerActive=false,studioDrawerInstalled=false,studioDrawerObserver=null,studioDrawerPreviousInert=false;
+function studioDrawerNarrow(){return typeof innerWidth==='number'&&innerWidth<=825}
+function studioDrawerShown(){return studioDrawerActive&&!!document.body?.classList.contains('drawer')}
+function studioDrawerInside(el){return !!el?.closest?.('#nav,#left')}
+function studioDrawerVisible(el){return !!el&&el.isConnected&&!el.disabled&&el.getClientRects?.().length>0&&getComputedStyle(el).visibility!=='hidden'}
+function studioDrawerControls(){
+ return [...document.querySelectorAll('#nav button,#nav [href],#left button,#left input,#left select,#left textarea,#left [href],#left [tabindex]')].filter(el=>el.tabIndex>=0&&studioDrawerVisible(el)&&!el.closest('[inert]'));
+}
+function studioDrawerFocusFirst(){
+ const close=$('#studioDrawerClose'),target=studioDrawerVisible(close)?close:studioDrawerControls()[0];
+ if(target)target.focus({preventScroll:true});
+}
+function studioDrawerReturnFocus(){
+ if($('#popup')?.open)return;
+ const a=document.activeElement;
+ if(!studioDrawerNarrow()&&studioDrawerInside(a)&&studioDrawerVisible(a))return;
+ const target=studioDrawerNarrow()?$('#back'):$('[data-nav].on');
+ if(studioDrawerVisible(target))target.focus({preventScroll:true});
+}
+function studioDrawerClose(restore=true){
+ if(typeof document==='undefined'||!document.body?.classList)return false;
+ const was=studioDrawerActive||!!document.body.classList.contains?.('drawer');
+ document.body.classList.remove('drawer');
+ if(!was)return false;
+ const main=$('#main'),owned=studioDrawerActive;studioDrawerActive=false;
+ if(main&&owned)main.inert=studioDrawerPreviousInert;
+ $('#back')?.setAttribute?.('aria-expanded','false');
+ // Navigation may replace the old header in the same task. Wait only for
+ // focus restoration, never for an application action or view change.
+ if(restore)studioDrawerReturnFocus();
+ else Promise.resolve().then(()=>{
+   if(studioDrawerActive||$('#popup')?.open)return;
+   const a=document.activeElement;
+   if(!a||a===document.body||!studioDrawerVisible(a)||studioDrawerInside(a))studioDrawerReturnFocus();
+ });
+ return true;
+}
+function studioDrawerOpen(){
+ if(!studioDrawerNarrow())return studioDrawerClose(false);
+ studioDrawerInstall();
+ const main=$('#main');
+ if(!main||!$('#left')||typeof document.body?.classList?.add!=='function')return;
+ if(!studioDrawerActive)studioDrawerPreviousInert=!!main.inert;
+ studioDrawerActive=true;document.body.classList.add('drawer');
+ $('#back')?.setAttribute('aria-expanded','true');
+ // Move focus first, then make the covered conversation inert.
+ studioDrawerFocusFirst();main.inert=true;
+}
+function studioDrawerToggle(){if(studioDrawerShown())studioDrawerClose();else studioDrawerOpen()}
+function studioDrawerInstall(){
+ if(studioDrawerInstalled||typeof document==='undefined'||typeof document.addEventListener!=='function'||typeof document.createElement!=='function'||typeof window==='undefined'||typeof window.addEventListener!=='function')return;
+ studioDrawerInstalled=true;
+ const shade=document.createElement('div');shade.id='studioDrawerShade';shade.setAttribute('aria-hidden','true');
+ shade.addEventListener('click',()=>studioDrawerClose());document.body.appendChild(shade);
+ document.addEventListener('keydown',e=>{
+   if(!studioDrawerShown()||$('#popup')?.open||e.defaultPrevented||e.isComposing||e.keyCode===229)return;
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();studioDrawerClose();return;}
+   if(e.key!=='Tab')return;
+   const nodes=studioDrawerControls();e.preventDefault();
+   if(!nodes.length)return;
+   const i=nodes.indexOf(document.activeElement);
+   const next=i<0?(e.shiftKey?nodes.length-1:0):(i+(e.shiftKey?-1:1)+nodes.length)%nodes.length;
+   nodes[next].focus();
+ },true);
+ document.addEventListener('focusin',e=>{
+   if(studioDrawerShown()&&!$('#popup')?.open&&!studioDrawerInside(e.target))studioDrawerFocusFirst();
+ },true);
+ window.addEventListener('resize',()=>{if(!studioDrawerNarrow()&&studioDrawerActive)studioDrawerClose();});
+ if(typeof MutationObserver==='function'){
+   studioDrawerObserver=new MutationObserver(()=>{
+     // File/settings/host-dock paths from earlier versions still remove the
+     // legacy body class directly. Release the inert surface in those paths.
+     if(studioDrawerActive&&!document.body.classList.contains('drawer'))studioDrawerClose(false);
+   });
+   studioDrawerObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
+ }
+}
 let studioNavElement=null,studioNavMarkup=null;
 function renderNav(){
   const focused=document.activeElement?.dataset?.nav;
@@ -54,7 +133,7 @@ function renderNav(){
   if(rail===studioNavElement&&html===studioNavMarkup&&rail.firstElementChild)return;
   rail.innerHTML=html;studioNavElement=rail;studioNavMarkup=html;
   $$('[data-nav]').forEach(b=>{
-    b.onclick=()=>{navigate(b.dataset.nav);if(innerWidth<=825)document.body.classList.add('drawer')};
+    b.onclick=()=>{navigate(b.dataset.nav);if(studioDrawerNarrow())studioDrawerOpen()};
     if(focused&&b.dataset.nav===focused)b.focus({preventScroll:true});
   });
 }
@@ -62,10 +141,11 @@ function navigate(to){
   studioLeavePrivateCreation(activeId,to);
   const switched=screen!==to,fromTab=switched?studioSelectionSnapshot($('#nav'),$('[data-nav].on')):null;
   screen=to;filter='';renderNav();
-  $('#listHead').innerHTML=`<div class="row"><h1 class="fill">${areaNames[to]||tabs[to][0]}</h1><button id="add" class="primary" title="${['people','accounts'].includes(to)?'添加账号':to==='files'?'添加资料':to==='settings'?'使用说明':'新建群聊'}">${icon(to==='settings'?'help':'plus')}</button></div>
+  $('#listHead').innerHTML=`<div class="row"><h1 class="fill">${areaNames[to]||tabs[to][0]}</h1><button id="add" class="primary" title="${['people','accounts'].includes(to)?'添加账号':to==='files'?'添加资料':to==='settings'?'使用说明':'新建群聊'}">${icon(to==='settings'?'help':'plus')}</button>${btn('studioDrawerClose','关闭导航与会话列表','close')}</div>
    ${to==='settings'?'':`<div class="search">${icon('search')}<input id="query" placeholder="${to==='inbox'?'搜索会话与消息':'搜索'}"></div>`}`;
   if(to==='inbox')$('#listHead').insertAdjacentHTML('beforeend','<button id="quickBatch" title="账号管理与批量加载"></button>');
-  if($('#query'))$('#query').oninput=e=>{filter=e.target.value.trim().toLowerCase();renderList()};
+  if($('#query'))$('#query').oninput=e=>{filter=e.target.value.trim().toLowerCase();renderList();if(screen==='accounts')updateBatchUI()};
+  act('studioDrawerClose',()=>studioDrawerClose());
   act('add',()=>['accounts','people'].includes(to)?editAccount():to==='files'?editMaterial():to==='settings'?guide():groupEditor());
   $('#bottom').innerHTML=to==='inbox'?btn('board','任务看板','stack','pale')+(typeof project32Center==='function'?btn('project32Center','项目空间','folder','plain'):'')+(typeof artifact32Center==='function'?btn('artifact32Center','成果','book','plain'):'')+btn('archive','旧版讨论记录','clock','plain'):'';
   if(to==='accounts'||to==='people')$('#bottom').innerHTML=btn('removed','已删除账号（'+db.removed.length+'）','trash','plain');
@@ -79,10 +159,10 @@ function navigate(to){
   if(switched){studioMotionReveal(true);studioSlideSelection($('#nav'),$('[data-nav].on'),fromTab)}
 }
 function showHeader(title,sub='',actions='',avatar=''){
- return `<header>${btn('back','会话列表','menu')}${avatar}<div class="title"><h2 class="cut">${esc(title)}</h2><small id="sub">${esc(sub)}</small></div>${actions}</header>`
+ return `<header>${btn('back','会话列表','menu').replace('id="back"','id="back" aria-controls="left" aria-expanded="'+(studioDrawerActive?'true':'false')+'"')}${avatar}<div class="title"><h2 class="cut">${esc(title)}</h2><small id="sub">${esc(sub)}</small></div>${actions}</header>`
 }
 function panel(title,html,tools=''){
- $('#main').innerHTML=showHeader(title,'MuseHub',tools)+`<section class="cnt">${html}</section>`;act('back',()=>document.body.classList.toggle('drawer'))
+ $('#main').innerHTML=showHeader(title,'MuseHub',tools)+`<section class="cnt">${html}</section>`;act('back',studioDrawerToggle)
 }
 function renderList(){
   const list=$('#list');if(!list)return;
@@ -93,7 +173,7 @@ function renderList(){
   let rows=db.chats.filter(c=>!(pending&&c.id===pending.id&&!pending.persisted)&&(screen==='groups'?c.group:screen==='inbox'?!c.hidden:!c.group&&!studioPrivateChild(c)));
   if(screen==='inbox')rows.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.when-a.when);
   const match=s=>String(s||'').toLowerCase().includes(filter);
-  list.innerHTML=rows.filter(c=>match(nameOf(c))||(screen==='inbox'&&studioPrivateAccount(c)&&match(studioPrivateKind(c)))||(!c.group&&match([find(c.ids[0]).group,find(c.ids[0]).role,find(c.ids[0]).note].join(' ')))||screen==='inbox'&&c.msgs.some(p=>match(p.text))).map(c=>{
+  list.innerHTML=rows.filter(c=>screen==='accounts'&&typeof accountBatchMatches==='function'?accountBatchMatches(find(c.ids[0])):match(nameOf(c))||(screen==='inbox'&&studioPrivateAccount(c)&&match(studioPrivateKind(c)))||(!c.group&&match([find(c.ids[0]).group,find(c.ids[0]).role,find(c.ids[0]).note].join(' ')))||screen==='inbox'&&c.msgs.some(p=>match(p.text))).map(c=>{
     const a=c.group?null:find(c.ids[0]),p=c.msgs.at(-1);
     const preview=screen==='people'||screen==='accounts'?`${a.group} · ${a.role}`:c.draft?'[草稿] '+c.draft:p?(p.author==='me'?'我：':p.author==='sys'?'':p.name+'：')+p.text:stateOf(c);
     const privateRow=screen==='inbox'&&studioPrivateAccount(c),kind=privateRow?studioPrivateKind(c):'';
@@ -117,7 +197,7 @@ function enter(c,hit){
   if(!c)return;
   studioLeavePrivateCreation(c.id);
   const switched=screen==='inbox'&&activeId!==c.id,fromThread=switched?studioSelectionSnapshot($('#list'),$('#list .item.active')):null;
-  if(docked)call('hide');document.body.classList.remove('drawer');
+  if(docked)call('hide');studioDrawerClose(false);
   c.hidden=false;activeId=db.last=c.id;c.unread=0;navigate('inbox');saveSoon();
   if(switched){studioMotionReveal(false);studioSlideSelection($('#list'),$('#list .item.active'),fromThread)}
   if(hit){const b=$('[data-msg="'+hit+'"]');if(b){b.scrollIntoView({block:'center'});b.classList.add('mark')}}
@@ -461,7 +541,7 @@ function showChat(){
    ${typeof project32Scope==='function'?'<section class="studio-side-section"><div class="studio-section-title">'+icon('book')+'本轮项目资料</div><div id="studioScopeLabel" role="status"></div><p class="hint">资料仅限本轮审批的实际收件人，发送前确认完整内容。</p>'+btn('studioScopeSide','查看与选择资料','folder','plain')+'</section>':''}
    <section class="studio-side-section"><div class="studio-section-title">${icon('users')}${c.group?'群聊成员':'私聊联系人'}</div><div class="studio-kicker">${c.group?c.ids.length+' 位 AI 成员 · '+esc(kinds[c.kind]):'一对一对话'}</div><p class="hint">参与会话不等于实际接收资料。</p>${c.group?btn('studioMembersSide','查看成员与角色','users','plain'):''}</section>
   </aside></div>`;
-  act('back',()=>document.body.classList.toggle('drawer'));act('connect',()=>privateAccount&&studioPrivatePending()?notice('请先完成或取消当前新建会话操作。'):lockedGroup(c)?groupEditor(c):connect(c));act('more',()=>chatOptions(c));
+  act('back',studioDrawerToggle);act('connect',()=>privateAccount&&studioPrivatePending()?notice('请先完成或取消当前新建会话操作。'):lockedGroup(c)?groupEditor(c):connect(c));act('more',()=>chatOptions(c));
   if(privateAccount){
     $('#main header')?.classList.add('studio-private-header');
     const manual=$('#connect');
@@ -524,7 +604,7 @@ async function home(){
  await loadProviders();appearance();activeId=firstVisible();
  if(current())current().unread=0;
  await write();navigate('inbox');studioInstallGestures();studioInstallAnchors();
- $('#main').addEventListener('pointerdown',e=>{if(!e.target.closest('#back'))document.body.classList.remove('drawer')});
+ studioDrawerInstall();
  window.addEventListener('resize',()=>{studioDraftSize($('#draft'));studioPlacePopup()});
   if(typeof matchMedia==='function')matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',studioReduceActiveMotion);
   window.addEventListener('unhandledrejection',e=>error(e.reason?.message||'操作未完成'));
