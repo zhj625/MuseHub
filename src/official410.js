@@ -3,6 +3,202 @@
 // inspect or mirror the website DOM. Legacy local records remain accessible.
 let official410Account='',official410Requested='',official410Visible='',official410Epoch=0,official410Frame=0,official410Observer=null,official410Installed=false,official410Failed='',official410LastRect='',official410LegacyOverlay=false,official410QueryPending=false;
 const official410Choices=()=>db.accounts.filter(a=>a?.id&&!a.provider);
+// Official private quota has an independent, read-only account queue. It
+// never opens or attaches a local conversation and does not inspect the visible
+// website. Each successful result is accepted only for its exact account.
+const official411Status=new Map(),official411Queue=new Map(),official411Seen=new Map(),official411LoginRetry=new Map(),official411Budgeted=new Set(),official411Attempted=new Set(),official411Deferred=new Map();
+let official411Timer=0,official411Running=false,official411AutoStarted=0;
+const official411AutoEnabled=()=>!mode||mode==='--official411';
+const official411Labels={queued:'等待读取额度',loading:'额度读取中…',ok:'已更新',auth:'需登录或验证',waiting:'官网尚未准备好',busy:'等待当前操作',throttled:'稍后可刷新',limit:'本次读取已达上限','verification-required':'需先核对官网用量',timeout:'额度读取超时',blocked:'官网读取受限',unrecognized:'额度未识别',failed:'额度读取未成功','save-failed':'额度保存失败',cancelled:'额度读取已停止'};
+function official411State(a){const s=official411Status.get(a.id);return s?.a===a?s:null}
+function official411Set(a,status,attempted=null){
+ if(find(a.id)!==a)return;
+ official411Status.set(a.id,{a,status,at:Date.now(),attempted});
+ for(const el of document.querySelectorAll('.official411-quota[data-quota341-key]'))if(el.dataset.quota341Key===a.id)el.outerHTML=official411Compact(a);
+ const info=$('#official411QuotaLive');if(info?.dataset?.account===a.id)info.textContent=official411Labels[status]||'额度读取未确认';
+}
+function official411TokenText(text){
+ // Keep the official amount and unit; only remove duplicated remaining label.
+ const raw=String(text||'').replace(/^剩余\s*/,'').replace(/^remaining\s*/i,'').trim();
+ const match=raw.match(/^([0-9,]{1,24})\s*(?:tokens?|词元|令牌)$/i);
+ if(!match)return raw;
+ // Compact only mathematically exact integers; no rounding or invented value.
+ try{
+  const n=BigInt(match[1].replaceAll(',',''));
+  for(const [base,unit] of [[100000000n,'亿'],[10000n,'万']]){
+   if(n>=base&&n%(base/100n)===0n){
+    const whole=n/base,decimal=(n%base)/(base/100n);
+    return whole.toString()+(decimal?'.'+decimal.toString().padStart(2,'0').replace(/0+$/,''):'')+unit+' Token'
+   }
+  }
+ }catch{}
+ return raw;
+}
+function official411Compact(a){
+ const q=quota342View(a),v=quota3412ChatView(a,q,null),w=v.weekly,x=v.extra,s=official411State(a),r=q.record;
+ if(r&&q.state!=='stale')quota341WakeAt(q.expiry??quota341Expiry(r));
+ let weekly='',extra='';
+ const fresh=r&&q.state!=='stale',period=w.period==='week'?'周额度':'额度';
+ if(fresh){
+  if(w.remainingPct!=null)weekly=(w.period==='week'?'周剩余 ':'剩余 ')+w.remainingPct+'%';
+  else if(w.usedPct!=null)weekly=(w.period==='week'?'周已用 ':'已用 ')+w.usedPct+'%';
+  else if(w.value)weekly=period+' '+w.value;
+ }else if(q.state==='stale')weekly=period+'待更新';
+ if(x.state==='known'){
+  if(x.tokenText)extra='额外 '+official411TokenText(x.tokenText);
+  else if(x.remainingPct!=null)extra='额外剩余 '+x.remainingPct+'%';
+  else if(x.usedPct!=null)extra='额外已用 '+x.usedPct+'%';
+ }else if(x.state==='stale')extra='额外待更新';
+ // Unknown is explicit, not zero. Keep independent extra unknown visible when
+ // the weekly portion exists, but do not clutter empty accounts with two cards.
+ if(weekly&&!extra)extra='额外未知';
+ let reset='';
+ if(fresh&&r.source!=='manual'&&w.period==='week'){
+  if(r.resetAt)reset='周重置 '+quota341ShortTime(r.resetAt);
+  else if(r.resetDateLabel)reset='周重置 '+r.resetDateLabel;
+ }
+ let status='';
+ if(s?.status&&s.status!=='ok')status=official411Labels[s.status]||'额度读取未确认';
+ if(!weekly&&!extra&&!status)status='额度未知';
+ const at=Math.max(r?.at||0,x.at||0);
+ if(at){const source=r?.source==='manual'?'手记 ':'记录 ';status=(status?status+' · ':'')+source+quota341ShortTime(at)}
+ const detail=[q.detail,w.resetText,x.expiryText,s?.status?official411Labels[s.status]:''].filter(Boolean).join('；');
+ return '<span class="quota341 official411-quota" data-quota341-variant="official-compact" data-quota341-key="'+esc(a.id)+'" data-quota-state="'+esc(q.state)+'" data-official-quota-state="'+esc(s?.status||q.state)+'" title="'+esc(detail)+'">'+
+  (weekly?'<span class="official411-metric" data-official-quota-part="weekly">'+esc(weekly)+'</span>':'')+
+  (extra?'<span class="official411-metric" data-official-quota-part="extra">'+esc(extra)+'</span>':'')+
+  (reset?'<span class="official411-status" data-official-quota-part="reset">'+esc(reset)+'</span>':'')+
+  (status?'<span class="official411-status" data-official-quota-part="status">'+esc(status)+'</span>':'')+'</span>';
+}
+function official411Detail(a){
+ const q=quota342View(a);if(q.record&&q.state!=='stale')quota341WakeAt(q.expiry??quota341Expiry(q.record));
+ return quota341ChatDetail(a,q,null).replace('data-quota341-variant="chat-detail"','data-quota341-variant="official-detail"');
+}
+function official411Schedule(delay=750){
+ if(official411Timer)return;
+ official411Timer=setTimeout(()=>{official411Timer=0;official411Pump().catch(()=>{})},delay);
+}
+function official411Busy(a,own=false){
+ return !!((typeof privateSessionBusy==='function'&&privateSessionBusy())||(!own&&quota342Pending)||quota342QueueRunning||quota343Running||quota343Queued.size||
+  jobs.size||(typeof preparing!=='undefined'&&preparing.size)||(typeof checking!=='undefined'&&checking.size)||batch||closingPages||docked||$('#popup')?.open||document.hidden||
+  (typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,null))||
+  [...slots.values()].some(s=>s.binding||s.loading));
+}
+function official411Enqueue(a,manual=false){
+ if(!a||a.provider||find(a.id)!==a||(!manual&&!official411AutoEnabled()))return false;
+ if(!manual&&(official411Seen.get(a.id)===a||official411Attempted.has(a.id)))return false;
+ if(manual)official411Deferred.delete(a.id);
+ const current=official411Queue.get(a.id);
+ // The same account cannot be read twice concurrently; manual can promote
+ // a waiting entry, but will not replay a request in flight.
+ if(official411State(a)?.status==='loading')return false;
+ official411Seen.set(a.id,a);
+ const priority=a.id===official410Account?2:quota342Record(a)?1:0;
+ official411Queue.set(a.id,{a,manual:manual||!!current?.manual,priority,retries:current?.retries||0,notBefore:Math.max(Date.now(),(quota342RefreshLast.get(a.id)||0)+30000)});
+ official411Set(a,'queued');official411Schedule();return true
+}
+function official411QueueAll(){
+ if(!official411AutoEnabled())return;
+ for(const a of official410Choices()){
+  if(official411Seen.get(a.id)===a)continue;
+  // A fresh verified snapshot is already a truthful cached result; do not
+  // immediately consume another request just because the app reopened.
+  const q=quota342View(a);
+  if(q.record&&q.record.source!=='manual'&&q.state!=='stale'){official411Seen.set(a.id,a);continue}
+  official411Enqueue(a)
+ }
+ if(official411Queue.size)official411Schedule()
+}
+function official411ResumeDeferred(id=''){
+ if(!official411AutoEnabled()||screen!=='official')return;
+ for(const [key,e] of official411Deferred){
+  if(id&&key!==id)continue;
+  if(find(key)!==e.a||e.a.provider||official411Attempted.has(key)){official411Deferred.delete(key);continue}
+  if((e.resumes||0)>=2||official411Queue.has(key)||official411State(e.a)?.status==='loading')continue;
+  official411Deferred.delete(key);
+  official411Queue.set(key,{...e,resumes:(e.resumes||0)+1,notBefore:Date.now()+1250});
+ }
+ if(official411Queue.size)official411Schedule(1250)
+}
+function official411Ready(id){
+ const a=find(id),s=a&&official411State(a);
+ if(s?.status==='busy'&&s.attempted===false){official411ResumeDeferred(id);return}
+ // Only one additional login-triggered opportunity for a not-ready account;
+ // no repeat on ordinary page navigation or after a read with unknown outcome.
+ if(!official411AutoEnabled()||!a||a.provider||!s||!['auth','waiting'].includes(s.status)||s.attempted!==false||official411LoginRetry.get(id)===a)return;
+ official411LoginRetry.set(id,a);official411Seen.delete(id);official411Enqueue(a)
+}
+async function official411Pump(){
+ if(official411Running)return;
+ const eligible=[];
+ for(const [id,e] of official411Queue){
+  if(find(id)!==e.a||e.a.provider){official411Queue.delete(id);continue}
+  if(!e.manual&&official411Attempted.has(id)){official411Queue.delete(id);const q=quota342View(e.a);official411Set(e.a,q.record&&q.state!=='stale'?'ok':'unrecognized',true);continue}
+  if(screen==='official'||e.manual&&screen==='accounts')eligible.push(e)
+ }
+ if(!eligible.length)return;
+ eligible.sort((a,b)=>Number(b.manual)-Number(a.manual)||b.priority-a.priority||a.notBefore-b.notBefore);
+ const e=eligible.find(x=>x.notBefore<=Date.now());
+ if(!e||official411Busy(e.a)){official411Schedule(1500);return}
+ const a=e.a;official411Queue.delete(a.id);
+ if(!e.manual&&!official411Budgeted.has(a.id)){
+  if(official411AutoStarted>=32){official411Set(a,'cancelled',false);if(official411Queue.size)official411Schedule();return}
+  official411Budgeted.add(a.id);official411AutoStarted++;
+ }
+ const route=screen,selected=official410Account;
+ official411Running=true;quota342Pending=true;official411Set(a,'loading');
+ let r,status='failed',usageFallback=false;
+ try{
+  try{r=await call('directQuotaRead',{id:a.id,...(e.manual?{manual:true,priorOfficial:!!quota342RecordValue(a,a.quota342,'official-page')}:{})})}catch{r=null}
+  // On a new install, only an explicit query may use the existing
+  // independent Usage reader when native directs us to verification. This
+  // is a no-slot read; it does not create or attach a conversation.
+  if(e.manual&&r?.account===a.id&&r?.slot==='refresh'&&r.status==='limit'&&r.reason==='verification-required'&&r.attempted===false&&
+     find(a.id)===a&&screen===route&&official410Account===selected&&!official411Busy(a,true)){
+   usageFallback=true;
+   try{r=await call('quota342Refresh',{id:a.id})}catch{r=null}
+  }
+  // Uncertain request receipt counts towards cooldown and is not replayed.
+  if(!r||r.attempted!==false){
+   quota342RefreshLast.set(a.id,Date.now());
+   // A real or uncertain automatic direct read must not later be repeated by
+   // the independent legacy automatic reader. Explicit manual refresh remains.
+   if(!e.manual){official411Attempted.add(a.id);quota343Seen.add(a.id)}
+  }
+  if(r?.account!==a.id||r?.slot!=='refresh')return;
+  if(find(a.id)!==a||a.provider||screen!==route||official410Account!==selected||official411Busy(a,true)){
+   status='cancelled';
+   if(r.attempted===false&&!e.manual&&find(a.id)===a&&!a.provider&&e.retries<2){
+    official411Queue.set(a.id,{...e,retries:e.retries+1,notBefore:Date.now()+2500});status='queued';
+   }
+   if(Number.isSafeInteger(r.ordinal)&&r.ordinal>0)await call('quota343Commit',{id:a.id,ordinal:r.ordinal,status:'rejected'}).catch(()=>{});
+   return;
+  }
+  if(r.status==='ok'&&(usageFallback?(r.source==null||r.source==='official-page')&&r.attempted!==false:r.attempted===true&&r.source==='official-subscription')){
+   const now=Date.now(),next={source:usageFallback?'official-page':r.source,account:r.account,kind:r.kind,value:r.value,period:r.period,at:r.at,resetAt:r.resetAt??null,extraTokens:r.extraTokens??null,...quota3412Fields(r)};
+   const value=quota342RecordValue(a,next,usageFallback?'official-page':'official-subscription',now),old=quota342Record(a,now);
+   if(value&&value.at>=now-60000&&(!old||value.at>=old.at)){
+    status=await quota342Save(a,next)?'ok':'save-failed';if(status==='ok')quota342Failures.delete(a.id)
+   }else if(value&&old&&old.at>value.at){status='cancelled'} // Never overwrite or acknowledge a newer snapshot.
+  }else if(r.status==='limit'&&r.reason==='verification-required')status='verification-required';
+  else if(r.status!=='ok'&&Object.hasOwn(official411Labels,r.status))status=r.status;
+  // A native refusal that definitely made no request may be deferred a
+  // bounded number of times; actual/uncertain reads never auto-repeat.
+  if(r.attempted===false&&status==='busy'&&!e.manual&&(e.resumes||0)<2){
+   // Wait for explicit desk/rail focus or a native readiness signal. Do not
+   // poll the website merely because a preflight refused while user-active.
+   official411Deferred.set(a.id,e)
+  }
+  if(Number.isSafeInteger(r.ordinal)&&r.ordinal>0)await call('quota343Commit',{id:a.id,ordinal:r.ordinal,status:status==='ok'?'committed':status==='save-failed'?'save-failed':'rejected'}).catch(()=>{});
+ }finally{
+  quota342Pending=false;official411Running=false;
+  if(find(a.id)===a){official411Set(a,status,r?.attempted===false?false:true);quota342UpdateVisible(a)}
+  if(official411Queue.size)official411Schedule(1000)
+ }
+}
+function official411Manual(a){
+ if(!official411Enqueue(a,true))return notice('正在读取该账号额度，请稍候。');
+ notice('已安排查询此账号额度。')
+}
 function official410Remember(id){
  official410Account=id;
  // This is a presentation preference only; it is not a conversation binding.
@@ -77,7 +273,9 @@ function official410Install(){
  if(official410Installed)return;official410Installed=true;
  const changed=()=>{if(official410Blocked())official410Suspend();else official410Schedule()};
  const resized=()=>{official410LastRect='';changed()};
- window.addEventListener('resize',resized);window.visualViewport?.addEventListener('resize',resized);document.addEventListener('visibilitychange',changed);
+ window.addEventListener('resize',resized);window.visualViewport?.addEventListener('resize',resized);document.addEventListener('visibilitychange',()=>{changed();if(!document.hidden)official411ResumeDeferred()});
+ window.addEventListener('focus',()=>official411ResumeDeferred());
+ document.addEventListener('pointerup',e=>{if(e.isTrusted&&e.target?.closest?.('#nav,#left'))official411ResumeDeferred()},true);
  // Modal and narrow-drawer paint must never sit behind an overlapping native
  // child window. Explicit pre-open hooks hide it; observer covers all callers
  // and resumes the existing view after dismissing an overlay.
@@ -91,13 +289,13 @@ function official410Select(id){
    official410Suspend();official410Remember(id);official410Failed='';
  }
  if(!official410Enabled()){navigate('official');return}
- studioDrawerClose(false);official410List();official410Footer();official410Mount()
+ studioDrawerClose(false);official410List();official410Footer();official410Mount();official411QueueAll();official411ResumeDeferred()
 }
 function official410List(){
  const list=$('#list');if(!list)return;
  const focused=document.activeElement?.dataset?.officialAccount;
  const rows=official410Choices().filter(a=>!filter||[a.name,a.group,a.role,a.note].some(s=>String(s||'').toLowerCase().includes(filter)));
- list.innerHTML=rows.map(a=>`<button type="button" class="official410-account item ${a.id===official410Account?'active':''}" data-official-account="${esc(a.id)}" aria-current="${a.id===official410Account?'page':'false'}" title="${esc(a.name)}">${face(a)}<span class="mid"><b class="cut">${esc(a.name)}</b>${typeof quota341Compact==='function'?quota341Compact(a):''}</span></button>`).join('')||'<div class="v4-session-empty">'+(filter?'暂无匹配账号':'还没有 Muse 账号')+'</div>';
+ list.innerHTML=rows.map(a=>`<button type="button" class="official410-account item ${a.id===official410Account?'active':''}" data-official-account="${esc(a.id)}" aria-current="${a.id===official410Account?'page':'false'}" title="${esc(a.name)}">${face(a)}<span class="mid"><b class="cut">${esc(a.name)}</b>${official411Compact(a)}</span></button>`).join('')||'<div class="v4-session-empty">'+(filter?'暂无匹配账号':'还没有 Muse 账号')+'</div>';
  $$('[data-official-account]').forEach(b=>{b.onclick=()=>official410Select(b.dataset.officialAccount);if(focused===b.dataset.officialAccount)b.focus({preventScroll:true})});
  // Removal or restoration may invalidate the selected account without a route
  // change. Switch only to a currently present account; never its legacy slot.
@@ -108,9 +306,9 @@ function official410List(){
 function official410Footer(){
  const bottom=$('#bottom');if(!bottom)return;
  bottom.innerHTML='<button type="button" class="plain official410-footer" id="official410Quota">'+icon('stack')+'<span>账号额度</span></button><button type="button" class="plain official410-footer" id="official410Manage">'+icon('cog')+'<span>账号管理</span></button>';
- const c=direct(official410Account);
- $('#official410Quota').disabled=!c;
- act('official410Quota',()=>{if(!direct(official410Account))return;official410Suspend();studioDrawerClose(false);official410QuotaOpen()});
+ const a=find(official410Account);
+ $('#official410Quota').disabled=!a||!!a.provider;
+ act('official410Quota',()=>{if(!find(official410Account))return;official410Suspend();studioDrawerClose(false);official410QuotaOpen()});
  act('official410Manage',()=>{studioDrawerClose(false);navigate('accounts')});
 }
 function official410Mount(){
@@ -131,33 +329,16 @@ function official410Navigate(){
  // Native directShow may hide an existing legacy pane but refuses when a
  // manual binding operation is pending. Do not bypass that native guard.
  official410LegacyOverlay=false;
- official410Remember(official410Choose());official410List();official410Footer();official410Mount()
+ official410Remember(official410Choose());official410List();official410Footer();official410Mount();official411QueueAll();official411ResumeDeferred()
 }
-// Reuse verified account-specific quota reader only for an existing relay slot.
- // The official browser is not opened, attached, inspected or queried by this.
- function official410QuotaOpen(){
-  const a=find(official410Account),c=a&&direct(a.id);if(!c||a.provider)return;
-  const entry=quota3411ChatEntries(c,[a.id])[0],slot=entry?.slot;
-  const busy=()=>!!((typeof privateSessionBusy==='function'&&privateSessionBusy())||quota342QueueRunning||quota342Pending||quota343Running||jobs.size||batch||closingPages||docked||typeof dispatch31Holding==='function'&&dispatch31Holding(a.id,slot));
-  const canQuery=!!slot&&!busy();
-  modal('账号额度',`<div id="official410QuotaModal"><p class="hint">下方显示最近保存的额度。实际额度以官网设置中的 Usage 为准。</p>${studioQuota349Rows(c)}<p class="hint">${slot?(canQuery?'只查询已验证的本账号连接，不改变官网对话。':'有其他操作正在进行；请完成后重新打开额度。'):'当前没有已验证的本地连接可查询，可直接查看官网用量，或前往账号管理。'}</p><div class="flex"><button type="button" id="studioQuotaQueryModal" class="border"${slot?(canQuery?'':' disabled'):' hidden'}>查询额度</button><button type="button" id="official410QuotaManage" class="plain">账号管理</button></div></div>`);
-  act('official410QuotaManage',()=>{closePop();navigate('accounts');manageAccount(a)});
-  act('studioQuotaQueryModal',async()=>{
-   if(screen!=='official'||official410Account!==a.id||find(a.id)!==a||!slot||busy()||quota343Link(a,slot)!==slot)return notice('账号或操作状态已变化，请重新核对。');
-   official410QueryPending=true;closePop();
-   const valid=()=>official410QueryPending&&screen==='official'&&official410Account===a.id&&find(a.id)===a&&!$('#popup')?.open&&!docked&&quota343Link(a,slot)===slot&&!quota342Busy(a,slot);
-   try{
-    const r=await quota342Refresh(a,null,{slot,valid});
-    if(r==='throttled')notice('额度读取频繁，请稍后再试。');
-    else if(r==='cancelled'||r==='changed')notice('账号或页面状态变化，已停止读取。');
-    else if(r==='busy')notice('有其他操作正在进行。');
-   }finally{
-    official410QueryPending=false;
-    if(screen==='official'&&official410Account===a.id&&find(a.id)===a&&!$('#popup')?.open)official410QuotaOpen();
-    else official410Schedule();
-   }
-  });
- }
+// Direct official quota uses account identity, not a local conversation slot.
+function official410QuotaOpen(){
+ const a=find(official410Account);if(!a||a.provider)return;
+ const state=official411State(a),busy=state?.status==='loading';
+ modal('账号额度',`<div id="official410QuotaModal"><p class="hint">显示本账号最近读取的周额度、额外额度。实际额度以官网设置中的 Usage 为准。</p><div class="studioQuotaList" role="list"><div class="studio-quota-row" role="listitem"><div class="studio-quota-name">${esc(a.name)}</div>${official411Detail(a)}</div></div><p class="hint" id="official411QuotaLive" data-account="${esc(a.id)}">${esc(state?official411Labels[state.status]||'额度未确认':'登录后自动读取，未获得可靠数据时显示未知。')}</p><div class="flex"><button type="button" id="studioQuotaQueryModal" class="border"${busy?' disabled':''}>查询额度</button><button type="button" id="official410QuotaManage" class="plain">账号管理</button></div><p class="hint">如需登录或官网读取失败，可使用官网自己的设置 → Usage 查看真实额度。</p></div>`);
+ act('official410QuotaManage',()=>{closePop();navigate('accounts');manageAccount(a)});
+ act('studioQuotaQueryModal',()=>{if(screen!=='official'||official410Account!==a.id||find(a.id)!==a)return;closePop();official411Manual(a)})
+}
 function official410Pick(){
  const accounts=official410Choices();
  if(!accounts.length){editAccount();return}

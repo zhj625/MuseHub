@@ -2,7 +2,7 @@
 // action is intercepted at the existing safe implementation boundary.
 async function shell400Checks(){
  const assert4=(v,m)=>{if(!v)throw Error('shell400: '+m)};
- const init=await call('init');assert4(init.mode==='--shell400'&&init.version==='4.1.0','exact shell test mode/version');
+ const init=await call('init');assert4(init.mode==='--shell400'&&init.version==='4.1.1','exact shell test mode/version');
  await home();db.prefs.autoOpen=false;
  while(db.accounts.length<3)db.accounts.push(makeAccount(db.accounts.length));ensureDirect(db);
  const fixture=db.accounts.slice(0,3),[a,b,p]=fixture;p.provider=true;

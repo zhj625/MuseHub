@@ -158,7 +158,7 @@ async function quota343Drain(){
   const raw=await quota342Refresh(a,{slot:k,trigger:job.trigger});
   const result=typeof raw==='string'?{status:raw,attempted:false,reason:raw}:raw;
   if(job.trigger==='startup'&&result?.reason==='limit')quota345StartupClosed=true;
-  if(result?.attempted!==false){quota343Seen.add(id);if(job.trigger==='startup')quota343StartupUsed++;}
+  if(result?.attempted!==false){quota343Seen.add(id);if(typeof official411Attempted!=='undefined')official411Attempted.add(id);if(job.trigger==='startup')quota343StartupUsed++;}
   else if(!quota343Stopped&&quota343Link(a,k)===k&&result.reason==='visible-view'&&!job.waitHidden&&docked===k){
    quota343Queued.set(id,{...job,waitHidden:true});quota343Live.set(id,'queued');requeued=true;
   }else if(!quota343Stopped&&quota343Link(a,k)===k&&job.retries<1&&['busy','awaiting-reply','proof-not-ready','proof-timeout','visit-not-ready'].includes(result.reason)){
@@ -260,7 +260,7 @@ function quota342View(a,now=Date.now()){
 function quota342UpdateVisible(a){
  for(const el of document.querySelectorAll('.quota341[data-quota341-key]'))if(el.dataset.quota341Key===a.id)el.outerHTML=quota341Compact(a,el.dataset.quota341Variant);
  const panel=$('#quota341Panel');
- if(panel?.dataset.quota342Account===a.id){panel.outerHTML=quota341Summary(a);act('quota341Edit',()=>quota341Form(a));act('quota342Read',()=>quota342ReadButton(a));}
+ if(panel?.dataset.quota342Account===a.id){panel.outerHTML=quota341Summary(a);act('quota341Edit',()=>quota341Form(a));act('quota342Read',()=>quota411ReadAccount(a));}
  quota3411ChatQueryDisplay();
 }
 function quota342Busy(a,k){
@@ -343,6 +343,7 @@ async function quota342ReadButton(a){
  const result=await quota342Refresh(a);
  if(result==='throttled')notice('额度读取频繁，请稍后再试。'); if(result==='cancelled')notice('已取消读取。');
 }
+function quota411ReadAccount(a){return typeof official411AutoEnabled==='function'&&official411AutoEnabled()&&!a.provider?official411Manual(a):quota342ReadButton(a)}
 function quota342QueueDisplay(){
  const start=$('#quota342Selected'),stop=$('#quota342Stop');
  if(start){
@@ -501,18 +502,21 @@ function quota341ChatDetail(a,q,d){
  (diagnostic?'<span class="quota349-diagnostic">'+esc(diagnostic)+'</span>':'')+'</span>';
 }
 function quota341Compact(a,variant='compact'){
+ if(variant==='official-compact'&&typeof official411Compact==='function')return official411Compact(a);
+ if(variant==='official-detail'&&typeof official411Detail==='function')return official411Detail(a);
  const q=quota342View(a),d=quota343Status(a);if(q.record&&q.state!=='stale')quota341WakeAt(q.expiry??quota341Expiry(q.record));
  if(variant==='chat-detail')return quota341ChatDetail(a,q,d);
  const extra=d&&(d.pending||d.status!=='ok'&&q.state!=='official')?' · '+esc(d.label)+(d.at?' · 尝试 '+esc(quota341ShortTime(d.at)):''):'';
  return '<span class="quota341" data-quota-state="'+q.state+'" data-quota341-key="'+esc(a?.id||'')+'" title="'+esc(q.detail+(d?' '+d.detail:''))+'">'+esc(q.label)+(q.record?' · 记录 '+esc(quota341ShortTime(q.record.at)):'')+extra+'</span>';
 }
 function quota341Summary(a){
- const q=quota342View(a),manual=quota341View(a),d=quota343Status(a);
- return '<div id="quota341Panel" data-quota342-account="'+esc(a.id)+'" class="record"><h3>账号额度</h3>'+quota341Compact(a)+
+ const official=typeof official411AutoEnabled==='function'&&official411AutoEnabled()&&!a.provider;
+ const q=quota342View(a),manual=quota341View(a),d=official?null:quota343Status(a);
+ return '<div id="quota341Panel" data-quota342-account="'+esc(a.id)+'" class="record"><h3>账号额度</h3>'+quota341Compact(a,official?'official-detail':'compact')+
  '<p class="hint">'+esc(q.detail)+'</p>'+(q.record?'<p>上次'+(q.record.source==='manual'?'手记':'官网快照')+'：'+esc(q.display)+'。实际额度以官网为准。</p>':'')+
  (d?'<p class="hint" id="quota343Status">'+esc(d.detail)+'</p>':'')+
  (q.record&&q.record.source!=='manual'&&manual.record?'<p class="hint">备用手记：'+esc(manual.display)+' · '+esc(quota341Time(manual.record.at))+'</p>':'')+
- '<p class="hint">确认接入后会排队自动读取一次；也可点「读取官网用量」独立刷新。读取在本账号独立只读窗口完成，不影响已有聊天。也可正常打开官网 Usage，显示后自动尝试识别。未登录、需验证或字段不明确时不推算额度。</p>'+
+ (official?'<p class="hint">已登录账号自动排队读取，也可点「读取官网用量」刷新。不改变官网对话。官网设置中的 Usage 是最终依据；未登录或字段不明确时显示未知。</p>':'<p class="hint">确认接入后会排队自动读取一次；也可点「读取官网用量」独立刷新。读取在本账号独立只读窗口完成，不影响已有聊天。也可正常打开官网 Usage，显示后自动尝试识别。未登录、需验证或字段不明确时不推算额度。</p>')+
  btn('quota342Read','读取官网用量',null,'border')+btn('quota341Edit',manual.record?'更新手记':'手动记录',null,'border')+'</div>';
 }
 function quota341Form(a){
@@ -552,7 +556,7 @@ function v4AccountRow(c){
  return `<div class="record v4-account-row" role="listitem"><span class="v4-account-select"><input type="checkbox" ${a.provider?'disabled hidden':''} aria-label="选择 ${esc(name)}" data-batch="${esc(id)}"></span>
  ${av(c)}<div class="v4-account-identity"><h3 class="cut" title="${esc(name)}">${esc(name)}</h3><small class="cut" title="${esc(meta)}">${esc(meta)}</small></div>
  <div class="v4-account-row-state" data-state="${esc(id)}">${stateBadge(id)}</div>
- <div class="v4-account-row-quota">${quota341Compact(a)}</div>
+ <div class="v4-account-row-quota">${quota341Compact(a,typeof official411AutoEnabled==='function'&&official411AutoEnabled()&&!a.provider?'official-compact':'compact')}</div>
  <div class="v4-account-row-actions">${!a.provider?`<button data-login="${esc(id)}" class="pale">打开官网</button>`:''}<button class="plain" data-v4-main-chat="${esc(c.id)}" title="打开${mainText}">${mainText}</button><button class="border" data-go="${esc(c.id)}">管理</button><button class="warn v4-account-remove" title="删除账号" aria-label="删除账号 ${esc(name)}" data-delaccount="${esc(id)}">${icon('trash')}</button></div></div>`;
 }
 function workspace(to){
@@ -619,7 +623,7 @@ function manageAccount(a){
   <div class="flex">${btn('access','打开 Muse 官网','login','primary')}${btn('directCloseOfficial','关闭官网页','close','border')}${btn('change','编辑资料','edit','border')}${btn('sleep','休眠本地协作网页',null,'border')}${btn('goDm','本地记录','chat','border')}${btn('removeAccount','删除账号','trash','warn border')}</div>
   <p class="hint">${esc(slots.get(a.id)?.issue||'')} 休眠保留账号登录目录。网页未提交的内容可能丢失，请先保存。</p>`);
  act('quota341Edit',()=>quota341Form(a));
- act('quota342Read',()=>quota342ReadButton(a));
+ act('quota342Read',()=>quota411ReadAccount(a));
  act('access',()=>official410Select(a.id));act('change',()=>editAccount(a));act('goDm',()=>enter(direct(a.id)));
  act('directCloseOfficial',async()=>{
   if(!confirm('关闭此账号的官网网页？登录状态保留；官网未提交的草稿可能丢失，请先保存。'))return;

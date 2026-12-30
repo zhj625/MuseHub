@@ -1,6 +1,6 @@
 // Real isolated Win/WebView2 test. No real accounts, provider, or official requests.
 async function private3415UiChecks(){
- const info=await call('init');assert(mode==='--private3415'&&info.version==='4.1.0','isolated private-session mode/version');
+ const info=await call('init');assert(mode==='--private3415'&&info.version==='4.1.1','isolated private-session mode/version');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=true;
  const [a,b]=db.accounts;assert(a&&b,'synthetic account pair');
  a.name=b.name='同名合成账号'; // identity must never depend on display text

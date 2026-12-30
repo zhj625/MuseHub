@@ -1,6 +1,6 @@
 // Actual isolated Windows WebView2: normal top-level /thread/new, without menu or compose clicks.
 async function direct404Checks(){
- const info=await call('init');assert(mode==='--direct404'&&info.version==='4.1.0','direct404 isolated version/mode');
+ const info=await call('init');assert(mode==='--direct404'&&info.version==='4.1.1','direct404 isolated version/mode');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=false;
  const [a]=db.accounts,main=direct(a.id);assert(main,'isolated main');
  main.draft='SYNTH_MAIN_DRAFT';message(main,'me','SYNTH_MAIN_HISTORY');

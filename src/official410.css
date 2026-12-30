@@ -4,7 +4,7 @@ body.official410 #main{display:flex;flex-direction:column;position:relative;min-
 body.official410 #nav{width:68px;padding-left:5px;padding-right:5px;gap:4px}
 body.official410 #nav button{width:56px;min-height:48px;font-size:11px;gap:2px}
 body.official410 #nav .studio-wordmark{font-size:9px}
-body.official410 #left{width:clamp(152px,14vw,194px);background:#fafbfe}
+body.official410 #left{width:clamp(168px,15vw,208px);background:#fafbfe}
 body.official410 #listHead{padding:16px 10px 8px}
 body.official410 #listHead h1{font-size:16px;white-space:nowrap}
 body.official410 #listHead .search{margin-top:10px}
@@ -14,7 +14,12 @@ body.official410 .official410-account{min-height:48px;align-items:center;gap:9px
 body.official410 .official410-account .face{width:32px;height:32px;border-radius:10px}
 body.official410 .official410-account .mid{display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0}
 body.official410 .official410-account b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
-body.official410 .official410-account .quota341{font-size:10px;line-height:1.35;overflow:hidden;max-width:100%;white-space:nowrap;text-overflow:ellipsis}
+.official411-quota{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:11px;line-height:1.35;max-width:100%;white-space:normal;overflow-wrap:anywhere;color:var(--studio-secondary);margin:0}
+.official411-metric{display:block;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.official411-status{font-size:10.5px;font-weight:400;color:var(--studio-muted);overflow-wrap:anywhere}
+body.official410 .official410-account .official411-quota[data-quota-state="stale"] .official411-metric{color:var(--studio-muted);font-weight:500}
+body.official410 .official410-account .official411-quota[data-official-quota-state="loading"] .official411-status{color:var(--studio-accent)}
+body.official410 .official410-account{min-height:55px}
 body.official410 .official410-footer{justify-content:flex-start;gap:9px;padding:8px 6px;min-height:34px;font-size:12px}
 #official410Viewport{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden;background:#fff}
 .official410-placeholder,.official410-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--studio-secondary)}

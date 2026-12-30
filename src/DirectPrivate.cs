@@ -24,7 +24,7 @@ partial class Hub {
   string directPrivateSelected="";
   long directPrivateGeneration;
   Rectangle directPrivateBounds=Rectangle.Empty;
-  bool official410 {get{return test&&refactorMode=="--official410";}}
+  bool official410 {get{return test&&(refactorMode=="--official410"||refactorMode=="--official411");}}
   const string Direct410FixtureUrl="https://fixture.example/official410.html";
 
   bool DirectPrivateCurrent(string id,DirectPrivateSlot slot){
@@ -65,6 +65,7 @@ partial class Hub {
     DirectPrivateConceal();
   }
   void DirectRelease(string id){
+    DirectQuota411Invalidate(id);
     if(directPrivateSelected==id)DirectPrivateHide();
     DirectPrivateSlot slot;
     if(!directPrivateViews.TryGetValue(id,out slot))return;
@@ -74,6 +75,7 @@ partial class Hub {
     try{slot.View.Dispose();}catch{}
   }
   void DirectReleaseAll(){
+    DirectQuota411Invalidate("");
     DirectPrivateHide();
     foreach(string id in new List<string>(directPrivateViews.Keys))DirectRelease(id);
   }
@@ -161,13 +163,23 @@ partial class Hub {
             e.Response=env.CreateWebResourceResponse(null,403,"Blocked","Cache-Control: no-store");
         };
       }
+      if(!test||official411){
+        // Account navigation/auth transitions can change the authenticated
+        // browser session without changing controller metadata. Stop an
+        // in-flight same-account quota lease, never inspect its content.
+        w.NavigationStarting+=(s,e)=>{if(DirectPrivateCurrent(id,slot))DirectQuota411Invalidate(id);};
+        w.SourceChanged+=(s,e)=>{if(DirectPrivateCurrent(id,slot))DirectQuota411Invalidate(id);};
+        w.NavigationCompleted+=(s,e)=>{if(e.IsSuccess&&DirectPrivateCurrent(id,slot)&&IsChat(w.Source))Emit(new{@event="directQuotaReady",id=id});};
+        view.LostFocus+=(s,e)=>{if(DirectPrivateCurrent(id,slot)){try{BeginInvoke(new Action(()=>{if(DirectPrivateCurrent(id,slot)&&!view.ContainsFocus&&IsChat(w.Source))Emit(new{@event="directQuotaReady",id=id});}));}catch{}}};
+      }
       if(official410)w.NavigationStarting+=(s,e)=>{if(DirectPrivateCurrent(id,slot)&&!e.Cancel)slot.Navigations++;};
       w.NewWindowRequested+=async(s,e)=>{
         e.Handled=true;
         if(test||!DirectPrivateCurrent(id,slot)||directPrivateSelected!=id||!e.IsUserInitiated||!Allowed(e.Uri))return;
+        DirectQuota411Invalidate(id);
         var hold=e.GetDeferral();
         var popup=new Form{Icon=this.Icon,Width=620,Height=760,StartPosition=FormStartPosition.CenterParent,Text="MuseHub 登录"};
-        slot.Popups.Add(popup);popup.FormClosed+=(ss,ee)=>slot.Popups.Remove(popup);
+        slot.Popups.Add(popup);popup.FormClosed+=(ss,ee)=>{slot.Popups.Remove(popup);if(DirectPrivateCurrent(id,slot)&&IsChat(w.Source))Emit(new{@event="directQuotaReady",id=id});};
         try{
           var child=new WebView2{Dock=DockStyle.Fill};popup.Controls.Add(child);popup.Show(this);
           var childOpt=env.CreateCoreWebView2ControllerOptions();childOpt.ProfileName="Muse_"+id;
@@ -241,6 +253,7 @@ partial class Hub {
       string id=Key(a);DirectPrivateSlot slot;bool open=directPrivateViews.TryGetValue(id,out slot);
       return Task.FromResult<object>(new{open=open,loading=open&&!slot.Ready,visible=open&&directPrivateSelected==id&&directPrivateArea.Visible&&slot.View.Visible});
     };
+    DirectQuota411Install();
     if(official410)Direct410InstallTests();
   }
   bool Direct410FixturePage(CoreWebView2 w){

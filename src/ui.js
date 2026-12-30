@@ -195,7 +195,7 @@ function renderList(){
     const privateRow=screen==='inbox'&&studioPrivateAccount(c),kind=privateRow?studioPrivateKind(c):'';
     const alias=organized?v4SessionAlias(c):'',label=organized&&privateRow?(standalone?v4SessionDisplayName(c):(alias||(studioPrivateChild(c)?c.title:'主聊天'))):privateRow?a.name:nameOf(c);
     const marker=privateRow?`<small class="studio-private-kind" data-private-kind="${studioPrivateChild(c)?'child':'main'}" title="${esc(kind)}">${esc(organized?(studioPrivateChild(c)?'独立':'主') :kind)}</small>`:'';
-    const row=`<button class="item ${activeId===c.id&&screen==='inbox'?'active':''}" data-thread="${esc(c.id)}"${privateRow?` data-private-session="${studioPrivateChild(c)?'child':'main'}" title="${esc(studioPrivateTitle(c))}"`:''}>${av(c)}<span class="mid"><span class="row"><b class="cut fill">${esc(label)}</b>${marker}${c.pinned?icon('pin'):''}<small>${stamp(c.when)}</small></span><span class="row"><small class="${screen==='accounts'?'v4-account-rail-state fill':'cut fill'}">${screen==='accounts'?`<span data-state="${a.id}">${stateBadge(a.id)}</span>`:esc(preview)}</small>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span>${screen==='accounts'&&typeof quota341Compact==='function'?quota341Compact(a):''}</span></button>`;
+    const row=`<button class="item ${activeId===c.id&&screen==='inbox'?'active':''}" data-thread="${esc(c.id)}"${privateRow?` data-private-session="${studioPrivateChild(c)?'child':'main'}" title="${esc(studioPrivateTitle(c))}"`:''}>${av(c)}<span class="mid"><span class="row"><b class="cut fill">${esc(label)}</b>${marker}${c.pinned?icon('pin'):''}<small>${stamp(c.when)}</small></span><span class="row"><small class="${screen==='accounts'?'v4-account-rail-state fill':'cut fill'}">${screen==='accounts'?`<span data-state="${a.id}">${stateBadge(a.id)}</span>`:esc(preview)}</small>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span>${screen==='accounts'&&typeof quota341Compact==='function'?quota341Compact(a,typeof official411AutoEnabled==='function'&&official411AutoEnabled()&&!a.provider?'official-compact':'compact'):''}</span></button>`;
     return organized?`<div class="v4-session-row">${row}<button class="v4-session-actions" data-v4-session-menu="${esc(c.id)}" aria-label="${esc(v4SessionDisplayName(c)+' 会话操作')}" title="会话操作">${icon('cog')}</button></div>`:row
   };
   if(organized){
@@ -631,14 +631,14 @@ function draw(c){
   if(typeof runPanel==='function')runPanel(c);if(typeof chips==='function')chips(c);
   refreshProject32Indicator(c);privateSessionRefreshUI();
 }
-function onHost(m){if(!db)return;if(m.event==='dock'&&screen==='official'){official410LegacyOverlay=!!m.id;if(m.id)official410Suspend();else official410Schedule()}if(typeof handleEvent==='function')handleEvent(m)}
+function onHost(m){if(!db)return;if(m.event==='directQuotaReady'){official411Ready(m.id);return}if(m.event==='dock'&&screen==='official'){official410LegacyOverlay=!!m.id;if(m.id)official410Suspend();else official410Schedule()}if(typeof handleEvent==='function')handleEvent(m)}
 async function home(){
  let raw;
  try{raw=await call('load');db=migrate(decodeStartupState(raw));}
  catch(e){const recovery=new Error(e?.message||'本地数据读取失败');recovery.storageRecovery=true;throw recovery;}
  await loadProviders();appearance();activeId=firstVisible();
- if(mode&&mode!=='--official410'&&current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
- await write();navigate(!mode||mode==='--official410'?'official':'inbox');studioInstallGestures();studioInstallAnchors();
+ if(mode&&!['--official410','--official411'].includes(mode)&&current()){current().unread=0;if(typeof v4SessionReveal==='function')v4SessionReveal(current())}
+ await write();navigate(!mode||['--official410','--official411'].includes(mode)?'official':'inbox');studioInstallGestures();studioInstallAnchors();
  if(typeof private404OutcomeRefresh==='function')private404OutcomeRefresh();
  studioDrawerInstall();
  window.addEventListener('resize',()=>{studioDraftSize($('#draft'));studioPlacePopup()});

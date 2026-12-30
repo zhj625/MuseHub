@@ -15,7 +15,7 @@ partial class Hub {
   const string Quota347ShiftStatic="https://fixture.example/_next/static/immutable/chunks/quota347-fixture-shift.js";
   int Quota347FixtureCount(string scene){return scene=="budget151"?151:scene=="budget200"?200:scene=="budget257"?257:1;}
   void Quota347InstallFixture(WebView2 view){
-    if(!test||!quota347||!fixture)throw new Exception("仅隔离验收。");
+    if(!test||!(quota347||official411)||!fixture)throw new Exception("仅隔离验收。");
     var w=view.CoreWebView2;
     if(quota347FixtureScenes.ContainsKey(view))return;
     quota347FixtureScenes[view]="missing";quota347FixturePosts[view]=0;quota347FixtureGets[view]=0;
@@ -26,6 +26,11 @@ partial class Hub {
     w.WebResourceRequested+=async (s,e)=>{
       string current;if(!quota347FixtureScenes.TryGetValue(view,out current))current="missing";
       Uri u;bool local=Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.Host=="fixture.example"&&u.IsDefaultPort&&String.IsNullOrEmpty(u.UserInfo);
+      if(official411&&local&&e.Request.Method=="GET"&&u.AbsolutePath=="/"&&u.Query==""&&u.Fragment==""){
+        string body=current=="auth-form"?"<input type=email autocomplete=username>":"<button data-testid=hatch-chat-switcher-trigger style=\"position:absolute;left:10px;top:10px;width:100px;height:34px\">Synthetic</button><textarea style=\"position:absolute;left:20px;top:80px;width:250px;height:80px\"></textarea>";
+        string html="<!doctype html><html><head><meta charset=utf-8><script src=\""+Quota347Static+"\"></script></head><body>"+body+"</body></html>";
+        e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(html)),200,"OK","Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");return;
+      }
       if(local&&e.Request.Method=="GET"&&u.AbsolutePath=="/chat.html"&&(u.Query==""||u.Query=="?wait=paint"||System.Text.RegularExpressions.Regex.IsMatch(u.Query,@"^\?room=[A-F0-9]{12}$"))){
         var content=File.ReadAllBytes(Path.Combine(root,"tests","chat.html"));
         e.Response=env.CreateWebResourceResponse(new MemoryStream(content),200,"OK","Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");return;
@@ -63,7 +68,7 @@ partial class Hub {
   // page's final proof, load one other exact local immutable script. No real
   // website or production WebView can enter this hook.
   async Task Quota347FixtureShiftBeforeExecute(WebView2 view){
-    string scene;if(!test||!quota347||!fixture||!quota347FixtureScenes.TryGetValue(view,out scene)||scene!="resource-shift")return;
+    string scene;if(!test||!(quota347||official411)||!fixture||!quota347FixtureScenes.TryGetValue(view,out scene)||scene!="resource-shift")return;
     var w=view.CoreWebView2;
     await w.ExecuteScriptAsync("(()=>{window.__quota347ShiftLoaded=false;const s=document.createElement('script');s.onload=()=>window.__quota347ShiftLoaded=true;s.setAttribute('data-quota347-fixture','1');s.src='"+Quota347ShiftStatic+"';document.head.append(s);})()");
     for(int i=0;i<60;i++){

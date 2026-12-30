@@ -1,4 +1,18 @@
-# MuseHub 4.1.0 开发与测试
+# MuseHub 4.1.1 开发与测试
+
+### 4.1.1 官网额度专项
+
+账号级独立读取器每次只开一个临时 WebView；不进入原中转/群聊槽位、不改变可见官网对话、不复制登录凭据。原额度缓存格式、登录目录和本地数据迁移规则保持。已有可靠直接读取验证方可进入自动读取；未验证场景明确走原显式核对路径。测试须验证新鲜缓存跳过、账号隔离、32 次自动预算、30 秒限频、真实/未知结果禁止自动重试、取消、不覆盖较新快照及用户操作/群任务优先。所有公开测试采用本地固定合成网页，不访问真实账号。
+
+```powershell
+node tests/official411-independent-node.js
+node tests/official411-group-quota-node.js
+.\app\MuseHub.exe --official411
+.\app\MuseHub.exe --official410
+.\app\MuseHub.exe --quota347
+```
+
+最终私版实际 Windows `--official411`、`--official410`、`--quota347` 三项通过；正式 4.1.1 正常已授权实机已有真实读取和持久保存的成功回执，未准备或取消不重复发请求。确切公开构建离线编译、`--official411` 实际 Windows 专项、`official411-independent-node.js`、`official411-group-quota-node.js`、`official410-group-node.js`、`quota347-node.js`、`privateSessions-recovery-node.js`、`direct410-data-node.js` 六项 Node，及 4.1.0 的完整旧业务差分全部通过；本机 NewUser/Upgrade 包分别校验 11/10 个文件及 SHA，不上传包。公开专项验证自动账号额度行、周/额外/重置、profile 隔离与瞬态释放、无 relay 绑定、群任务保护、畸形字段／登录／歧义／限流阻止、冷却与过期显示；零真实网络。两张公开合成 shell PNG 均为 1708×960，其账号面板裁切为 (0,0,341,670)，仅取原像素，不改字段或遮蔽用户真实内容。真实账号名、真实额度、真实消息及现场数据不发布；真实自动读取结果与公开合成测试记录严格区分。
 
 ### 4.1 官网私聊回归
 
@@ -13,16 +27,7 @@ node tests/direct410-data-node.js ..\MuseHub-baseline-v4.0.4\src
 node tests/lean33-contracts-node.js ..\MuseHub-baseline-v4.0.4\src src
 ```
 
-最终 4.1.0 公开构建在确切冻结的源码和 EXE 上通过 `--official410`、`official410-group-node.js`、`privateSessions-recovery-node.js`、`sessions40-node.js`、`quota347-node.js`、`direct410-data-node.js` 与 4.0.4 完整业务差分。实际 Windows 试验证明默认官网私聊、账号独立原生页面、群组与旧记录切换、宽/窄窗口和草稿保持，未发真实请求。两种本机便携包分别通过 11/10 个文件及 SHA 完整校验，不上传包。正式私版实际正常官网文档与输入区已确认可用；没有发真实测试消息。禁止上传真实官网页面截图、用户上下文、数据、凭据或私用构建。
-
-```powershell
-.\app\MuseHub.exe --official410
-node tests/official410-group-node.js
-node tests/sessions40-node.js
-node tests/quota347-node.js
-```
-
-本版公开合成截图：宽窗 shell 1708×960、独立网页 1384×960，按经实际验证的右侧视口 (324,0) 无缩放组合；窄窗 shell 400×763、独立网页 400×715，按 (0,48) 组合。原始 shell/native PNG 保留，群聊/本地记录原图不重绘。两种组合仅为真实隔离构建的两WebView画面拼合，不是整个真实桌面的截图，也不是实际官网账号界面。
+历史 4.1.0 最终公开构建已通过 `--official410` 实际 Windows 专项、五项纯 Node 检查、4.0.4 业务差分及本机两种便携包验证。实际公开隔离合成截图及原始 PNG 继续保留在该版路径，不与 4.1.1 的额外额度新截图混淆。正式私版正常官网文档及输入区已确认可用，不代表实际消息发送验证。禁止上传真实官网页面截图、用户上下文、数据、凭据或私用构建。
 
 
 本仓库为公开历史源码，代码使用 MIT 许可证，自 3.4.13 起采用现有原 Muse 图标（见 [权利说明](../ASSET-NOTICE.md)）。所有测试使用隔离本机合成数据，正式 App 的 data/profile、真实凭据、聊天及任何未授权的其他私人资产不得进入开发验证或 Git 历史。

@@ -3,7 +3,7 @@
 async function official410Checks(){
  const native=call,trace=[],bad=[];
  const check=(v,m)=>{if(!v)throw Error('official410: '+m)};
- const info=await native('init');check(mode==='--official410'&&info.version==='4.1.0','isolated exact version/mode');
+ const info=await native('init');check(mode==='--official410'&&info.version==='4.1.1','isolated exact version/mode');
  const wait=async(pred,label,limit=300)=>{for(let i=0;i<limit;i++){if(await pred())return;await sleep(80)}throw Error('official410 timeout: '+label)};
  const inspect=id=>native('direct410Inspect',{id});
  const geometry=async(id,label)=>{
