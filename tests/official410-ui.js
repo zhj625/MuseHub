@@ -3,7 +3,7 @@
 async function official410Checks(){
  const native=call,trace=[],bad=[];
  const check=(v,m)=>{if(!v)throw Error('official410: '+m)};
- const info=await native('init');check(mode==='--official410'&&info.version==='4.1.3','isolated exact version/mode');
+ const info=await native('init');check(mode==='--official410'&&info.version==='4.1.4','isolated exact version/mode');
  const wait=async(pred,label,limit=300)=>{for(let i=0;i<limit;i++){if(await pred())return;await sleep(80)}throw Error('official410 timeout: '+label)};
  const inspect=id=>native('direct410Inspect',{id});
  const geometry=async(id,label)=>{
@@ -39,35 +39,14 @@ async function official410Checks(){
    check(!visible($('#draft'))&&!visible($('#send'))&&!visible($('#connect')),'no duplicate private editor, send, attach');
    check(!linked.has(a.id)&&!linked.has(b.id),'direct startup is not relay binding');
    const pa=await inspect(a.id);check(pa.distinctFromRelay&&!pa.relayBound&&pa.relayCount===0,'first website never a relay controller');
+   const leftWidth=()=>$('#left').getBoundingClientRect().width;
+   const navWidth=()=>$('#nav').getBoundingClientRect().width;
+   const pageWidth=()=>$('#official410Viewport').getBoundingClientRect().width;
+   check(Math.abs(innerWidth-1366)<=4&&Math.abs(navWidth()-68)<=2&&leftWidth()>=248&&leftWidth()<=270&&pageWidth()>=1010,'review left account list responsive 248-270 with fixed nav and central space');
+   check(document.documentElement.scrollWidth<=innerWidth+1,'review no horizontal overflow');
+   await geometry(a.id,'review widened left list');
    await native('direct410Fixture',{id:a.id,path:'side',draft:'OFFICIAL_SYNTH_A_410'});
    await wait(async()=>{const q=await inspect(a.id);return q.draft==='OFFICIAL_SYNTH_A_410'},'first direct view own draft');
-   // Exact synthetic right pane: baseline relative/absolute/relative/relative flex chain.
-   const pane=async()=>{const q=await inspect(a.id);return q.pane||{}};
-   const paneAction=action=>native('direct410PaneFixture',{id:a.id,action});
-   const near=(a,b)=>Math.abs(a-b)<=5;
-   await wait(async()=>{const p=await pane();return near(p.outerW,360)&&!p.stylePresent},'review remains original width');
-   await native('direct410PaneResize',{preset:'desktop'});
-   await wait(async()=>{const p=await pane();return p.stylePresent&&near(p.outerW,480)&&near(p.innerW,p.outerW)&&p.centerW>=720&&p.centerRight<=p.outerX+3},'desktop unique 480px pane and non-overlap');
-   const desktop=await pane();check(desktop.markerCount>=1&&desktop.scrollW<=desktop.viewport+2,'desktop no horizontal overflow');
-   check((await inspect(a.id)).draft==='OFFICIAL_SYNTH_A_410','desktop widening preserves original draft');
-   await paneAction('close');
-   await wait(async()=>{const p=await pane();return p.outerW===0&&!p.stylePresent&&p.markerCount===0},'closed pane clears owned style');
-   await paneAction('open');
-   await wait(async()=>{const p=await pane();return p.stylePresent&&near(p.outerW,480)},'reopen exact pane');
-   await paneAction('site-style');
-   await wait(async()=>{const p=await pane();return !p.stylePresent&&near(p.outerW,342)&&p.outerInline},'website inline width wins');
-   await paneAction('remount');
-   await wait(async()=>{const p=await pane();return p.stylePresent&&near(p.outerW,480)},'remounted exact pane revalidated');
-   // Ambiguous geometry is conservatively rejected; the baseline pane is
-   // restored before constructing a second overlapping candidate.
-   await paneAction('close');await wait(async()=>!(await pane()).stylePresent,'closed before ambiguity');
-   await paneAction('open');await paneAction('ambiguous');
-   await sleep(900);
-   check(!(await pane()).stylePresent,'two overlapping matching panes must not be changed');
-   await paneAction('reset');
-   await resize('review');
-   await wait(async()=>{const p=await pane();return near(p.outerW,360)&&!p.stylePresent&&p.markerCount===0},'responsive review restores original');
-   check((await inspect(a.id)).draft==='OFFICIAL_SYNTH_A_410','all local geometry actions preserve original draft');
    // Same visible labels must not substitute one account for another.
    a.name=b.name='同名合成账号';
    const main=direct(a.id),peer=direct(b.id),child=newPrivateSession(a.id,'历史独立合成会话');
@@ -106,11 +85,28 @@ async function official410Checks(){
    await wait(async()=>!(await inspect(a.id)).visible,'website yields to quota dialog');
    check($('#popup').textContent.includes('37.5%')&&$('#popup').textContent.includes('62.5%')&&$('#popup').textContent.includes('剩余 10 亿个词元'),'exact local quota cache in dual presentation');
    closePop();await wait(async()=>{const q=await inspect(a.id);return q.visible&&q.draft==='OFFICIAL_SYNTH_A_410'},'website restored after quota');
-   await native('direct410PaneResize',{preset:'desktop'});
-   await wait(async()=>{const p=await pane();return p.stylePresent&&near(p.outerW,480)&&p.centerW>=720},'desktop capture widened pane');
-   await screenshot('official410-wide');
-   await native('direct410Capture',{id:a.id,name:'official410-wide'});
-   await resize('review');
+   // User requested MuseHub's LEFT account list, not the native website's right panel.
+   // The public image shows fictional long emails and dual quota/timestamps.
+   const oldNames=[a.name,b.name],oldBQuota=b.quota347;
+   a.name='muse.synthetic@example.test';b.name='synthetic-account-review-long@example.test';
+   b.quota347={source:'official-subscription',account:b.id,kind:'usedPct',value:11,period:'week',at:Date.now()-16*60000,resetAt:Date.now()+604800000,extraUsedPct:10,extraTokenText:'剩余 14 亿个词元',extraNoExpiry:true};
+   official410List();await resize('left-wide');
+   await wait(async()=>{const s=await inspect(a.id);return s.visible&&Math.abs(innerWidth-2048)<=4},'calibrated desktop left account width');
+   check(Math.abs(navWidth()-68)<=2&&leftWidth()>=279&&leftWidth()<=289&&pageWidth()>=1680,'desktop left account list 280-288 / fixed nav / central >=1680');
+   check(document.documentElement.scrollWidth<=innerWidth+1,'desktop no horizontal overflow');
+   for(const x of [a,b]){
+     const el=row(x.id),name=el.querySelector('b'),q=el.querySelector('.official411-quota');
+     check(el.title===x.name&&name.textContent===x.name,'full synthetic email available in title and label');
+     check(name.scrollWidth<=name.clientWidth+1,'account email fits or wraps inside row without horizontal clipping');
+     check(parseFloat(getComputedStyle(name).fontSize)>=13&&parseFloat(getComputedStyle(q).fontSize)>=11.4,'readable name/quota sizing');
+     check(q.scrollWidth<=q.clientWidth+1&&q.textContent.includes('记录')&&q.querySelector('[data-official-quota-part="weekly"]')&&q.querySelector('[data-official-quota-part="extra"]'),'dual quota and timestamp visible without horizontal overflow');
+   }
+   check(row(a.id).querySelector('[data-official-quota-part="reset"]').textContent.includes('周重置'),'fresh reset time preserved');
+   const wideState=await inspect(a.id);
+   check(Math.abs(wideState.rightW-360)<=4&&!wideState.ownedPane&&wideState.draft==='OFFICIAL_SYNTH_A_410','native right panel unchanged 360 and private draft unchanged');
+   await geometry(a.id,'desktop native viewport adjacent to widened LEFT');
+   await screenshot('official410-wide');await native('direct410Capture',{id:a.id,name:'official410-wide'});
+   a.name=oldNames[0];b.name=oldNames[1];b.quota347=oldBQuota;official410List();await resize('review');
    // Group is the existing local collaboration composer, never the visible direct view.
    await click(nav('groups'),'group navigation');
    await wait(async()=>!(await inspect(a.id)).visible,'website hidden in groups');

@@ -1,6 +1,6 @@
 // Native Windows/WebView2 integration with isolated fake route IDs. No real website calls.
 async function side403Checks(){
- const info=await call('init');assert(mode==='--side403'&&info.version==='4.1.3','side403 version/mode');
+ const info=await call('init');assert(mode==='--side403'&&info.version==='4.1.4','side403 version/mode');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=false;
  const [a,b]=db.accounts,main=direct(a.id);assert(main,'synthetic main');
  main.draft='SYNTH_MAIN_DRAFT';message(main,'me','SYNTH_MAIN_HISTORY');

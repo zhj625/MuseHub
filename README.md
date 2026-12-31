@@ -1,6 +1,6 @@
 # MuseHub
 
-**最新版本：[v4.1.3](https://github.com/zhj625/MuseHub/releases/tag/v4.1.3)** · Windows x64 · C# / WebView2 / JavaScript · MIT（代码）
+**最新版本：[v4.1.4](https://github.com/zhj625/MuseHub/releases/tag/v4.1.4)** · Windows x64 · C# / WebView2 / JavaScript · MIT（代码）
 
 在一个桌面工作台中，管理各自独立的已授权 Muse 账号，直接打开完整官网私聊，同时保留多人协作与任务管理。官网负责普通一对一聊天及其云端历史；MuseHub 提供账号切换、群聊协作、额度记录与独立的本地记录入口。独立第三方项目，公开版沿用现有应用的原 Muse 全身图标；图标权利单列说明。
 
@@ -10,7 +10,7 @@
 
 - 启动后首先进入「官网私聊」，仅在本机记住最近选择的账号。选择已经添加的 Muse 网页账号，即可在应用内使用完整官网页面（含官网自己的历史列表、切换、新建与输入区），不用逐次在 MuseHub「接入会话」。
 - 原账号独立登录配置保留；在正常官网中登录、验证、切换或创建官网对话。打开官网不会由 MuseHub 自动创建对话、发送测试消息、绑定本地主聊天或转发资料。
-- 4.1.3 对已经打开的官网私聊任务详情栏进行自适应局部拓宽。原生页面 CSS 视口至少 1280×400，已展开右栏结构可唯一识别、中央聊天区仍可保留至少 720 CSS 像素且没有布局冲突时，才尝试将右栏扩大到最多 480 CSS 像素。匿名实机检查在 1772×1082 CSS 视口测得原右栏约 360 CSS 像素；正式安装后同一尺寸的公开任务控件实际增加 150 物理像素（125% DPI 下为 120 CSS 像素），右边界不变，与右栏扩大到约 480 CSS 像素一致。公开合成验收另确认了 480 CSS 像素右栏与原草稿保持。窄窗、收起、歧义或官网布局变化时沿用原布局，不强制打开详情栏。
+- 4.1.4 将布局调整范围纠正为 MuseHub 左侧账号列表：桌面自适应宽度上限从 208 增至 288 CSS 像素（随窗口大小调整），较宽桌面允许长账号名自然换行，优化周额度、额外额度和记录时间排版；窄窗抽屉沿用原入口与行为。移除 4.1.3 的原生官网右侧详情栏样式调整，恢复官网原布局，保留历史版本、原图标、聊天及额度业务。
 - 额度快照过期时，账号名称下保留「上次周剩余／已用」「上次额外」和原记录时间，并明确显示「已过期 · 待更新」；账号额度详情也标明历史快照不代表当前额度。只保留先前可靠的记录（明确手记仍标记手记），未知不填零、不根据本地消息数估算。
 - 官网私聊无需本地会话接入；原群聊安全接入、账号 profile 与额度源保持。
 - 自动读取继续逐账号串行。正常官网页面准备检查有界等待，已加载公开资源集合需连续稳定四次（约 1.8 秒、最多 8 秒）才进入原完整核验。只有原生回执明确确认尚未发送用量 POST 且允许重检时，才可延迟至少 30 秒进行一次有界安全重检；实际请求已失败、结果不明、登录／验证受阻或 429 等限流，不自动重复请求。
@@ -20,11 +20,17 @@
 - 同账号共用其正常官网登录、服务端历史、上下文记忆及额度。两个网页控制器与不同官网会话并不意味着服务端记忆独立或额外额度；不同账号继续使用各自配置。
 - 本机加密备份保护 MuseHub 本地记录，而不是保存完整官网云端历史或官网登录凭据。删除、恢复本地账号不注销官网账号、也不删除官网对话。
 
-![MuseHub 4.1.3 宽窗右侧任务详情栏（实际公开合成预览）](docs/screenshots/4.1.3-official-pane-wide-composite.png)
+![MuseHub 4.1.4 左侧账号列表（实际公开合成截图裁切）](docs/screenshots/4.1.4-left-accounts-crop.png)
+
+[4.1.4 完整合成预览](docs/screenshots/4.1.4-left-accounts-composite.png) · [原始 shell 截图](docs/screenshots/4.1.4-left-accounts-shell.png) · [原生网页原图](docs/screenshots/4.1.4-left-accounts-native.png)
+
+> 4.1.4 图片为本版实际公开 Windows WebView2 隔离合成验收。图中的 example.test 邮箱、额度、时间、任务与草稿均为合成数据，非真实账号或实际余额。左栏裁切取 shell PNG 原像素 (0,0,445,480)，完整图按 (445,0,2115,1280) 无缩放组合 shell 与原生网页原图。实际合成测试在 2048 CSS 像素视口得到左栏 288、中央页面约 1692、官网模拟右栏原 360 CSS 像素；物理截图受 DPI 缩放影响。正式本机在相同 2578 物理像素宽窗口、125% DPI 下，匿名界面几何复核显示左账号栏公开标题区域由 180 增至 274 物理像素（+94），导航公开按钮仍为 70；右侧官网公开任务按钮由 559 恢复至原 409 物理像素。这是公开控件尺寸对照，不是直接测量整个面板或真实额度。
+
+[4.1.3 历史右栏调整示例（已由 4.1.4 恢复官网原布局）](docs/screenshots/4.1.3-official-pane-wide-composite.png)
 
 [窄窗合成示例](docs/screenshots/4.1.3-official-pane-narrow-composite.png) · [宽窗原生网页原图](docs/screenshots/4.1.3-official-pane-wide-native.png) · [宽窗 shell 原图](docs/screenshots/4.1.3-official-pane-wide-shell.png) · [窄窗原生网页原图](docs/screenshots/4.1.3-official-pane-narrow-native.png) · [窄窗 shell 原图](docs/screenshots/4.1.3-official-pane-narrow-shell.png)
 
-> 4.1.3 图片来自本版实际公开 Windows WebView2 隔离合成验收；网页明确标为非官网，账号、任务、草稿均为合成示例，无实际用户信息。宽、窄合成预览分别将两张原始截图按实测视图范围 (345,0,2215,1280) 与 (0,48,400,715) 像素无缩放组合，保存四张原图。图中缩放后的物理像素不等于 CSS 布局像素；不以合成试验冒称全部官网版本兼容。
+> 4.1.3 图片来自该历史版实际公开 Windows WebView2 隔离合成验收；网页明确标为非官网，账号、任务、草稿均为合成示例，无实际用户信息。宽、窄合成预览分别将两张原始截图按实测视图范围 (345,0,2215,1280) 与 (0,48,400,715) 像素无缩放组合，保存四张原图。图中缩放后的物理像素不等于 CSS 布局像素；不以合成试验冒称全部官网版本兼容。
 
 [4.1.2 历史上次周额度过期账号面板（实际公开合成例）](docs/screenshots/4.1.2-quota-stale-crop.png)
 
@@ -36,9 +42,9 @@
 
 [过期额度示例](docs/screenshots/4.1.1-quota-stale-crop.png) · [账号完整 shell 原图](docs/screenshots/4.1.1-quota-rows-shell.png) · [过期场景完整 shell 原图](docs/screenshots/4.1.1-quota-stale-shell.png)
 
-> GitHub Releases 仅提供源码。以上 4.1.1 额度图均为该历史版实际公开 Windows WebView2 隔离合成账号，97% 与额外词元等均为合成字段，不表示实际账号值或本次 4.1.3 的截图。两张账号面板图只是原始 shell PNG 的 (0,0,341,670) 无缩放裁切，未改数值或像素；原始 shell 图保留完整测试场景（包括旧群聊测试提示），不表示官网私聊需要接入。没有真实用户截图、真实对话或登录信息。
+> GitHub Releases 仅提供源码。以上 4.1.1 额度图均为该历史版实际公开 Windows WebView2 隔离合成账号，97% 与额外词元等均为合成字段，不表示实际账号值或本次 4.1.4 的截图。两张账号面板图只是原始 shell PNG 的 (0,0,341,670) 无缩放裁切，未改数值或像素；原始 shell 图保留完整测试场景（包括旧群聊测试提示），不表示官网私聊需要接入。没有真实用户截图、真实对话或登录信息。
 >
-> 历史正式 4.1.0 原生官网私聊的实际公开合成示例：[宽窗](docs/screenshots/4.1.0-official-wide-composite.png) · [窄窗](docs/screenshots/4.1.0-official-narrow-composite.png) · [群聊](docs/screenshots/4.1.0-group.png) · [本地记录](docs/screenshots/4.1.0-local-history.png)。私聊宽窄图为该版两实际合成 WebView 原图无缩放组合，非真实官网账号截图；以上属历史版本，不代表 4.1.3 新版详情栏样式。
+> 历史正式 4.1.0 原生官网私聊的实际公开合成示例：[宽窗](docs/screenshots/4.1.0-official-wide-composite.png) · [窄窗](docs/screenshots/4.1.0-official-narrow-composite.png) · [群聊](docs/screenshots/4.1.0-group.png) · [本地记录](docs/screenshots/4.1.0-local-history.png)。私聊宽窄图为该版两实际合成 WebView 原图无缩放组合，非真实官网账号截图；以上属历史版本，不代表 4.1.4 最新左账号栏样式。
 >
 > 之前 4.0.0 的七张真实隔离公开构建合成图片仍作为历史示例和回滚记录保留：[历史工作台](docs/screenshots/4.0.0-workspace.png) · [历史详情](docs/screenshots/4.0.0-detail.png) · [历史账号列表](docs/screenshots/4.0.0-accounts.png) · [会话组织](docs/screenshots/4.0.0-sessions.png) · [统一新建菜单](docs/screenshots/4.0.0-create.png) · [设置](docs/screenshots/4.0.0-settings.png) · [群聊](docs/screenshots/4.0.0-group-create.png)。它们不是 4.1 官网私聊截图。
 

@@ -3,7 +3,7 @@
 async function official411Checks(){
  const native=call,trace=[],bad=[];const check=(v,m)=>{if(!v)throw Error('official411: '+m)};
  const wait=async(pred,label,limit=650)=>{for(let i=0;i<limit;i++){if(await pred())return;await sleep(80)}throw Error('official411 timeout '+label)};
- const info=await native('init');check(mode==='--official411'&&info.version==='4.1.3','exact isolated mode/version');
+ const info=await native('init');check(mode==='--official411'&&info.version==='4.1.4','exact isolated mode/version');
  const inspect=id=>native('directQuotaFixture',{id,scene:'inspect'});
  const page=id=>native('direct410Inspect',{id});
  const scene=(id,scene)=>native('directQuotaFixture',{id,scene});

@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Obj = System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: AssemblyVersion("4.1.3.0")]
-[assembly: AssemblyFileVersion("4.1.3.0")]
+[assembly: AssemblyVersion("4.1.4.0")]
+[assembly: AssemblyFileVersion("4.1.4.0")]
 
 partial class Hub : Form {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -24,7 +24,7 @@ partial class Hub : Form {
   static string refactorMode="";
   static bool ui400 {get{return refactorMode!="";}}
   static bool upgrade, runtime31, product32, product33, ui340, ui341, ui3416, quota341, quota342, quota343, quota344, quota345, quota346, quota347, private3415, private403, direct404, priorDataPresent;
-  const string AppVersion="4.1.3";
+  const string AppVersion="4.1.4";
   const string RuntimeHelp="缺少 Microsoft Edge WebView2 Runtime，MuseHub 尚未打开。\n请从微软官方网站安装 WebView2 Evergreen Runtime（Windows x64），再启动应用。\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n本应用不会自动下载安装，也不会修改现有登录资料。";
   static bool RuntimeAvailable(){
     try{return !String.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString());}
@@ -242,10 +242,10 @@ partial class Hub : Form {
           };
           handlers["ui3416Resize"]=async a=>{
             string preset=Str(a,"preset");
-            if(preset=="320"||preset=="w320"||preset=="390"||preset=="w390"||(ui400&&preset=="review")){
+            if(preset=="320"||preset=="w320"||preset=="390"||preset=="w390"||(ui400&&(preset=="review"||(refactorMode=="--official410"&&preset=="left-wide")))){
               // CSS-pixel calibration is restricted to this synthetic shell. Windows
               // nonclient dimensions and system DPI can differ from WebView CSS px.
-              int targetW=preset=="review"?1366:(preset=="320"||preset=="w320")?320:390,targetH=targetW==1366?768:targetW==320?610:660;
+              int targetW=preset=="left-wide"?2048:preset=="review"?1366:(preset=="320"||preset=="w320")?320:390,targetH=targetW==2048?1024:targetW==1366?768:targetW==320?610:660;
               MinimumSize=new Size(240,280);
               for(int attempt=0;attempt<3;attempt++){
                 double cssW=Convert.ToDouble(js.DeserializeObject(await w.ExecuteScriptAsync("window.innerWidth"))),cssH=Convert.ToDouble(js.DeserializeObject(await w.ExecuteScriptAsync("window.innerHeight")));

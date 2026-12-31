@@ -17,8 +17,6 @@ partial class Hub {
     public WebView2 View;
     public Task Init;
     public bool Ready;
-    public bool PaneLayoutDocumentReady,PaneLayoutInstalled,PaneLayoutInstalling;
-    public long PaneLayoutEpoch;
     public int Navigations;
     public readonly List<Form> Popups=new List<Form>();
   }
@@ -91,27 +89,12 @@ partial class Hub {
     slot.View.BringToFront();
     directPrivateArea.Visible=true;
     directPrivateArea.BringToFront();
-    DirectPrivatePaneLayout(id,slot);
     return true;
   }
   bool DirectPrivateActive(string id,DirectPrivateSlot slot){
     return DirectPrivateCurrent(id,slot)&&directPrivateSelected==id&&directPrivateArea.Visible&&slot.View.Visible&&!pane.Visible;
   }
-  async void DirectPrivatePaneLayout(string id,DirectPrivateSlot slot){
-    // Local presentation only, in the visible authenticated direct document.
-    // No bridge, website actions, content, API or output; never relay/auth views.
-    if((test&&!official410)||!slot.PaneLayoutDocumentReady||slot.PaneLayoutInstalled||slot.PaneLayoutInstalling||!DirectPrivateActive(id,slot))return;
-    var w=slot.View.CoreWebView2;
-    if(w==null||!IsChat(w.Source)||(test&&!Direct410FixturePage(w)))return;
-    long epoch=slot.PaneLayoutEpoch;
-    slot.PaneLayoutInstalling=true;
-    try{
-      await w.ExecuteScriptAsync(Asset("official-pane-layout.js"));
-      if(DirectPrivateCurrent(id,slot)&&slot.PaneLayoutEpoch==epoch)slot.PaneLayoutInstalled=true;
-    }catch{}finally{
-      if(DirectPrivateCurrent(id,slot)&&slot.PaneLayoutEpoch==epoch)slot.PaneLayoutInstalling=false;
-    }
-  }  bool DirectPrivateDownloadAllowed(string uri){
+  bool DirectPrivateDownloadAllowed(string uri){
     if(String.IsNullOrEmpty(uri))return false;
     if(uri.StartsWith("blob:",StringComparison.Ordinal))return IsChat(uri.Substring(5));
     // Restrict to the existing official/login origin policy. Never open an
@@ -168,18 +151,7 @@ partial class Hub {
       if(!DirectPrivateCurrent(id,slot))return;
       var w=view.CoreWebView2;
       if(!String.Equals(w.Profile.ProfileName,"Muse_"+id,StringComparison.Ordinal))throw new Exception("网页账号配置不匹配。");
-      DirectPrivateLock(w,id,slot);      if(!test||official410){
-        w.NavigationStarting+=(s,e)=>{
-          if(!DirectPrivateCurrent(id,slot)||e.Cancel)return;
-          slot.PaneLayoutEpoch++;slot.PaneLayoutDocumentReady=false;
-          slot.PaneLayoutInstalled=slot.PaneLayoutInstalling=false;
-        };
-        w.NavigationCompleted+=(s,e)=>{
-          if(!e.IsSuccess||!DirectPrivateCurrent(id,slot)||!IsChat(w.Source))return;
-          slot.PaneLayoutDocumentReady=true;
-          DirectPrivatePaneLayout(id,slot);
-        };
-      }
+      DirectPrivateLock(w,id,slot);
       if(test){
         if(!fixture)throw new Exception("仅隔离网页可测试。");
         // Tests never navigate to the real site.
@@ -294,39 +266,22 @@ partial class Hub {
       if(!directPrivateViews.TryGetValue(id,out slot))return new{viewExists=false};
       var view=slot.View;var w=view.CoreWebView2;
       bool fixturePage=w!=null&&Direct410FixturePage(w);
-      string draft="",path="";bool focused=false,fixtureReady=false;object paneInfo=null;
+      string draft="",path="";bool focused=false,fixtureReady=false,ownedPane=false;double rightW=0;
       if(fixturePage){
         path=new Uri(w.Source).PathAndQuery;
         try{
           fixtureReady=await w.ExecuteScriptAsync("!!document.getElementById('direct410Draft')")=="true";
           draft=js.Deserialize<string>(await w.ExecuteScriptAsync("document.getElementById('direct410Draft')?.value || ''"));
-          focused=await w.ExecuteScriptAsync("document.activeElement===document.getElementById('direct410Draft')")=="true";          paneInfo=js.DeserializeObject(await w.ExecuteScriptAsync("(()=>{const g=id=>document.getElementById(id),o=g('pane413Outer'),c=g('pane413Center'),i=g('pane413Inner'),r=e=>e?e.getBoundingClientRect():{width:0,left:0,right:0};return {viewport:innerWidth,outerW:r(o).width,outerX:r(o).left,centerW:r(c).width,centerRight:r(c).right,innerW:r(i).width,scrollW:document.documentElement.scrollWidth,markerCount:document.querySelectorAll('[data-musehub-pane-413]').length,stylePresent:!!g('musehub-pane-layout-413'),outerInline:!!o?.hasAttribute('style'),innerInline:!!i?.hasAttribute('style')}})()"));
+          focused=await w.ExecuteScriptAsync("document.activeElement===document.getElementById('direct410Draft')")=="true";
+          rightW=Convert.ToDouble(js.DeserializeObject(await w.ExecuteScriptAsync("document.getElementById('fixture414Right')?.getBoundingClientRect().width || 0")));
+          ownedPane=await w.ExecuteScriptAsync("!!document.querySelector('[data-musehub-pane-413]')")=="true";
         }catch{}
       }
       var b=directPrivateArea.Bounds;var dbOrigin=PointToClient(desk.PointToScreen(Point.Empty));
       bool distinct=!tabs.ContainsValue(view)&&!idleProfiles.ContainsValue(view);
-      return new{viewExists=true,visible=directPrivateSelected==id&&directPrivateArea.Visible&&view.Visible,distinctFromRelay=distinct,profile=w==null?"":w.Profile.ProfileName,bounds=new{x=b.X,y=b.Y,w=b.Width,h=b.Height},deskBounds=new{x=dbOrigin.X,y=dbOrigin.Y,w=desk.ClientSize.Width,h=desk.ClientSize.Height},path=path,draft=draft,focused=focused,fixtureReady=fixtureReady,navigationCount=slot.Navigations,relayBound=tokens.ContainsKey(id),relayCount=tabs.Count,ready=slot.Ready,pane=paneInfo};
+      return new{viewExists=true,visible=directPrivateSelected==id&&directPrivateArea.Visible&&view.Visible,distinctFromRelay=distinct,profile=w==null?"":w.Profile.ProfileName,bounds=new{x=b.X,y=b.Y,w=b.Width,h=b.Height},deskBounds=new{x=dbOrigin.X,y=dbOrigin.Y,w=desk.ClientSize.Width,h=desk.ClientSize.Height},path=path,draft=draft,focused=focused,fixtureReady=fixtureReady,rightW=rightW,ownedPane=ownedPane,navigationCount=slot.Navigations,relayBound=tokens.ContainsKey(id),relayCount=tabs.Count,ready=slot.Ready};
     };
-    handlers["direct410PaneFixture"]=async a=>{
-      string id=Key(a),action=Str(a,"action");DirectPrivateSlot slot;
-      if(!new HashSet<string>(StringComparer.Ordinal){"close","open","ambiguous","reset","site-style","remount"}.Contains(action)||
-        !directPrivateViews.TryGetValue(id,out slot)||!slot.Ready||!Direct410FixturePage(slot.View.CoreWebView2))throw new Exception("隔离栏操作无效。");
-      return await slot.View.CoreWebView2.ExecuteScriptAsync("window.pane413Fixture("+js.Serialize(action)+")");
-    };
-    handlers["direct410PaneResize"]=async a=>{
-      if(Str(a,"preset")!="desktop")throw new Exception("未知隔离栏窗口尺寸。");
-      MinimumSize=new Size(240,280);
-      for(int attempt=0;attempt<3;attempt++){
-        double cw=Convert.ToDouble(js.DeserializeObject(await desk.CoreWebView2.ExecuteScriptAsync("window.innerWidth")));
-        double ch=Convert.ToDouble(js.DeserializeObject(await desk.CoreWebView2.ExecuteScriptAsync("window.innerHeight")));
-        if(cw<=0||ch<=0)throw new Exception("隔离窗口未就绪。");
-        double sx=desk.ClientSize.Width/cw,sy=desk.ClientSize.Height/ch;
-        if(sx<0.5||sx>4||sy<0.5||sy>4)throw new Exception("隔离窗口DPI异常。");
-        if(Math.Abs(cw-2048)<=3&&Math.Abs(ch-1024)<=5)break;
-        ClientSize=new Size((int)Math.Round(2048*sx),(int)Math.Round(1024*sy));await Task.Delay(220);
-      }
-      return new{cssWidth=Convert.ToDouble(js.DeserializeObject(await desk.CoreWebView2.ExecuteScriptAsync("window.innerWidth"))),cssHeight=Convert.ToDouble(js.DeserializeObject(await desk.CoreWebView2.ExecuteScriptAsync("window.innerHeight")))};
-    };    handlers["direct410Fixture"]=async a=>{
+    handlers["direct410Fixture"]=async a=>{
       string id=Key(a);DirectPrivateSlot slot;
       if(!directPrivateViews.TryGetValue(id,out slot)||!slot.Ready)throw new Exception("隔离网页未就绪。");
       for(int i=0;i<90;i++){
