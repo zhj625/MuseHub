@@ -2,7 +2,7 @@
 // No real login profile, message sending, provider or external request is used.
 async function settings400Checks(){
  assert(mode==='--settings400','dedicated synthetic settings fixture required');
- const info=await call('init');assert(info.version==='4.1.2','actual 4.0 setting/group test build');
+ const info=await call('init');assert(info.version==='4.1.3','actual 4.0 setting/group test build');
  await home();
  const visible=e=>!!e&&getComputedStyle(e).display!=='none'&&!!e.getBoundingClientRect().height;
  const shot=async name=>{await sleep(80);await call('ui340Capture',{screen:'400-'+name})};

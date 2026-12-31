@@ -3,7 +3,7 @@
 async function official412Checks(){
  const native=call,trace=[],bad=[];const check=(v,m)=>{if(!v)throw Error('official412: '+m)};
  const wait=async(pred,label,limit=750)=>{for(let i=0;i<limit;i++){if(await pred())return;await sleep(80)}throw Error('official412 timeout '+label)};
- const info=await native('init');check(mode==='--official412'&&info.version==='4.1.2','exact isolated mode/version');
+ const info=await native('init');check(mode==='--official412'&&info.version==='4.1.3','exact isolated mode/version');
  const f=(id,scene)=>native('directQuotaFixture',{id,scene}),inspect=id=>f(id,'inspect'),page=id=>native('direct410Inspect',{id});
  const row=id=>$('[data-official-account="'+id+'"]'),quota=id=>row(id)?.querySelector('.official411-quota');
  const part=(id,name)=>quota(id)?.querySelector('[data-official-quota-part="'+name+'"]')?.textContent||'';

@@ -1,6 +1,6 @@
 // Actual isolated Windows WebView2 with native pointer/keyboard, synthetic records only.
 async function sessions400Checks(){
- const init=await call('init');assert(mode==='--sessions400'&&init.version==='4.1.2','isolated sessions400 mode/version');
+ const init=await call('init');assert(mode==='--sessions400'&&init.version==='4.1.3','isolated sessions400 mode/version');
  await home();db.prefs.autoOpen=false;db.prefs.autoLink=false;
  while(db.accounts.length<12)db.accounts.push(makeAccount(db.accounts.length));ensureDirect(db);
  const [a,b]=db.accounts;assert(a&&b&&db.accounts.length===12,'12 synthetic accounts');
